@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Menu, Heart, Compass, Sparkles, Users, Rocket, User, MessageSquare } from "lucide-react";
+import { Menu, Heart, Compass, Sparkles, Users, Rocket, User, MessageSquare, LogOut, ShieldCheck, X, Coins, Wallet, Landmark } from "lucide-react";
 import { AppScreen, UserProfile } from "../types";
 
 interface ExploreScreenProps {
@@ -12,6 +12,11 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
   const [activeTab, setActiveTab] = useState<"explore" | "profile" | "chats">("explore");
   const [editName, setEditName] = useState<string>(userProfile.fullName);
   const [showSavedToast, setShowSavedToast] = useState<boolean>(false);
+  
+  // Sidebar states
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+  const [coins, setCoins] = useState<number>(420);
+  const [showCoinLoadModal, setShowCoinLoadModal] = useState<boolean>(false);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,14 +25,25 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
     setTimeout(() => setShowSavedToast(false), 2000);
   };
 
+  // Helper to get gender suffix for user Display
+  const getUserGenderSuffix = (genderStr: string) => {
+    const g = genderStr.toLowerCase();
+    if (g === "male" || g === "boy") return "-boy";
+    if (g === "female" || g === "girl") return "-girl";
+    return "-fluid";
+  };
+
+  const userDisplayId = `${userProfile.fullName}${getUserGenderSuffix(userProfile.gender)}`;
+
   return (
-    <div className="flex-1 flex flex-col justify-between bg-[#fcf9f9] select-none h-full relative">
+    <div className="flex-1 flex flex-col justify-between bg-[#fcf9f9] select-none h-full relative overflow-hidden">
       
       {/* 1. Header Bar */}
-      <header className="h-14 bg-white border-b border-gray-100 px-4 flex items-center justify-between shadow-sm shrink-0">
+      <header className="h-14 bg-white border-b border-gray-100 px-4 flex items-center justify-between shadow-sm shrink-0 z-25">
         <button 
-          onClick={() => alert("TalkieNest Menu - Ephemeral Protocol Secured")}
-          className="p-1 text-gray-600 hover:text-gray-900 cursor-pointer"
+          onClick={() => setIsSidebarOpen(true)}
+          className="p-1.5 text-gray-600 hover:text-[#ff4c62] hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
+          title="Open Menu"
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -35,7 +51,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
         {/* Logo block */}
         <div className="flex items-center gap-1.5">
           <div className="w-7 h-7 bg-[#ff4c62] rounded-full flex items-center justify-center text-white">
-            <Heart className="w-4 h-4 fill-white" />
+            <Heart className="w-4 h-4 fill-white animate-pulse" />
           </div>
           <span className="text-lg font-bold tracking-tight text-gray-900 font-display">
             TalkieNest
@@ -43,10 +59,13 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
         </div>
 
         {/* Level Balance Pill */}
-        <div className="flex items-center gap-1 bg-[#ffeceb] px-3 py-1 rounded-full border border-[#ffd5d2]">
+        <button 
+          onClick={() => setShowCoinLoadModal(true)}
+          className="flex items-center gap-1.5 bg-[#ffeceb] hover:bg-[#ffd5d2]/50 px-3.5 py-1.5 rounded-full border border-[#ffd5d2] cursor-pointer transition-all"
+        >
           <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping"></span>
-          <span className="text-xs font-bold text-[#ff4c62] font-mono">420</span>
-        </div>
+          <span className="text-xs font-bold text-[#ff4c62] font-mono">{coins}</span>
+        </button>
       </header>
 
       {/* 2. Scrollable Body Content */}
@@ -134,7 +153,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             {/* Large Rocket action button */}
             <button
               onClick={onStartSearching}
-              className="w-full h-14 rounded-2xl bg-gradient-to-r from-[#ff704a] to-[#ff4260] text-white font-bold tracking-wide flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/15 hover:shadow-rose-500/25 active:scale-[0.98] transition-all cursor-pointer text-sm"
+              className="w-full h-14 rounded-2xl bg-gradient-to-r from-[#ff704a] to-[#ff4260] text-white font-bold tracking-wide flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/15 hover:shadow-rose-500/25 active:scale-[0.98] transition-all cursor-pointer text-sm animate-pulse"
             >
               <Rocket className="w-5 h-5 animate-bounce" />
               <span>START SEARCHING</span>
@@ -167,8 +186,8 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
               <div className="grid grid-cols-2 gap-3 text-xs text-gray-600 bg-gray-50 p-3.5 rounded-2xl font-mono">
                 <div>
-                  <span className="text-gray-400 block text-[9px]">GENDER</span>
-                  <span className="font-bold text-gray-700">{userProfile.gender}</span>
+                  <span className="text-gray-400 block text-[9px]">GENDER IDENTITY</span>
+                  <span className="font-bold text-gray-700">{userDisplayId}</span>
                 </div>
                 <div>
                   <span className="text-gray-400 block text-[9px]">AGE</span>
@@ -239,7 +258,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
       </div>
 
       {/* 3. Bottom Floating Tab Navigation bar */}
-      <nav className="absolute bottom-0 inset-x-0 h-[68px] bg-white/95 backdrop-blur-md border-t border-gray-100 px-8 flex items-center justify-between z-30 shadow-lg">
+      <nav className="absolute bottom-0 inset-x-0 h-[68px] bg-white/95 backdrop-blur-md border-t border-gray-100 px-8 flex items-center justify-between z-20 shadow-lg">
         {/* Tab 1: Profile */}
         <button
           onClick={() => setActiveTab("profile")}
@@ -279,7 +298,190 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
           <span className="text-[10px] font-bold font-mono tracking-wider">Chats</span>
         </button>
       </nav>
-      
+
+      {/* SLIDE-OUT DRAWER SIDEBAR (As requested) */}
+      {isSidebarOpen && (
+        <div className="absolute inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            onClick={() => setIsSidebarOpen(false)}
+            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"
+          ></div>
+
+          {/* Sidebar Drawer container - slides in from left */}
+          <div className="relative w-72 max-w-[80vw] bg-white h-full shadow-2xl flex flex-col justify-between p-6 animate-fade-in z-50 border-r border-gray-100">
+            
+            {/* Upper Content */}
+            <div className="space-y-6">
+              {/* Header inside drawer */}
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 bg-gradient-to-tr from-[#ff6050] to-[#ff4c62] rounded-full flex items-center justify-center text-white">
+                    <Heart className="w-4.5 h-4.5 fill-white" />
+                  </div>
+                  <span className="font-bold text-gray-900 text-sm">TalkieNest Suite</span>
+                </div>
+                <button 
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="p-1 text-gray-400 hover:text-gray-900 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* User Identity Info Card */}
+              <div className="bg-rose-50/40 border border-rose-100/60 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-10 h-10 rounded-full bg-[#ffeceb] flex items-center justify-center text-[#ff4c62]">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h5 className="text-xs font-bold text-gray-400 font-mono tracking-wider">SECURE ID</h5>
+                    <p className="text-sm font-bold text-gray-800 font-display break-all">{userDisplayId}</p>
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center pt-2 text-[10px] text-gray-400 font-mono border-t border-rose-100/50">
+                  <span>Gender: {userProfile.gender}</span>
+                  <span>Age: {userProfile.age} Y/O</span>
+                </div>
+              </div>
+
+              {/* Coin Wallet Section (As requested) */}
+              <div className="bg-gradient-to-br from-amber-50 to-orange-50/50 border border-amber-100/70 rounded-2xl p-4.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-amber-600">
+                    <Wallet className="w-4 h-4" />
+                    <span className="text-xs font-bold tracking-wider uppercase font-mono">Coin Wallet</span>
+                  </div>
+                  <span className="text-xs font-black text-[#ff4c62] font-mono">{coins} Coins</span>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-[10px] text-gray-500 font-sans leading-relaxed">
+                    Coins are used to unlock premium stream actions like sending disappearing photo streams (Camera access) & premium matches!
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setShowCoinLoadModal(true);
+                    setIsSidebarOpen(false);
+                  }}
+                  className="w-full h-9 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm shadow-amber-500/10 cursor-pointer transition-all"
+                >
+                  <Coins className="w-3.5 h-3.5" />
+                  <span>Sikka Khareedain</span>
+                </button>
+              </div>
+
+              {/* Ephemeral Protocols Safety Tips list */}
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold text-gray-400 font-mono tracking-wider uppercase block">NEST RULES</span>
+                
+                <div className="space-y-2.5 text-xs text-gray-600">
+                  <div className="flex gap-2 items-start">
+                    <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <p className="leading-tight"><strong>No digital paper trail</strong>: Everything vanishes recursively in 90 seconds.</p>
+                  </div>
+                  <div className="flex gap-2 items-start">
+                    <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <p className="leading-tight"><strong>Mobile Protection</strong>: Raw mobile numbers are automatically blocked from transmission.</p>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            {/* Logout controls */}
+            <div className="border-t border-gray-100 pt-4">
+              <button
+                onClick={() => {
+                  if (confirm("Are you sure you want to log out of your Ephemeral Session?")) {
+                    onNavigate(AppScreen.WELCOME);
+                  }
+                }}
+                className="w-full h-11 rounded-xl bg-gray-50 hover:bg-red-50 text-gray-600 hover:text-red-500 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer border border-gray-200"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>End Identity Session (Logout)</span>
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* COIN LOADING DIALOG MODAL (As requested) */}
+      {showCoinLoadModal && (
+        <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6 z-55 animate-fade-in">
+          <div className="bg-white rounded-[32px] p-6 max-w-sm w-full text-center space-y-5 shadow-2xl relative">
+            <button 
+              onClick={() => setShowCoinLoadModal(false)}
+              className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-900 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
+            >
+              <X className="w-4.5 h-4.5" />
+            </button>
+
+            {/* Golden Wallet badge */}
+            <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-500 mx-auto shadow-md">
+              <Landmark className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-gray-900 font-display">TalkieNest Wallet Coins</h3>
+              <p className="text-xs text-gray-500">Select premium Sikka packages to recharge your balance instantly!</p>
+            </div>
+
+            {/* Current Balance */}
+            <div className="bg-gray-50 rounded-2xl p-3.5 flex items-center justify-between border border-gray-100 font-mono text-xs">
+              <span className="text-gray-400 font-bold uppercase">WALLET BALANCE</span>
+              <span className="text-sm font-bold text-[#ff4c62]">{coins} Coins</span>
+            </div>
+
+            {/* Packages */}
+            <div className="space-y-2">
+              <button
+                onClick={() => {
+                  setCoins(prev => prev + 100);
+                  alert("✓ Loaded 100 Coins successfully!");
+                  setShowCoinLoadModal(false);
+                }}
+                className="w-full p-3 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-100 hover:border-amber-300 rounded-xl text-left flex justify-between items-center transition-all cursor-pointer"
+              >
+                <div>
+                  <span className="block text-xs font-bold text-amber-950 font-sans">Starter Coin Pack</span>
+                  <span className="block text-[10px] text-amber-600 font-mono">+100 Coins</span>
+                </div>
+                <span className="text-xs font-bold bg-amber-500 text-white px-2.5 py-1 rounded-full font-mono">Rs 150</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setCoins(prev => prev + 500);
+                  alert("✓ Loaded 500 Coins successfully!");
+                  setShowCoinLoadModal(false);
+                }}
+                className="w-full p-3 bg-gradient-to-r from-yellow-50 to-amber-50 border border-yellow-100 hover:border-yellow-300 rounded-xl text-left flex justify-between items-center transition-all cursor-pointer"
+              >
+                <div>
+                  <span className="block text-xs font-bold text-amber-950 font-sans">Pro Streamer Pack</span>
+                  <span className="block text-[10px] text-amber-600 font-mono">+500 Coins + Disappearing Streams</span>
+                </div>
+                <span className="text-xs font-bold bg-yellow-500 text-slate-950 px-2.5 py-1 rounded-full font-mono">Rs 500</span>
+              </button>
+            </div>
+
+            <button
+              onClick={() => setShowCoinLoadModal(false)}
+              className="w-full py-2.5 text-xs font-bold text-gray-400 hover:text-gray-700"
+            >
+              Cancel Payment Gateway
+            </button>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
