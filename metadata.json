@@ -1,0 +1,6 @@
+{
+  "name": "TalkieNest",
+  "description": "Find your perfect connection through secure, ephemeral conversations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
