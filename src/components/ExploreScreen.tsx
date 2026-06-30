@@ -17,6 +17,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
   const [coins, setCoins] = useState<number>(420);
   const [showCoinLoadModal, setShowCoinLoadModal] = useState<boolean>(false);
+  const [showLogoutModal, setShowLogoutModal] = useState<boolean>(false);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -397,9 +398,8 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             <div className="border-t border-gray-100 pt-4">
               <button
                 onClick={() => {
-                  if (confirm("Are you sure you want to log out of your Ephemeral Session?")) {
-                    onNavigate(AppScreen.WELCOME);
-                  }
+                  setShowLogoutModal(true);
+                  setIsSidebarOpen(false);
                 }}
                 className="w-full h-11 rounded-xl bg-gray-50 hover:bg-red-50 text-gray-600 hover:text-red-500 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer border border-gray-200"
               >
@@ -478,6 +478,57 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             >
               Cancel Payment Gateway
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOM PROFESSIONAL LOGOUT CONFIRMATION DIALOG (As requested) */}
+      {showLogoutModal && (
+        <div className="absolute inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-6 z-55 animate-fade-in">
+          <div className="bg-[#111723] border border-rose-500/20 rounded-[32px] p-6 max-w-sm w-full text-center space-y-5 shadow-2xl relative">
+            <button 
+              onClick={() => setShowLogoutModal(false)}
+              className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <X className="w-4.5 h-4.5" />
+            </button>
+
+            {/* Glowing red logo badge */}
+            <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center justify-center text-[#ff4c62] mx-auto shadow-lg shadow-rose-500/5 animate-pulse">
+              <LogOut className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-extrabold text-white tracking-tight font-display">End Identity Session?</h3>
+              <p className="text-xs text-gray-400 px-2 leading-relaxed">
+                Wiping active security logs. Your temporary username & unmatched feed parameters will be deleted permanently.
+              </p>
+            </div>
+
+            {/* Quick alert bar */}
+            <div className="bg-rose-950/40 border border-rose-500/20 rounded-2xl p-3 text-[11px] text-rose-300 font-sans text-left leading-relaxed">
+              ⚠️ <strong>Security Rule</strong>: Is option se aap security protocol se safely disconnect ho kar direct <strong>Login screen</strong> par chaley jayenge.
+            </div>
+
+            {/* Actions */}
+            <div className="space-y-2 pt-1">
+              <button
+                onClick={() => {
+                  setShowLogoutModal(false);
+                  onNavigate(AppScreen.LOGIN);
+                }}
+                className="w-full h-11 bg-gradient-to-r from-[#ff704a] to-[#ff4260] text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 hover:opacity-95 transition-all cursor-pointer shadow-lg shadow-rose-500/10"
+              >
+                <span>Haan, Safely Log Out (Login Screen)</span>
+              </button>
+
+              <button
+                onClick={() => setShowLogoutModal(false)}
+                className="w-full h-11 bg-[#1a2233] hover:bg-[#232f47] text-gray-300 border border-gray-800 font-bold text-xs rounded-xl transition-all cursor-pointer"
+              >
+                Nahi, Cancel Karein
+              </button>
+            </div>
           </div>
         </div>
       )}

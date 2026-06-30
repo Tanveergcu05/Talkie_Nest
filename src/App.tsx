@@ -20,6 +20,15 @@ export default function App() {
     setMatchedFriend(null);
   };
 
+  // Safe navigation that resets session states on logout/back to auth
+  const handleNavigate = (screen: AppScreen) => {
+    if (screen === AppScreen.WELCOME || screen === AppScreen.LOGIN || screen === AppScreen.SIGNUP) {
+      setUserProfile(null);
+      setMatchedFriend(null);
+    }
+    setCurrentScreen(screen);
+  };
+
   // Predefined cool peer names & interest lists to match dynamically
   const matchPoolNames = ["TN-48291X", "TN-30294M", "TN-58291Z", "TN-12493K", "TN-88591V"];
   const gendersPool = ["Male", "Female", "Non-binary"];
@@ -84,20 +93,20 @@ export default function App() {
   return (
     <PhoneContainer onReset={handleReset}>
       {currentScreen === AppScreen.WELCOME && (
-        <WelcomeScreen onNavigate={setCurrentScreen} />
+        <WelcomeScreen onNavigate={handleNavigate} />
       )}
       
       {currentScreen === AppScreen.LOGIN && (
         <LoginScreen 
           onLogin={handleLoginComplete} 
-          onNavigate={setCurrentScreen} 
+          onNavigate={handleNavigate} 
         />
       )}
       
       {currentScreen === AppScreen.SIGNUP && (
         <SignupScreen 
           onSignup={handleSignupComplete} 
-          onNavigate={setCurrentScreen} 
+          onNavigate={handleNavigate} 
         />
       )}
       
@@ -105,7 +114,7 @@ export default function App() {
         <ExploreScreen 
           userProfile={userProfile} 
           onStartSearching={handleStartSearching} 
-          onNavigate={setCurrentScreen} 
+          onNavigate={handleNavigate} 
         />
       )}
       

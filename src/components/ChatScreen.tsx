@@ -395,7 +395,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
       </header>
 
       {/* 2. Messages Chat Feed */}
-      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4 no-scrollbar pb-32">
+      <div className={`flex-1 overflow-y-auto px-4 py-5 space-y-4 no-scrollbar ${isSafeZone ? 'pb-20' : 'pb-32'}`}>
         {messages.map((msg) => {
           if (msg.sender === "system") {
             return (
@@ -531,30 +531,32 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
       </div>
 
       {/* 3. Action Control Bar (Lock & Skip buttons floating above input) */}
-      <div className="absolute bottom-16 inset-x-0 px-4 py-2 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/95 to-transparent flex gap-3.5 z-20">
-        {/* Skip Friend Capsule Button */}
-        <button
-          onClick={onSkip}
-          className="flex-1 h-11 bg-[#151d2a] hover:bg-[#1e293a] border border-gray-800 text-gray-400 hover:text-white rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4 text-rose-500 stroke-[3px]" />
-          <span>SKIP FRIEND</span>
-        </button>
+      {!isSafeZone && (
+        <div className="absolute bottom-16 inset-x-0 px-4 py-2 bg-gradient-to-t from-[#0b0f17] via-[#0b0f17]/95 to-transparent flex gap-3.5 z-20 animate-fade-in">
+          {/* Skip Friend Capsule Button */}
+          <button
+            onClick={onSkip}
+            className="flex-1 h-11 bg-[#151d2a] hover:bg-[#1e293a] border border-gray-800 text-gray-400 hover:text-white rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4 text-rose-500 stroke-[3px]" />
+            <span>SKIP FRIEND</span>
+          </button>
 
-        {/* Agree/Lock Connection Capsule Button */}
-        <button
-          onClick={handleAgreeContinue}
-          disabled={isSafeZone}
-          className={`flex-1 h-11 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer ${
-            isSafeZone 
-              ? "bg-emerald-950/50 border border-emerald-800/40 text-emerald-400 cursor-not-allowed"
-              : "bg-gradient-to-r from-[#ff6a50] to-[#ff4260] text-white hover:opacity-95 shadow-rose-500/10"
-          }`}
-        >
-          <Heart className={`w-4 h-4 ${isSafeZone ? 'fill-emerald-400' : 'fill-white animate-pulse'}`} />
-          <span>{isSafeZone ? "AGREED" : "AGREE TO CONTINUE"}</span>
-        </button>
-      </div>
+          {/* Agree/Lock Connection Capsule Button */}
+          <button
+            onClick={handleAgreeContinue}
+            disabled={isSafeZone}
+            className={`flex-1 h-11 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer ${
+              isSafeZone 
+                ? "bg-emerald-950/50 border border-emerald-800/40 text-emerald-400 cursor-not-allowed"
+                : "bg-gradient-to-r from-[#ff6a50] to-[#ff4260] text-white hover:opacity-95 shadow-rose-500/10"
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${isSafeZone ? 'fill-emerald-400' : 'fill-white animate-pulse'}`} />
+            <span>{isSafeZone ? "AGREED" : "AGREE TO CONTINUE"}</span>
+          </button>
+        </div>
+      )}
 
       {/* 4. Chat Text Entry Input Bar */}
       <div className="absolute bottom-0 inset-x-0 p-3 bg-[#111722] border-t border-[#1b2536] z-30 flex flex-col gap-2">
