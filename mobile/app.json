@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "TalkieNest",
+    "slug": "talkienest",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#fffaf9"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.talkienest.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#fffaf9",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.talkienest.app",
+      "usesCleartextTraffic": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": []
+  }
+}

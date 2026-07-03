@@ -1,32 +1,21 @@
-export enum AppScreen {
-  WELCOME = "WELCOME",
-  LOGIN = "LOGIN",
-  SIGNUP = "SIGNUP",
-  EXPLORE = "EXPLORE",
-  SEARCHING = "SEARCHING",
-  CHAT = "CHAT"
-}
-
-export interface UserProfile {
-  fullName: string;
-  age: number;
-  gender: string;
-  interests: string[];
-}
-
 export interface MatchedFriend {
   id: string;
-  name: string;
-  age: number;
-  gender: string;
+  displayId: string;
   interests: string[];
 }
 
 export interface ChatMessage {
   id: string;
-  sender: "user" | "matched" | "system";
+  sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
-  type?: "text" | "view-once";
-  viewOnceState?: "unread" | "viewed";
+  type?: 'text' | 'view-once' | 'audio' | 'location' | 'gift' | 'game';
+}
+
+export interface ChatScreenProps {
+  matchedFriend: MatchedFriend;
+  secondsLeft: number;
+  formatTimer: (seconds: number) => string;
+  onExit: () => void;
+  onSkip: () => void;
 }
