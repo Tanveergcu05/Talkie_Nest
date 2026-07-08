@@ -1,0 +1,351 @@
+import { Server, Socket } from 'socket.io';
+import { verifyToken, AuthUser } from '../middleware/auth.js';
+import { env } from '../config/env.js';
+import * as matchService from '../services/matchService.js';
+import * as chatService from '../services/chatService.js';
+import * as coinService from '../services/coinService.js';
+
+interface AuthedSocket extends Socket {
+  user?: AuthUser;
+  roomId?: string;
+}
+
+const roomTimers = new Map<string, ReturnType<typeof setInterval>>();
+const roomSeconds = new Map<string, number>();
+const agreeState = new Map<string, Set<string>>();
+/** Throttle invite spam per user */
+const lastInviteAt = new Map<string, number>();
+
+function clearRoomTimer(roomId: string) {
+  const t = roomTimers.get(roomId);
+  if (t) clearInterval(t);
+  roomTimers.delete(roomId);
+  roomSeconds.delete(roomId);
+  agreeState.delete(roomId);
+}
+
+function startRoomTimer(io: Server, roomId: string) {
+  clearRoomTimer(roomId);
+  let seconds = env.matchWindowSeconds;
+  roomSeconds.set(roomId, seconds);
+
+  const interval = setInterval(async () => {
+    seconds -= 1;
+    roomSeconds.set(roomId, seconds);
+    io.to(roomId).emit('timer_tick', { secondsLeft: seconds });
+
+    if (seconds <= 0) {
+      clearRoomTimer(roomId);
+      const chat = await chatService.getChatByRoom(roomId);
+      if (chat && !chat.is_locked) {
+        await chatService.wipeChat(chat.id, roomId);
+        io.to(roomId).emit('session_wiped', { reason: 'timeout' });
+        if (chat.user_a_id) await freeUser(io, chat.user_a_id);
+        if (chat.user_b_id) await freeUser(io, chat.user_b_id);
+      }
+    }
+  }, 1000);
+
+  roomTimers.set(roomId, interval);
+}
+
+async function broadcastPresence(io: Server) {
+  const onlineCount = await matchService.getOnlineCount();
+  const freeIds = await matchService.getFreeUserIds();
+  io.emit('presence_update', {
+    onlineCount,
+    freeCount: freeIds.length,
+  });
+}
+
+/** Notify free users (not in chat) that someone is available / inviting */
+async function sendChatInvites(io: Server, exceptUserId?: string) {
+  const freeIds = await matchService.getFreeUserIds();
+  if (freeIds.length < 2) return;
+
+  const now = Date.now();
+  for (const id of freeIds) {
+    if (exceptUserId && id === exceptUserId) continue;
+    const last = lastInviteAt.get(id) ?? 0;
+    if (now - last < 8000) continue; // throttle 8s
+
+    const sid = await matchService.getSocketId(id);
+    if (!sid || sid === 'http-poll') continue;
+
+    lastInviteAt.set(id, now);
+    io.to(sid).emit('chat_invite', {
+      message: 'A user is online and wants to chat',
+      freeCount: freeIds.length,
+    });
+  }
+}
+
+async function freeUser(io: Server, userId: string) {
+  await matchService.setUserFree(userId);
+  const sid = await matchService.getSocketId(userId);
+  if (sid && sid !== 'http-poll') {
+    const freeIds = await matchService.getFreeUserIds();
+    const others = freeIds.filter((id) => id !== userId);
+    if (others.length > 0) {
+      io.to(sid).emit('chat_invite', {
+        message: 'Someone is inviting you to chat',
+        freeCount: freeIds.length,
+      });
+      lastInviteAt.set(userId, Date.now());
+    }
+  }
+  await broadcastPresence(io);
+}
+
+async function deliverMatch(
+  io: Server,
+  callerSocket: AuthedSocket,
+  callerId: string,
+  callerResult: matchService.MatchResult,
+) {
+  const peerId = callerResult.peer.id;
+  await matchService.setUserBusy(callerId);
+  await matchService.setUserBusy(peerId);
+
+  callerSocket.emit('match_found', callerResult);
+  callerSocket.join(callerResult.roomId);
+  callerSocket.roomId = callerResult.roomId;
+
+  let peerResult = await matchService.getMatchResult(peerId);
+  if (!peerResult) {
+    const peerProfile = await chatService.buildPeerProfile(callerId);
+    if (peerProfile) {
+      peerResult = { ...callerResult, peer: peerProfile };
+    }
+  }
+  if (!peerResult) return;
+
+
+  const peerSocketId = await matchService.getSocketId(peerId);
+  if (peerSocketId && peerSocketId !== 'http-poll') {
+    io.to(peerSocketId).emit('match_found', peerResult);
+    const peerSocket = io.sockets.sockets.get(peerSocketId) as AuthedSocket | undefined;
+    if (peerSocket) {
+      peerSocket.join(callerResult.roomId);
+      peerSocket.roomId = callerResult.roomId;
+    }
+  }
+
+  startRoomTimer(io, callerResult.roomId);
+  await broadcastPresence(io);
+}
+
+export function setupSockets(io: Server): void {
+  io.use((socket: AuthedSocket, next) => {
+    const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.toString().replace('Bearer ', '');
+    if (!token) return next(new Error('Unauthorized'));
+    const user = verifyToken(token);
+    if (!user) return next(new Error('Invalid token'));
+    socket.user = user;
+    next();
+  });
+
+  io.on('connection', (socket: AuthedSocket) => {
+    const userId = socket.user!.id;
+
+    void (async () => {
+      await matchService.setUserOnline(userId, socket.id);
+      await matchService.setUserFree(userId);
+      await broadcastPresence(io);
+      // Tell other free users someone new is online
+      await sendChatInvites(io, userId);
+      // If others already free, invite this user too
+      const freeIds = await matchService.getFreeUserIds();
+      if (freeIds.filter((id) => id !== userId).length > 0) {
+        socket.emit('chat_invite', {
+          message: 'A user is online and available to chat',
+          freeCount: freeIds.length,
+        });
+      }
+    })();
+
+    socket.on('join_queue', async () => {
+      await matchService.setUserOnline(userId, socket.id);
+      await matchService.setUserFree(userId);
+
+      const pending = await matchService.getMatchResult(userId);
+      if (pending && pending.mode === 'p2p') {
+        await deliverMatch(io, socket, userId, pending);
+        return;
+      }
+
+      const result = await matchService.joinQueue(userId, socket.id);
+      if (result && result.mode === 'p2p') {
+        await deliverMatch(io, socket, userId, result);
+        const peerPending = await matchService.getMatchResult(result.peer.id);
+        if (peerPending?.mode === 'p2p') {
+          const peerSocketId = await matchService.getSocketId(result.peer.id);
+          if (peerSocketId && peerSocketId !== 'http-poll') {
+            const peerSocket = io.sockets.sockets.get(peerSocketId) as AuthedSocket | undefined;
+            if (peerSocket) await deliverMatch(io, peerSocket, result.peer.id, peerPending);
+          }
+        }
+      } else {
+        const pending = await matchService.peekMatchResult(userId);
+        if (pending?.mode === 'p2p') {
+          const consumed = await matchService.getMatchResult(userId);
+          if (consumed) await deliverMatch(io, socket, userId, consumed);
+        } else {
+          socket.emit('queue_waiting', { message: 'Waiting for a real person...' });
+        }
+        await sendChatInvites(io, userId);
+        await broadcastPresence(io);
+      }
+    });
+
+    socket.on('leave_queue', async () => {
+      await matchService.leaveQueue(userId);
+      await broadcastPresence(io);
+    });
+
+    socket.on('set_busy', async () => {
+      await matchService.setUserBusy(userId);
+      await broadcastPresence(io);
+    });
+
+    socket.on('set_free', async () => {
+      await freeUser(io, userId);
+    });
+
+    socket.on('join_room', async ({ roomId }: { roomId: string }) => {
+      socket.join(roomId);
+      socket.roomId = roomId;
+      await matchService.setUserBusy(userId);
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat) {
+        socket.emit('room_unavailable', { roomId });
+        return;
+      }
+      const messages = await chatService.getMessagesForChat(chat.id, userId);
+      socket.emit('chat_history', { messages });
+      if (chat.is_locked) {
+        socket.emit('session_locked', {
+          text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
+        });
+      } else {
+        const secs = roomSeconds.get(roomId) ?? env.matchWindowSeconds;
+        socket.emit('timer_tick', { secondsLeft: secs });
+      }
+
+      socket.to(roomId).emit('peer_status', { userId, online: true });
+      const peerId = chatService.peerIdFromChat(chat, userId);
+      if (peerId) {
+        const peerOnline = await matchService.isUserOnline(peerId);
+        socket.emit('peer_status', { userId: peerId, online: peerOnline });
+      }
+    });
+
+    socket.on('send_message', async ({ roomId, text, type }: { roomId: string; text: string; type?: string }) => {
+      if (!text?.trim() || /\d/.test(text)) {
+        socket.emit('error_message', { error: 'Digits blocked or empty message' });
+        return;
+      }
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat) return;
+
+      const msg = await chatService.saveMessage(chat.id, userId, text, 'text', type === 'view-once');
+      const payload = { ...msg, sender: 'user' as const };
+      socket.emit('message_ack', payload);
+      io.to(roomId).except(socket.id).emit('new_message', { ...payload, sender: 'matched' });
+
+      if (chat.mode === 'ai_test') {
+        socket.emit('typing', { active: true });
+        const aiMsg = await chatService.generateAiResponse(chat.id, roomId, userId);
+        socket.emit('typing', { active: false });
+        if (aiMsg) socket.emit('new_message', aiMsg);
+      }
+    });
+
+    socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
+      socket.to(roomId).emit('typing', { active });
+    });
+
+    socket.on('decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat) return;
+
+      if (decision === 'skip') {
+        const peerId = chatService.peerIdFromChat(chat, userId);
+        if (peerId) await matchService.addCooldown(userId, peerId);
+        await chatService.wipeChat(chat.id, roomId);
+        clearRoomTimer(roomId);
+        io.to(roomId).emit('session_wiped', { reason: 'skip' });
+        if (chat.user_a_id) await freeUser(io, chat.user_a_id);
+        if (chat.user_b_id) await freeUser(io, chat.user_b_id);
+        return;
+      }
+
+      const result = await chatService.recordDecision(roomId, userId, 'agree');
+      if (result.locked) {
+        clearRoomTimer(roomId);
+        const peerId = chatService.peerIdFromChat(chat, userId);
+        if (peerId) await matchService.clearCooldown(userId, peerId);
+        io.to(roomId).emit('session_locked', {
+          text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
+        });
+      } else {
+        socket.to(roomId).emit('peer_continue_request', {
+          message: 'Would you like to continue chat?',
+        });
+        socket.emit('continue_waiting', {
+          message: 'Waiting for them to continue...',
+        });
+      }
+    });
+
+    socket.on('send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat || chat.mode !== 'p2p') {
+        socket.emit('error_message', { error: 'Gifts only work with real people in chat' });
+        return;
+      }
+      const receiverId = chatService.peerIdFromChat(chat, userId);
+      if (!receiverId) return;
+
+      const giftAmount = Math.floor(Number(amount));
+      const result = await coinService.transferGift(userId, receiverId, giftAmount);
+      if (!result.ok) {
+        socket.emit('error_message', { error: result.error || 'Could not send gift' });
+        return;
+      }
+
+      const msgText = `[GIFT] ${giftAmount} coins`;
+      const msg = await chatService.saveMessage(chat.id, userId, msgText, 'text');
+      const payload = { ...msg, sender: 'user' as const };
+      socket.emit('message_ack', payload);
+      socket.emit('gift_sent', { balance: result.balance, amount: giftAmount });
+      io.to(roomId).except(socket.id).emit('new_message', { ...payload, sender: 'matched' });
+
+      const recvSid = await matchService.getSocketId(receiverId);
+      if (recvSid && recvSid !== 'http-poll') {
+        io.to(recvSid).emit('coins_updated', { balance: result.receiverBalance });
+      }
+    });
+
+    socket.on('delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone' }) => {
+      await chatService.deleteMessage(messageId, userId, scope);
+      socket.emit('message_deleted', { messageId, scope });
+      if (scope === 'everyone' && socket.roomId) {
+        socket.to(socket.roomId).emit('message_deleted', { messageId, scope });
+      }
+    });
+
+    socket.on('view_once_opened', async ({ messageId }: { messageId: string }) => {
+      await chatService.markViewOnceRead(messageId);
+      if (socket.roomId) socket.to(socket.roomId).emit('view_once_opened', { messageId });
+    });
+
+    socket.on('disconnect', async () => {
+      if (socket.roomId) {
+        socket.to(socket.roomId).emit('peer_status', { userId, online: false });
+      }
+      await matchService.setUserOffline(userId);
+      await broadcastPresence(io);
+    });
+  });
+}

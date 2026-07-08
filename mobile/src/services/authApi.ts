@@ -1,0 +1,142 @@
+import { apiFetch, setToken } from './apiClient';
+
+import { UserProfile } from '../types';
+
+
+
+interface AuthResponse {
+
+  token: string;
+
+  user: {
+
+    id: string;
+
+    userId: string;
+
+    displayName: string;
+
+    gender: string;
+
+    age: number;
+
+    interests: string[];
+
+    coinsBalance: number;
+
+    hasPurchasedCoins?: boolean;
+
+    welcomeBonusClaimed?: boolean;
+
+    welcomeBonusUnlocked?: boolean;
+
+    isVerified?: boolean;
+
+    avatarUri?: string;
+
+  };
+
+}
+
+
+
+function toProfile(u: AuthResponse['user']): UserProfile {
+
+  return {
+
+    id: u.id,
+
+    userId: u.userId,
+
+    fullName: u.displayName,
+
+    age: u.age,
+
+    gender: u.gender,
+
+    interests: u.interests,
+
+    coinsBalance: u.coinsBalance,
+
+    hasPurchasedCoins: u.hasPurchasedCoins,
+
+    welcomeBonusClaimed: u.welcomeBonusClaimed,
+
+    welcomeBonusUnlocked: u.welcomeBonusUnlocked,
+
+    isVerified: u.isVerified,
+
+    avatarUri: u.avatarUri,
+
+  };
+
+}
+
+
+
+export async function registerUser(data: {
+
+  fullName: string;
+
+  age: number;
+
+  gender: string;
+
+  interests: string[];
+
+  password: string;
+
+  customUserId?: string;
+
+}): Promise<UserProfile> {
+
+  const res = await apiFetch<AuthResponse>('/api/auth/register', {
+
+    method: 'POST',
+
+    body: JSON.stringify(data),
+
+  });
+
+  await setToken(res.token);
+
+  return toProfile(res.user);
+
+}
+
+
+
+export async function loginUser(displayName: string, password: string): Promise<UserProfile> {
+
+  const res = await apiFetch<AuthResponse>('/api/auth/login', {
+
+    method: 'POST',
+
+    body: JSON.stringify({ displayName, password }),
+
+  });
+
+  await setToken(res.token);
+
+  return toProfile(res.user);
+
+}
+
+
+
+export async function fetchMe(): Promise<UserProfile | null> {
+
+  try {
+
+    const res = await apiFetch<{ user: AuthResponse['user'] }>('/api/auth/me');
+
+    return toProfile(res.user);
+
+  } catch {
+
+    return null;
+
+  }
+
+}
+

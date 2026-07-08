@@ -1,94 +1,647 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Alert,
-  KeyboardAvoidingView, Platform, StatusBar,
+  View, StyleSheet, StatusBar, Pressable,
+  ScrollView, Keyboard, Platform, KeyboardEvent, Dimensions, BackHandler,
 } from 'react-native';
-import { ChatMessage, MatchedFriend, UserProfile } from '../types';
-import { colors } from '../theme';
-import { getGenderSuffix } from '../utils/matchUtils';
+import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
+import { saveChatSession, sessionIdForFriend } from '../services/chatHistoryService';
+import {
+  joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
+  onSocket, offSocket, reportUser, connectSocket, sendGift, emitSocket,
+} from '../services/socketService';
+import { sendImage, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
+import { colors } from '../theme';
+import { CHAT_THEMES, DEFAULT_CHAT_THEME } from '../theme/chatThemes';
 import ChatHeader from './chat/ChatHeader';
 import MessageBubble from './chat/MessageBubble';
-import ActionControlBar from './chat/ActionControlBar';
+import ActionControlBar, { ContinueState } from './chat/ActionControlBar';
 import TopDropdownMenu from './chat/TopDropdownMenu';
 import ChatInputBar from './chat/ChatInputBar';
-import { ViewOnceModal, CameraModal, DeleteModal } from './chat/ChatModals';
+import { ViewOnceModal, CameraModal, DeleteModal, GiftModal, ThemePickerModal, PhotoPreviewModal } from './chat/ChatModals';
+import FriendProfileModal from './FriendProfileModal';
+import AppDialog, { AppDialogConfig } from './ui/AppDialog';
+import { fetchPublicProfile } from '../services/verificationApi';
+import { getUserOnlineStatus } from '../services/matchApi';
+import { dedupeSafeZoneNotices, isSafeZoneNotice, stripSafeZoneNotices } from '../utils/chatConstants';
+
+import ChatSelectionBar from './chat/ChatSelectionBar';
+import ExtensionPromptModal from './chat/ExtensionPromptModal';
+import MessageInfoModal from './chat/MessageInfoModal';
+
+const CHAT_SECONDS = 90;
+const EXTENSION_SECONDS = 300;
+const MAX_EXTENSIONS = 2;
+const PHOTO_COST = 50;
 
 interface Props {
   userProfile: UserProfile;
   matchedFriend: MatchedFriend;
-  onExit: () => void;
+  onExit: (keepConnection?: boolean) => void;
   onSkip: () => void;
+  initialMessages?: ChatMessage[];
+  savedSessionId?: string;
 }
 
-const INITIAL_MESSAGES: ChatMessage[] = [
-  { id: 'msg-1', sender: 'matched', text: 'Suna hai TalkieNest pe signals kabhi save nahi hotay?', timestamp: '12:04 AM' },
-  { id: 'msg-2', sender: 'user', text: 'Bilkul. 90 seconds and poof. Ghost identity forever.', timestamp: '12:04 AM' },
-  { id: 'msg-3', sender: 'matched', text: 'VIEW ONCE', timestamp: '12:05 AM', type: 'view-once' },
-  { id: 'msg-4', sender: 'matched', text: 'Impressive. Toh phir, "Safe" zone mein move karein ya "Skip" karkay agla target?', timestamp: '12:05 AM' },
-];
-
-export default function ChatScreen({ matchedFriend, onExit, onSkip }: Props) {
-  const [secondsLeft, setSecondsLeft] = useState(90);
-  const [isSafeZone, setIsSafeZone] = useState(false);
+export default function ChatScreen({
+  userProfile, matchedFriend, onExit, onSkip,
+  initialMessages, savedSessionId,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const roomId = matchedFriend.roomId;
+  const isAiChat = matchedFriend.mode === 'ai_test';
+  const isResumedSession = !!savedSessionId;
+  const sessionId = savedSessionId || sessionIdForFriend(matchedFriend.id, isAiChat);
+  const [secondsLeft, setSecondsLeft] = useState(CHAT_SECONDS);
+  const [isSafeZone, setIsSafeZone] = useState(!!savedSessionId || !!(initialMessages?.length));
+  const [continueState, setContinueState] = useState<ContinueState>('idle');
   const [isEncrypting, setIsEncrypting] = useState(false);
   const [inputText, setInputText] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [showViewOnceModal, setShowViewOnceModal] = useState(false);
-  const [viewOnceStatus, setViewOnceStatus] = useState<'unread' | 'opened'>('unread');
-  const [modalTimer, setModalTimer] = useState(5);
+  const [activeViewOnceMsg, setActiveViewOnceMsg] = useState<ChatMessage | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
+  const [showPhotoPreview, setShowPhotoPreview] = useState(false);
+  const [pendingMediaUri, setPendingMediaUri] = useState<string | null>(null);
+  const [pendingMediaType, setPendingMediaType] = useState<'image' | 'video'>('image');
+  const [pendingViewOnce, setPendingViewOnce] = useState(false);
+  const [isSendingPhoto, setIsSendingPhoto] = useState(false);
+  const [dialog, setDialog] = useState<AppDialogConfig>({ visible: false, title: '', message: '' });
   const [errorMessage, setErrorMessage] = useState('');
-  const [coinBalance, setCoinBalance] = useState(420);
+  const [coinBalance, setCoinBalance] = useState(userProfile.coinsBalance ?? 0);
+  const [welcomeBonusClaimed, setWelcomeBonusClaimed] = useState(userProfile.welcomeBonusClaimed ?? false);
+  const [welcomeBonusUnlocked, setWelcomeBonusUnlocked] = useState(userProfile.welcomeBonusUnlocked ?? false);
   const [showDeleteOverlay, setShowDeleteOverlay] = useState(false);
-  const [deleteActionType, setDeleteActionType] = useState<'me' | 'everyone' | null>(null);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [showGiftModal, setShowGiftModal] = useState(false);
+  const [showThemeModal, setShowThemeModal] = useState(false);
+  const [friendProfileVisible, setFriendProfileVisible] = useState(false);
+  const [friendProfile, setFriendProfile] = useState<PublicUserProfile | null>(null);
+  const [chatTheme, setChatTheme] = useState(DEFAULT_CHAT_THEME);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showExtensionPrompt, setShowExtensionPrompt] = useState(false);
+  const [extensionCount, setExtensionCount] = useState(0);
+  const [showMessageInfo, setShowMessageInfo] = useState(false);
+  const [infoMessage, setInfoMessage] = useState<ChatMessage | null>(null);
+  const [peerOnline, setPeerOnline] = useState<boolean | undefined>(undefined);
+  const timerEndedRef = useRef(false);
+  const sessionEndHandledRef = useRef(false);
+  const extensionCountRef = useRef(0);
+  const inExtensionRef = useRef(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    if (!initialMessages?.length) return roomId ? [] : [];
+    if (savedSessionId) return stripSafeZoneNotices(initialMessages);
+    return dedupeSafeZoneNotices(initialMessages);
+  });
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const isSafeZoneRef = useRef(isSafeZone);
+  isSafeZoneRef.current = isSafeZone;
   const scrollRef = useRef<ScrollView>(null);
 
-  const friendDisplayId = `${matchedFriend.name}${getGenderSuffix(matchedFriend.gender)}`;
+  const showDialog = useCallback((
+    title: string,
+    message: string,
+    variant: AppDialogConfig['variant'] = 'info',
+    onConfirm?: () => void,
+  ) => {
+    setDialog({
+      visible: true, title, message, variant,
+      onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); onConfirm?.(); },
+      onCancel: () => setDialog((d) => ({ ...d, visible: false })),
+    });
+  }, []);
+
+  const endChatSession = useCallback((reason: string, autoLeave = false) => {
+    if (sessionEndHandledRef.current) return;
+    sessionEndHandledRef.current = true;
+    if (autoLeave) {
+      setMessages((prev) => [...prev, {
+        id: `msg-sys-end-${Date.now()}`,
+        sender: 'system',
+        text: reason,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+      setTimeout(() => onSkip(), 2200);
+      return;
+    }
+    showDialog('Chat ended', reason, 'info', onSkip);
+  }, [onSkip, showDialog]);
 
   useEffect(() => {
-    if (isSafeZone || secondsLeft <= 0) return;
+    extensionCountRef.current = extensionCount;
+    inExtensionRef.current = extensionCount > 0 || secondsLeft > CHAT_SECONDS;
+  }, [extensionCount, secondsLeft]);
+
+  const keyboardOpen = keyboardHeight > 0;
+  const friendName = matchedFriend.name || userProfile.fullName;
+
+  const persistSession = useCallback(async () => {
+    const conversation = messagesRef.current.filter(
+      (m) => m.sender === 'user' || m.sender === 'matched',
+    );
+    if (conversation.length === 0) return;
+    await saveChatSession({
+      id: sessionId,
+      friendId: matchedFriend.id,
+      friendName: matchedFriend.name,
+      friendGender: matchedFriend.gender,
+      friendAge: matchedFriend.age,
+      interests: matchedFriend.interests,
+      messages: savedSessionId
+        ? stripSafeZoneNotices(dedupeSafeZoneNotices(messagesRef.current))
+        : dedupeSafeZoneNotices(messagesRef.current),
+      savedAt: new Date().toISOString(),
+      roomId: matchedFriend.roomId,
+      isAiChat,
+      isLocked: isSafeZoneRef.current,
+    });
+  }, [sessionId, matchedFriend, isAiChat, savedSessionId]);
+
+  const handleExit = useCallback(async () => {
+    await persistSession();
+    const keepConnection = isSafeZoneRef.current && !!roomId && !isAiChat;
+    onExit(keepConnection);
+  }, [persistSession, onExit, roomId, isAiChat]);
+
+  const scrollToEnd = useCallback(() => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 100);
+  }, []);
+
+  useEffect(() => {
+    if (!matchedFriend.id || isAiChat) {
+      setPeerOnline(undefined);
+      return;
+    }
+    getUserOnlineStatus(matchedFriend.id).then(setPeerOnline).catch(() => setPeerOnline(false));
+    const interval = setInterval(() => {
+      getUserOnlineStatus(matchedFriend.id).then(setPeerOnline).catch(() => {});
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [matchedFriend.id, isAiChat]);
+
+  const refreshWallet = useCallback(async () => {
+    const w = await getCoinWallet();
+    setCoinBalance(w.balance);
+    setWelcomeBonusClaimed(w.welcomeBonusClaimed);
+    setWelcomeBonusUnlocked(w.welcomeBonusUnlocked);
+    return w.balance;
+  }, []);
+
+  useEffect(() => {
+    refreshWallet().catch(() => {});
+  }, [refreshWallet]);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const onShow = (e: KeyboardEvent) => {
+      const { height, screenY } = e.endCoordinates;
+      if (Platform.OS === 'android') {
+        const windowH = Dimensions.get('window').height;
+        const gapFromBottom = Math.round(windowH - screenY);
+        // Sirf chhota buffer — zyada offset se box screen ke beech mein chala jata hai
+        setKeyboardHeight(Math.max(height, gapFromBottom) + 6);
+      } else {
+        setKeyboardHeight(height);
+      }
+      scrollToEnd();
+    };
+    const onHide = () => setKeyboardHeight(0);
+
+    const showSub = Keyboard.addListener(showEvt, onShow);
+    const hideSub = Keyboard.addListener(hideEvt, onHide);
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [scrollToEnd]);
+
+  useEffect(() => {
+    if (!roomId) return;
+
+    let mounted = true;
+    connectSocket().then(() => {
+      if (mounted) joinRoom(roomId);
+    }).catch(() => {});
+
+    const onTimer = (data: { secondsLeft: number }) => {
+      if (isSafeZoneRef.current || inExtensionRef.current || extensionCountRef.current > 0) return;
+      const secs = Math.max(0, Math.min(CHAT_SECONDS, data.secondsLeft));
+      setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, secs)));
+    };
+    const onNewMsg = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
+    const onHistory = (data: { messages: ChatMessage[] }) => {
+      if (!data.messages?.length) return;
+      setMessages((prev) => {
+        if (isResumedSession && prev.length >= data.messages.length) return prev;
+        if (!prev.length) return data.messages;
+        const seen = new Set(prev.map((m) => m.id));
+        const merged = [...prev];
+        for (const m of data.messages) {
+          if (!seen.has(m.id)) merged.push(m);
+        }
+        return merged;
+      });
+    };
+    const onTyping = (data: { active: boolean }) => setIsEncrypting(data.active);
+    const onLocked = (data: { text: string }) => {
+      setIsSafeZone(true);
+      setContinueState('idle');
+      unlockWelcomeBonus().then((w) => {
+        setWelcomeBonusUnlocked(w.welcomeBonusUnlocked);
+      }).catch(() => {});
+      // Inbox resume: room is already locked — don't repeat the Safe Zone banner.
+      if (!isResumedSession) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
+          return [...prev, {
+            id: `msg-sys-${Date.now()}`, sender: 'system', text: data.text,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          }];
+        });
+      }
+      setTimeout(() => { void persistSession(); }, 0);
+    };
+    const onPeerContinue = (data: { message?: string }) => {
+      const text = data.message || 'Would you like to continue chat?';
+      setContinueState('peer_asked');
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        if (last?.sender === 'system' && last.text === text) return prev;
+        return [...prev, {
+          id: `msg-sys-${Date.now()}`, sender: 'system', text,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        }];
+      });
+    };
+    const onContinueWaiting = () => setContinueState('waiting_peer');
+    const onWiped = () => {
+      endChatSession('This conversation has ended.');
+    };
+    const onGiftSent = (data: { balance: number }) => setCoinBalance(data.balance);
+    const onCoinsUpdated = (data: { balance: number }) => setCoinBalance(data.balance);
+    const onError = (data: { error?: string }) => {
+      if (!data.error) return;
+      setErrorMessage(data.error);
+      setTimeout(() => setErrorMessage(''), 4500);
+    };
+    const onAck = (msg: ChatMessage) => {
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev, { ...msg, sender: 'user' }];
+      });
+    };
+    const onPeerStatus = (data: { userId?: string; online?: boolean }) => {
+      if (data.userId === matchedFriend.id) setPeerOnline(!!data.online);
+    };
+    const onViewOnceOpened = (data: { messageId?: string }) => {
+      if (!data.messageId) return;
+      setMessages((prev) => prev.map((m) => (
+        m.id === data.messageId
+          ? {
+            ...m,
+            viewOnceState: 'viewed' as const,
+            text: m.type === 'view-once' ? 'VIEW ONCE' : m.text,
+            readAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          }
+          : m
+      )));
+    };
+    const onRoomUnavailable = () => {
+      endChatSession('This session ended. Start a new search to connect again.');
+    };
+
+    onSocket('timer_tick', onTimer as (...args: unknown[]) => void);
+    onSocket('new_message', onNewMsg as (...args: unknown[]) => void);
+    onSocket('chat_history', onHistory as (...args: unknown[]) => void);
+    onSocket('typing', onTyping as (...args: unknown[]) => void);
+    onSocket('session_locked', onLocked as (...args: unknown[]) => void);
+    onSocket('session_wiped', onWiped as (...args: unknown[]) => void);
+    onSocket('message_ack', onAck as (...args: unknown[]) => void);
+    onSocket('peer_continue_request', onPeerContinue as (...args: unknown[]) => void);
+    onSocket('continue_waiting', onContinueWaiting as (...args: unknown[]) => void);
+    onSocket('gift_sent', onGiftSent as (...args: unknown[]) => void);
+    onSocket('coins_updated', onCoinsUpdated as (...args: unknown[]) => void);
+    onSocket('error_message', onError as (...args: unknown[]) => void);
+    onSocket('peer_status', onPeerStatus as (...args: unknown[]) => void);
+    onSocket('view_once_opened', onViewOnceOpened as (...args: unknown[]) => void);
+    onSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
+
+    return () => {
+      mounted = false;
+      offSocket('timer_tick', onTimer as (...args: unknown[]) => void);
+      offSocket('new_message', onNewMsg as (...args: unknown[]) => void);
+      offSocket('chat_history', onHistory as (...args: unknown[]) => void);
+      offSocket('typing', onTyping as (...args: unknown[]) => void);
+      offSocket('session_locked', onLocked as (...args: unknown[]) => void);
+      offSocket('session_wiped', onWiped as (...args: unknown[]) => void);
+      offSocket('message_ack', onAck as (...args: unknown[]) => void);
+      offSocket('peer_continue_request', onPeerContinue as (...args: unknown[]) => void);
+      offSocket('continue_waiting', onContinueWaiting as (...args: unknown[]) => void);
+      offSocket('gift_sent', onGiftSent as (...args: unknown[]) => void);
+      offSocket('coins_updated', onCoinsUpdated as (...args: unknown[]) => void);
+      offSocket('error_message', onError as (...args: unknown[]) => void);
+      offSocket('peer_status', onPeerStatus as (...args: unknown[]) => void);
+      offSocket('view_once_opened', onViewOnceOpened as (...args: unknown[]) => void);
+      offSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
+    };
+  }, [roomId, onSkip, isResumedSession, matchedFriend.id, persistSession, endChatSession]);
+
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const timer = setTimeout(() => { void persistSession(); }, 500);
+    return () => clearTimeout(timer);
+  }, [messages, persistSession]);
+
+  useEffect(() => {
+    if (isSafeZone || savedSessionId || showExtensionPrompt) return;
+
+    timerEndedRef.current = false;
+
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          Alert.alert('Time\'s up!', 'Ghost protocol initiated. Connection wiped.', [{ text: 'OK', onPress: onExit }]);
+          if (!timerEndedRef.current && !isSafeZoneRef.current) {
+            timerEndedRef.current = true;
+            if (extensionCount >= MAX_EXTENSIONS) {
+              endChatSession('Time is up — you used both 5-minute extensions. Leaving chat...', true);
+            } else {
+              setShowExtensionPrompt(true);
+            }
+          }
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
+
     return () => clearInterval(interval);
-  }, [secondsLeft, isSafeZone, onExit]);
+  }, [isSafeZone, savedSessionId, extensionCount, showExtensionPrompt, endChatSession]);
+
+  useEffect(() => () => { void persistSession(); }, [persistSession]);
 
   useEffect(() => {
-    scrollRef.current?.scrollToEnd({ animated: true });
-  }, [messages, isEncrypting]);
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      void handleExit();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleExit]);
+
+  useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, inputText, keyboardHeight, scrollToEnd]);
 
   useEffect(() => {
-    if (!showViewOnceModal || modalTimer <= 0) {
-      if (showViewOnceModal && modalTimer === 0) {
-        setShowViewOnceModal(false);
-        setViewOnceStatus('opened');
-      }
+    if (isAiChat && messages.length === 0 && !initialMessages?.length) {
+      setMessages([{
+        id: 'msg-welcome', sender: 'matched',
+        text: 'Hey! 👋',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+    }
+  }, [isAiChat, initialMessages, messages.length]);
+
+  const clearSelection = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleOpenViewOnce = useCallback((msg: ChatMessage) => {
+    if (msg.viewOnceState === 'viewed' || msg.readAt || msg.text === 'VIEW ONCE') return;
+    setActiveViewOnceMsg(msg);
+    setShowViewOnceModal(true);
+    const openedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    emitSocket('view_once_opened', { messageId: msg.id });
+    setMessages((prev) => prev.map((m) => (
+      m.id === msg.id ? { ...m, readAt: openedAt } : m
+    )));
+  }, []);
+
+  const closeViewOnceModal = useCallback(() => {
+    if (!activeViewOnceMsg) {
+      setShowViewOnceModal(false);
       return;
     }
-    const t = setTimeout(() => setModalTimer((p) => p - 1), 1000);
-    return () => clearTimeout(t);
-  }, [showViewOnceModal, modalTimer]);
+    const msgId = activeViewOnceMsg.id;
+    setShowViewOnceModal(false);
+    setActiveViewOnceMsg(null);
+    setMessages((prev) => prev.map((m) => (
+      m.id === msgId
+        ? { ...m, viewOnceState: 'viewed' as const, text: 'VIEW ONCE', readAt: m.readAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+        : m
+    )));
+  }, [activeViewOnceMsg]);
 
-  const handleOpenViewOnce = useCallback(() => {
-    if (viewOnceStatus === 'opened') return;
-    setModalTimer(5);
-    setShowViewOnceModal(true);
-  }, [viewOnceStatus]);
+  const closeMenus = () => {
+    setShowMenu(false);
+    setShowPlusMenu(false);
+  };
+
+  useEffect(() => {
+    const onBackPress = () => {
+      if (showDeleteOverlay) {
+        setShowDeleteOverlay(false);
+        return true;
+      }
+      if (showViewOnceModal) {
+        closeViewOnceModal();
+        return true;
+      }
+      if (showPhotoPreview) {
+        setShowPhotoPreview(false);
+        setPendingMediaUri(null);
+        return true;
+      }
+      if (showCameraModal) {
+        setShowCameraModal(false);
+        return true;
+      }
+      if (showGiftModal) {
+        setShowGiftModal(false);
+        return true;
+      }
+      if (showThemeModal) {
+        setShowThemeModal(false);
+        return true;
+      }
+      if (showMenu) {
+        setShowMenu(false);
+        return true;
+      }
+      if (showPlusMenu) {
+        setShowPlusMenu(false);
+        return true;
+      }
+      if (selectionMode) {
+        clearSelection();
+        return true;
+      }
+      return false;
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [
+    showDeleteOverlay,
+    showViewOnceModal,
+    showPhotoPreview,
+    showCameraModal,
+    showGiftModal,
+    showThemeModal,
+    showMenu,
+    showPlusMenu,
+    selectionMode,
+    closeViewOnceModal,
+  ]);
+
+  const handleMessageLongPress = (id: string) => {
+    setSelectionMode(true);
+    setSelectedIds(new Set([id]));
+  };
+
+  const handleMessagePress = (id: string) => {
+    if (!selectionMode) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      if (next.size === 0) setSelectionMode(false);
+      return next;
+    });
+  };
+
+  const handleExtensionYes = () => {
+    setShowExtensionPrompt(false);
+    timerEndedRef.current = false;
+    setExtensionCount((c) => c + 1);
+    setSecondsLeft(EXTENSION_SECONDS);
+    setMessages((prev) => [...prev, {
+      id: `msg-sys-ext-${Date.now()}`, sender: 'system',
+      text: '⏱ +5 minutes added. Keep chatting!',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }]);
+  };
+
+  const handleExtensionNo = () => {
+    setShowExtensionPrompt(false);
+    onSkip();
+  };
+
+  const pickMedia = useCallback(async () => {
+    setShowCameraModal(false);
+
+    if (!roomId || isAiChat) {
+      showDialog('Real chat only', 'Photos and videos can only be sent in a live chat.', 'info');
+      return;
+    }
+
+    const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!camPerm.granted) {
+      showDialog('Permission needed', 'Allow camera access to take a photo or video.', 'info');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images', 'videos'],
+      allowsEditing: false,
+      quality: 0.45,
+      base64: true,
+      videoMaxDuration: 30,
+    });
+
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const isVideo = asset.type === 'video';
+    const uri = !isVideo && asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+
+    setPendingMediaUri(uri);
+    setPendingMediaType(isVideo ? 'video' : 'image');
+    setPendingViewOnce(false);
+    setShowPhotoPreview(true);
+  }, [roomId, isAiChat, showDialog]);
+
+  const confirmPendingPhoto = useCallback(async () => {
+    if (!roomId || !pendingMediaUri || isSendingPhoto) return;
+
+    setIsSendingPhoto(true);
+    try {
+      const balance = await refreshWallet();
+      if (balance < PHOTO_COST) {
+        setShowPhotoPreview(false);
+        setPendingMediaUri(null);
+        setShowCameraModal(true);
+        showDialog('Need coins', `You need ${PHOTO_COST} coins to send media. You have ${balance}.`, 'info');
+        return;
+      }
+
+      const { balance: newBalance, message } = await sendImage(roomId, pendingMediaUri, pendingViewOnce);
+      setCoinBalance(newBalance);
+      const timeStr = message?.timestamp
+        || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const msgType = pendingViewOnce ? 'view-once' : 'image';
+      setMessages((prev) => [...prev, {
+        id: message?.id || `img-${Date.now()}`,
+        sender: 'user',
+        text: message?.text || pendingMediaUri,
+        type: (message?.type as ChatMessage['type']) || msgType,
+        mediaType: pendingMediaType,
+        timestamp: timeStr,
+      }]);
+      setShowPhotoPreview(false);
+      setPendingMediaUri(null);
+      setPendingViewOnce(false);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Please try again.';
+      showDialog('Could not send', msg, 'error');
+    } finally {
+      setIsSendingPhoto(false);
+    }
+  }, [roomId, pendingMediaUri, pendingMediaType, pendingViewOnce, isSendingPhoto, refreshWallet, showDialog]);
+
+  const retakePendingPhoto = useCallback(async () => {
+    setShowPhotoPreview(false);
+    setPendingMediaUri(null);
+    await pickMedia();
+  }, [pickMedia]);
+
+  const openSelectionInfo = () => {
+    if (selectedIds.size !== 1) return;
+    const id = [...selectedIds][0];
+    const msg = messages.find((m) => m.id === id);
+    if (msg) {
+      setInfoMessage(msg);
+      setShowMessageInfo(true);
+    }
+  };
+
+  const openSelectionDelete = () => {
+    if (selectedIds.size === 0) return;
+    setShowDeleteOverlay(true);
+  };
+
+  const runDelete = (scope: 'me' | 'everyone') => {
+    const idsToDelete = selectionMode ? [...selectedIds] : [messages[messages.length - 1]?.id].filter(Boolean) as string[];
+    setShowDeleteOverlay(false);
+    if (scope === 'everyone') {
+      idsToDelete.forEach((id) => { if (roomId) deleteSocketMessage(id, 'everyone'); });
+      setMessages((prev) => prev.filter((m) => !idsToDelete.includes(m.id)));
+      clearSelection();
+    } else {
+      idsToDelete.forEach((id) => { if (roomId) deleteSocketMessage(id, 'me'); });
+      setMessages((prev) => prev.filter((m) => !idsToDelete.includes(m.id)));
+      clearSelection();
+    }
+  };
 
   const handleSendMessage = async () => {
     if (!inputText.trim() || isEncrypting) return;
     if (/\d/.test(inputText)) {
-      setErrorMessage('⚠️ Security Alert: Numeric digits are blocked to prevent sharing phone numbers!');
+      setErrorMessage('Phone numbers are not allowed for your safety.');
       setTimeout(() => setErrorMessage(''), 4500);
       return;
     }
@@ -96,147 +649,362 @@ export default function ChatScreen({ matchedFriend, onExit, onSkip }: Props) {
     setInputText('');
     setErrorMessage('');
     setShowPlusMenu(false);
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const userMsg: ChatMessage = { id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr };
-    const updated = [...messages, userMsg];
-    setMessages(updated);
-    setIsEncrypting(true);
-    const replyText = await fetchChatReply(updated, friendDisplayId, matchedFriend.interests);
-    setMessages((prev) => [...prev, {
-      id: `msg-matched-${Date.now()}`,
-      sender: 'matched',
-      text: replyText,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    }]);
-    setIsEncrypting(false);
+
+    if (roomId && !isAiChat) {
+      sendSocketMessage(roomId, userMsgText);
+      return;
+    }
+
+    if (isAiChat) {
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const userMsg: ChatMessage = { id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr };
+      const updated = [...messages, userMsg];
+      setMessages(updated);
+      setIsEncrypting(true);
+      const replyText = await fetchChatReply(updated, friendName, matchedFriend.interests);
+      setMessages((prev) => [...prev, {
+        id: `msg-matched-${Date.now()}`, sender: 'matched', text: replyText, timestamp: timeStr,
+      }]);
+      setIsEncrypting(false);
+      return;
+    }
+
+    showDialog('Chat unavailable', 'Could not reach this person. Open the chat from History or start a new search.', 'info');
   };
 
   const handleAgreeContinue = () => {
+    unlockWelcomeBonus().then((w) => {
+      setWelcomeBonusUnlocked(w.welcomeBonusUnlocked);
+    }).catch(() => {});
+    if (roomId) {
+      sendDecision(roomId, 'agree');
+      setContinueState('waiting_peer');
+      return;
+    }
     setIsSafeZone(true);
-    setMessages((prev) => [...prev, {
-      id: `msg-sys-${Date.now()}`,
-      sender: 'system',
-      text: '🔒 SAFE ZONE CONNECTED: Both identities agreed to save this channel. Timer locked.',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    }]);
+    setMessages((prev) => {
+      if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
+      return [...prev, {
+        id: `msg-sys-${Date.now()}`, sender: 'system',
+        text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }];
+    });
   };
 
-  const executeDelete = () => {
-    if (deleteActionType === 'everyone') {
-      setIsEncrypting(true);
-      setTimeout(() => {
-        Alert.alert('Wiped!', 'Conversation deleted for everyone.', [{ text: 'OK', onPress: onExit }]);
-      }, 1500);
-    } else {
-      setMessages([]);
-      setShowDeleteOverlay(false);
-      Alert.alert('Cleared', 'Conversation history cleared locally.');
+  const handleSkip = () => {
+    if (roomId) sendDecision(roomId, 'skip');
+    onSkip();
+  };
+
+  const handleOpenGift = () => {
+    if (isAiChat || !roomId) {
+      showDialog('Real chat only', 'Gifts can only be sent to real people in a live chat.', 'info');
+      return;
     }
+    if (coinBalance < 50) {
+      showDialog('Need coins', 'You need at least 50 coins to send a gift.', 'info');
+      return;
+    }
+    setShowGiftModal(true);
+  };
+
+  const handleSendGift = (amount: number) => {
+    if (!roomId) return;
+    sendGift(roomId, amount);
+    setShowGiftModal(false);
+    setShowPlusMenu(false);
   };
 
   const sendSpecialMessage = (prefix: string, payload: string) => {
-    if (prefix === '[GIFT]' && coinBalance < 50) return;
-    if (prefix === '[GIFT]') setCoinBalance((p) => p - 50);
-
+    if (prefix === '[GIFT]') return;
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setMessages((prev) => [...prev, { id: `msg-spec-${Date.now()}`, sender: 'user', text: `${prefix} ${payload}`, timestamp: timeStr }]);
+    const text = `${prefix} ${payload}`;
+    if (roomId && !isAiChat) { sendSocketMessage(roomId, text); setShowPlusMenu(false); return; }
+    if (!isAiChat) return;
+    setMessages((prev) => [...prev, { id: `msg-spec-${Date.now()}`, sender: 'user', text, timestamp: timeStr }]);
     setShowPlusMenu(false);
     setIsEncrypting(true);
     setTimeout(() => {
-      const replies: Record<string, string> = {
-        '[AUDIO]': '🎙️ Suna mene! Disappearing audio perfectly scrambled.',
-        '[LOCATION]': '📍 Secure location marker received.',
-        '[GIFT]': '💰 Aww shukriya! Itne saare coins dene ke liye!',
-        '[GAME]': '🔥 Challenge accepted! Maza aa gaya!',
-      };
       setMessages((prev) => [...prev, {
-        id: `msg-reply-${Date.now()}`,
-        sender: 'matched',
-        text: replies[prefix] || 'Arey waah! Yeh protocol sahi hai.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        id: `msg-reply-${Date.now()}`, sender: 'matched',
+        text: 'Haha nice one 😄', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }]);
       setIsEncrypting(false);
-    }, 1600);
+    }, 1200);
+  };
+
+  const handleReport = async () => {
+    try {
+      if (matchedFriend.id && matchedFriend.chatId) {
+        await reportUser(matchedFriend.id, matchedFriend.chatId);
+      }
+    } catch { /* ignore */ }
+    showDialog('Reported', 'User has been reported.', 'success');
+    handleSkip();
+  };
+
+  const handleBlock = () => {
+    showDialog('Blocked', `${friendName} has been blocked.`, 'info');
+    handleSkip();
+  };
+
+  const openFriendProfile = async () => {
+    const fallback: PublicUserProfile = {
+      id: matchedFriend.id,
+      userId: matchedFriend.displayId || matchedFriend.name,
+      displayName: matchedFriend.name,
+      age: matchedFriend.age,
+      gender: matchedFriend.gender,
+      interests: matchedFriend.interests,
+      isVerified: matchedFriend.isVerified || false,
+      avatarUri: matchedFriend.avatarUri,
+    };
+
+    if (isAiChat || matchedFriend.id.startsWith('ai-peer-') || matchedFriend.id.startsWith('peer-')) {
+      setFriendProfile(fallback);
+      setFriendProfileVisible(true);
+      return;
+    }
+
+    try {
+      const profile = await fetchPublicProfile(matchedFriend.id);
+      setFriendProfile(profile);
+    } catch {
+      setFriendProfile(fallback);
+    }
+    setFriendProfileVisible(true);
+  };
+
+  const handleOpenCamera = async () => {
+    setShowPlusMenu(false);
+    try {
+      const balance = await refreshWallet();
+      if (balance < PHOTO_COST) {
+        setShowCameraModal(true);
+        return;
+      }
+      await pickMedia();
+    } catch {
+      showDialog('Could not check coins', 'Please try again.', 'error');
+    }
+  };
+
+  const handleClaimWelcomeFromChat = async () => {
+    try {
+      const w = await claimWelcomeBonus();
+      setCoinBalance(w.balance);
+      setWelcomeBonusClaimed(w.welcomeBonusClaimed);
+      setWelcomeBonusUnlocked(w.welcomeBonusUnlocked);
+      setShowCameraModal(false);
+      showDialog('Done!', '1,000 coins added to your wallet.', 'success');
+    } catch (e: unknown) {
+      showDialog('Not yet', e instanceof Error ? e.message : 'Could not claim bonus', 'error');
+    }
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.chatBg} />
+    <View style={[styles.container, { backgroundColor: chatTheme.bg }]}>
+      <StatusBar barStyle="light-content" backgroundColor={chatTheme.bg} />
 
-      <ChatHeader
-        friendDisplayId={friendDisplayId}
-        interests={matchedFriend.interests}
-        secondsLeft={secondsLeft}
-        isSafeZone={isSafeZone}
-        showMenu={showMenu}
-        onExit={onExit}
-        onToggleMenu={() => setShowMenu(!showMenu)}
-      />
+      {selectionMode ? (
+        <ChatSelectionBar
+          count={selectedIds.size}
+          theme={chatTheme}
+          onCancel={clearSelection}
+          onInfo={openSelectionInfo}
+          onDelete={openSelectionDelete}
+        />
+      ) : (
+        <ChatHeader
+          friendName={friendName}
+          avatarUri={matchedFriend.avatarUri}
+          secondsLeft={secondsLeft}
+          isSafeZone={isSafeZone}
+          showMenu={showMenu}
+          theme={chatTheme}
+          isVerified={matchedFriend.isVerified}
+          peerOnline={isAiChat ? undefined : peerOnline}
+          onExit={handleExit}
+          onToggleMenu={() => { setShowMenu((v) => !v); setShowPlusMenu(false); }}
+          onPressName={openFriendProfile}
+        />
+      )}
 
       <TopDropdownMenu
         visible={showMenu}
-        onViewOnce={() => { handleOpenViewOnce(); setShowMenu(false); }}
-        onDeleteMe={() => { setDeleteActionType('me'); setShowDeleteOverlay(true); setShowMenu(false); }}
-        onDeleteEveryone={() => { setDeleteActionType('everyone'); setShowDeleteOverlay(true); setShowMenu(false); }}
-        onReport={() => { Alert.alert('Reported', 'User reported. Coordinates scrambled!'); onSkip(); }}
+        onClose={() => setShowMenu(false)}
+        onReport={handleReport}
+        onBlock={handleBlock}
       />
 
-      <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled">
-        {messages.map((msg) => (
-          <MessageBubble
-            key={msg.id}
-            message={msg}
-            viewOnceStatus={viewOnceStatus}
-            onOpenViewOnce={handleOpenViewOnce}
+      <Pressable style={styles.messagesWrap} onPress={closeMenus}>
+        <ScrollView
+          ref={scrollRef}
+          style={[styles.messages, { backgroundColor: chatTheme.bg }]}
+          contentContainerStyle={styles.messagesContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onContentSizeChange={scrollToEnd}
+        >
+          {messages.map((msg) => (
+            <MessageBubble
+              key={msg.id}
+              message={msg}
+              theme={chatTheme}
+              isSelected={selectedIds.has(msg.id)}
+              selectionMode={selectionMode}
+              onOpenViewOnce={handleOpenViewOnce}
+              onLongPress={() => handleMessageLongPress(msg.id)}
+              onPress={() => handleMessagePress(msg.id)}
+            />
+          ))}
+          {isEncrypting && (
+            <View style={styles.typing}>
+              <View style={styles.typingDots}>
+                <View style={styles.dot} />
+                <View style={[styles.dot, styles.dotMid]} />
+                <View style={[styles.dot, styles.dotLast]} />
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </Pressable>
+
+      <View style={[
+        styles.footer,
+        {
+          backgroundColor: chatTheme.header,
+          borderTopColor: chatTheme.border,
+          marginBottom: keyboardHeight,
+          paddingBottom: keyboardOpen ? 4 : Math.max(insets.bottom, 8),
+        },
+      ]}>
+        {!isSafeZone && !keyboardOpen && (
+          <ActionControlBar
+            isSafeZone={isSafeZone}
+            continueState={continueState}
+            onSkip={handleSkip}
+            onAgree={handleAgreeContinue}
           />
-        ))}
-        {isEncrypting && (
-          <View style={styles.typing}>
-            <Text style={styles.typingText}>{friendDisplayId} is encrypting...</Text>
-          </View>
         )}
-      </ScrollView>
+        <ChatInputBar
+          inputText={inputText}
+          errorMessage={errorMessage}
+          showPlusMenu={showPlusMenu}
+          coinBalance={coinBalance}
+          canSend={!!inputText.trim() && !isEncrypting}
+          onChangeText={setInputText}
+          onTogglePlusMenu={() => { setShowPlusMenu((v) => !v); setShowMenu(false); }}
+          onSend={handleSendMessage}
+          onOpenCamera={handleOpenCamera}
+          onOpenGift={handleOpenGift}
+          onSendSpecial={sendSpecialMessage}
+        />
+      </View>
 
-      <ActionControlBar isSafeZone={isSafeZone} onSkip={onSkip} onAgree={handleAgreeContinue} />
+      <AppDialog {...dialog} />
 
-      <ChatInputBar
-        inputText={inputText}
-        errorMessage={errorMessage}
-        showPlusMenu={showPlusMenu}
-        coinBalance={coinBalance}
-        canSend={!!inputText.trim() && !isEncrypting}
-        onChangeText={setInputText}
-        onTogglePlusMenu={() => setShowPlusMenu(!showPlusMenu)}
-        onSend={handleSendMessage}
-        onOpenCamera={() => setShowCameraModal(true)}
-        onSendSpecial={sendSpecialMessage}
-        onUseIcebreaker={(text) => { setInputText(text); setShowPlusMenu(false); }}
+      <PhotoPreviewModal
+        visible={showPhotoPreview}
+        mediaUri={pendingMediaUri || ''}
+        mediaType={pendingMediaType}
+        viewOnce={pendingViewOnce}
+        sending={isSendingPhoto}
+        onViewOnceChange={setPendingViewOnce}
+        onRetake={retakePendingPhoto}
+        onSend={confirmPendingPhoto}
+        onClose={() => {
+          setShowPhotoPreview(false);
+          setPendingMediaUri(null);
+          setPendingViewOnce(false);
+        }}
       />
-
-      <ViewOnceModal visible={showViewOnceModal} modalTimer={modalTimer} friendDisplayId={friendDisplayId} />
+      <ViewOnceModal
+        visible={showViewOnceModal}
+        mediaUri={activeViewOnceMsg?.text}
+        mediaType={activeViewOnceMsg?.mediaType}
+        onClose={closeViewOnceModal}
+      />
       <CameraModal
         visible={showCameraModal}
         coinBalance={coinBalance}
+        welcomeBonusClaimed={welcomeBonusClaimed}
+        welcomeBonusUnlocked={welcomeBonusUnlocked}
         onClose={() => setShowCameraModal(false)}
-        onLoadCoins={() => { setCoinBalance((p) => p + 500); Alert.alert('Loaded', '💰 +500 Sikka added!'); }}
+        onSendPhoto={() => { setShowCameraModal(false); void pickMedia(); }}
+        onClaimWelcome={handleClaimWelcomeFromChat}
+        onOpenCoins={() => {
+          setShowCameraModal(false);
+          showDialog('Get coins', 'Leave chat and tap Upgrade on the home screen.', 'info');
+        }}
+      />
+      <ThemePickerModal
+        visible={showThemeModal}
+        activeThemeId={chatTheme.id}
+        onClose={() => setShowThemeModal(false)}
+        onSelectTheme={(id) => {
+          if (!id) {
+            setChatTheme(DEFAULT_CHAT_THEME);
+            return;
+          }
+          const t = CHAT_THEMES.find((x) => x.id === id);
+          if (t) setChatTheme(t);
+        }}
+      />
+      <GiftModal
+        visible={showGiftModal}
+        coinBalance={coinBalance}
+        receiverLabel={friendName}
+        onClose={() => setShowGiftModal(false)}
+        onSend={handleSendGift}
       />
       <DeleteModal
         visible={showDeleteOverlay}
-        deleteType={deleteActionType}
         onClose={() => setShowDeleteOverlay(false)}
-        onConfirm={executeDelete}
+        onDeleteForMe={() => runDelete('me')}
+        onDeleteForEveryone={() => runDelete('everyone')}
       />
-    </KeyboardAvoidingView>
+
+      <FriendProfileModal
+        visible={friendProfileVisible}
+        profile={friendProfile}
+        peerOnline={!isAiChat ? peerOnline : undefined}
+        onClose={() => setFriendProfileVisible(false)}
+      />
+
+      <ExtensionPromptModal
+        visible={showExtensionPrompt}
+        round={extensionCount}
+        onYes={handleExtensionYes}
+        onNo={handleExtensionNo}
+      />
+
+      <MessageInfoModal
+        visible={showMessageInfo}
+        message={infoMessage}
+        onClose={() => setShowMessageInfo(false)}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.chatBg },
+  container: { flex: 1 },
+  messagesWrap: { flex: 1 },
   messages: { flex: 1 },
-  messagesContent: { padding: 16, paddingBottom: 140 },
-  typing: {
-    alignSelf: 'flex-start', backgroundColor: '#121924', padding: 10,
-    borderRadius: 16, borderTopLeftRadius: 4, borderWidth: 1, borderColor: colors.chatBorder,
+  messagesContent: { paddingHorizontal: 12, paddingVertical: 8, paddingBottom: 16, flexGrow: 1 },
+  footer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  typingText: { fontSize: 11, color: colors.emerald400 },
+  typing: {
+    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#121924', paddingHorizontal: 14, paddingVertical: 10,
+    borderRadius: 12, borderTopLeftRadius: 4, marginBottom: 4,
+    borderWidth: 1, borderColor: colors.chatBorder,
+  },
+  typingDots: { flexDirection: 'row', gap: 4 },
+  dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary, opacity: 0.4 },
+  dotMid: { opacity: 0.7 },
+  dotLast: { opacity: 1 },
 });

@@ -17,6 +17,43 @@ export const ICEBREAKERS = [
 export const INTEREST_OPTIONS = [
   'Travel', 'Coffee', 'Music', 'Gaming', 'Art', 'Fitness',
   'Movies', 'Food', 'Tech', 'Books', 'Sports', 'Photography',
+  'Cooking', 'Yoga', 'Dancing', 'Fashion', 'Anime', 'Podcasts',
+  'Hiking', 'Camping', 'Cycling', 'Swimming', 'Running', 'Meditation',
+  'Poetry', 'Writing', 'Gardening', 'Pets', 'Dogs', 'Cats',
+  'Cars', 'Motorcycles', 'Basketball', 'Football', 'Cricket', 'Tennis',
+  'Chess', 'Board Games', 'Comedy', 'K-Pop', 'Hip Hop', 'Rock Music',
+  'Jazz', 'Painting', 'Drawing', 'Makeup', 'Skincare', 'Startups',
+  'AI', 'Coding', 'Languages', 'History', 'Science', 'Astronomy',
+  'Nature', 'Beach', 'Nightlife', 'Baking', 'Tea', 'Wine',
+  'Vegan', 'Netflix', 'Marvel', 'Horror', 'Thriller', 'Romance',
+  'Spirituality', 'Philosophy', 'Volunteering', 'Guitar', 'Singing',
+  'DJing', 'Street Food', 'Streetwear', 'Sneakers', 'Memes', 'TikTok',
 ];
 
+export const MAX_INTEREST_SELECTIONS = 5;
+
 export const HASHTAGS = ['#EphemeralChat', '#GhostMode', '#SafeZone', '#TalkieNest'];
+
+const SAFE_ZONE_MARKERS = ['safe zone', 'agreed to keep chatting', 'timer paused'];
+
+export function isSafeZoneNotice(text: string): boolean {
+  const lower = text.toLowerCase();
+  return SAFE_ZONE_MARKERS.some((m) => lower.includes(m));
+}
+
+/** Keep at most one Safe Zone system notice in a message list. */
+export function dedupeSafeZoneNotices(messages: import('../types').ChatMessage[]): import('../types').ChatMessage[] {
+  let seen = false;
+  return messages.filter((m) => {
+    if (m.sender === 'system' && isSafeZoneNotice(m.text)) {
+      if (seen) return false;
+      seen = true;
+    }
+    return true;
+  });
+}
+
+/** Strip Safe Zone banners (e.g. when reopening from inbox). */
+export function stripSafeZoneNotices(messages: import('../types').ChatMessage[]): import('../types').ChatMessage[] {
+  return messages.filter((m) => !(m.sender === 'system' && isSafeZoneNotice(m.text)));
+}

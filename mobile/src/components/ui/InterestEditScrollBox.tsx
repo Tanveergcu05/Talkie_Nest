@@ -1,0 +1,114 @@
+import React from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { colors, radius, spacing } from '../../theme';
+
+const ROW_HEIGHT = 36;
+const VISIBLE_ROWS = 3;
+
+interface Props {
+  options: string[];
+  selected: string[];
+  maxSelections: number;
+  onToggle: (tag: string) => void;
+  fieldError?: string;
+}
+
+export default function InterestEditScrollBox({
+  options,
+  selected,
+  maxSelections,
+  onToggle,
+  fieldError,
+}: Props) {
+  return (
+    <View>
+      <View style={[styles.box, fieldError && styles.boxError]}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+          style={{ maxHeight: ROW_HEIGHT * VISIBLE_ROWS + spacing.md }}
+          contentContainerStyle={styles.scrollContent}
+        >
+          <View style={styles.chipWrap}>
+            {options.map((tag) => {
+              const isSelected = selected.includes(tag);
+              const isDisabled = !isSelected && selected.length >= maxSelections;
+              return (
+                <TouchableOpacity
+                  key={tag}
+                  onPress={() => onToggle(tag)}
+                  disabled={isDisabled}
+                  style={[
+                    styles.chip,
+                    isSelected && styles.chipActive,
+                    isDisabled && styles.chipDisabled,
+                  ]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[
+                    styles.chipText,
+                    isSelected && styles.chipTextActive,
+                    isDisabled && styles.chipTextDisabled,
+                  ]}>
+                    {tag}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
+        <Text style={styles.hint}>Scroll up/down • max {maxSelections} selected</Text>
+      </View>
+      {fieldError ? <Text style={styles.fieldError}>{fieldError}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+    backgroundColor: colors.exploreBg,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    overflow: 'hidden',
+  },
+  boxError: { borderColor: colors.red500 },
+  scrollContent: { paddingBottom: spacing.xs },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+  },
+  chipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipDisabled: { opacity: 0.4 },
+  chipText: { fontSize: 11, fontWeight: '600', color: colors.textGray },
+  chipTextActive: { color: colors.white },
+  chipTextDisabled: { color: colors.textLight },
+  hint: {
+    fontSize: 10,
+    color: colors.textLight,
+    textAlign: 'center',
+    paddingTop: spacing.xs,
+    fontWeight: '600',
+  },
+  fieldError: {
+    fontSize: 11,
+    color: colors.red500,
+    fontWeight: '600',
+    marginTop: 6,
+    marginLeft: 4,
+  },
+});

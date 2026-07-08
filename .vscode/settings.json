@@ -1,0 +1,7 @@
+{
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "npm.enableScriptExplorer": true,
+  "files.exclude": {
+    "**/node_modules": true
+  }
+}

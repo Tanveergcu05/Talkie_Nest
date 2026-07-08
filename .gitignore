@@ -1,4 +1,9 @@
 node_modules/
+tools/
+mobile/android/app/build/
+mobile/android/build/
+mobile/android/.gradle/
+mobile/dist/
 build/
 dist/
 coverage/
@@ -6,3 +11,7 @@ coverage/
 *.log
 .env*
 !.env.example
+*.docx
+temp_doc.zip
+.docx_extract/
+.docx_text.txt

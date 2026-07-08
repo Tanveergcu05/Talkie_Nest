@@ -8,10 +8,18 @@ export enum AppScreen {
 }
 
 export interface UserProfile {
+  id?: string;
+  userId?: string;
   fullName: string;
   age: number;
   gender: string;
   interests: string[];
+  coinsBalance?: number;
+  hasPurchasedCoins?: boolean;
+  welcomeBonusClaimed?: boolean;
+  welcomeBonusUnlocked?: boolean;
+  avatarUri?: string;
+  isVerified?: boolean;
 }
 
 export interface MatchedFriend {
@@ -20,6 +28,23 @@ export interface MatchedFriend {
   age: number;
   gender: string;
   interests: string[];
+  roomId?: string;
+  chatId?: string;
+  mode?: 'p2p' | 'ai_test';
+  isVerified?: boolean;
+  avatarUri?: string;
+  displayId?: string;
+}
+
+export interface PublicUserProfile {
+  id: string;
+  userId: string;
+  displayName: string;
+  age: number;
+  gender: string;
+  interests: string[];
+  isVerified: boolean;
+  avatarUri?: string;
 }
 
 export interface ChatMessage {
@@ -27,6 +52,23 @@ export interface ChatMessage {
   sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
-  type?: 'text' | 'view-once';
+  type?: 'text' | 'image' | 'view-once';
+  mediaType?: 'image' | 'video';
   viewOnceState?: 'unread' | 'viewed';
+  readAt?: string;
+}
+
+export interface SavedChatSession {
+  id: string;
+  friendId: string;
+  friendName: string;
+  friendGender: string;
+  friendAge: number;
+  interests: string[];
+  messages: ChatMessage[];
+  savedAt: string;
+  roomId?: string;
+  isAiChat?: boolean;
+  /** True when both users agreed to Safe Zone (server room stays open). */
+  isLocked?: boolean;
 }

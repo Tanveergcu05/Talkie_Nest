@@ -1,0 +1,131 @@
+import React from 'react';
+import { View, Text, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import { colors, radius, spacing } from '../../theme';
+
+const ROW_HEIGHT = 34;
+const VISIBLE_ROWS = 3;
+
+interface Props {
+  interests: string[];
+  variant?: 'light' | 'dark' | 'plain';
+  style?: ViewStyle;
+  emptyLabel?: string;
+  /** Compact box for profile (sizes with selection count) */
+  compact?: boolean;
+}
+
+function boxHeight(count: number, compact: boolean): number {
+  if (count === 0) return ROW_HEIGHT + spacing.md * 2;
+  if (compact) {
+    if (count <= 2) return ROW_HEIGHT + spacing.md * 2 + 4;
+    if (count <= 4) return ROW_HEIGHT * 2 + spacing.md * 2 + 8;
+  }
+  return ROW_HEIGHT * VISIBLE_ROWS + spacing.md * 2 + 8;
+}
+
+export default function InterestScrollBox({
+  interests,
+  variant = 'light',
+  style,
+  emptyLabel = 'No interests yet',
+  compact = false,
+}: Props) {
+  const isDark = variant === 'dark';
+  const isPlain = variant === 'plain';
+  const maxH = boxHeight(interests.length, compact);
+
+  return (
+    <View style={[
+      styles.box,
+      isDark && styles.boxDark,
+      isPlain && styles.boxPlain,
+      { maxHeight: maxH },
+      style,
+    ]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+        contentContainerStyle={styles.scrollContent}
+      >
+        {interests.length === 0 ? (
+          <Text style={[styles.empty, isDark && styles.emptyDark]}>{emptyLabel}</Text>
+        ) : (
+          <View style={styles.chipWrap}>
+            {interests.map((tag) => (
+              <View key={tag} style={[styles.chip, isDark && styles.chipDark, isPlain && styles.chipPlain]}>
+                <Text style={[styles.chipText, isDark && styles.chipTextDark, isPlain && styles.chipTextPlain]}>{tag}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+      {interests.length > (compact ? 4 : 9) && (
+        <Text style={[styles.hint, isDark && styles.hintDark]}>Scroll for more</Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+    backgroundColor: colors.rose50,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    overflow: 'hidden',
+  },
+  boxDark: {
+    backgroundColor: '#121926',
+    borderColor: '#26344d',
+  },
+  boxPlain: {
+    backgroundColor: colors.white,
+    borderColor: '#e5e7eb',
+  },
+  scrollContent: { paddingBottom: spacing.xs },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  chip: {
+    backgroundColor: colors.white,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+  },
+  chipDark: {
+    backgroundColor: '#1a2333',
+    borderColor: '#374151',
+  },
+  chipPlain: {
+    backgroundColor: '#f9fafb',
+    borderColor: '#e5e7eb',
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  chipTextDark: { color: '#e5e7eb' },
+  chipTextPlain: { color: colors.textGray },
+  empty: {
+    fontSize: 11,
+    color: colors.textLight,
+    fontStyle: 'italic',
+    padding: spacing.xs,
+  },
+  emptyDark: { color: '#6b7280' },
+  hint: {
+    fontSize: 9,
+    color: colors.textLight,
+    textAlign: 'center',
+    marginTop: 4,
+    fontWeight: '600',
+  },
+  hintDark: { color: '#6b7280' },
+});

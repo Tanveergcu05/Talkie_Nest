@@ -1,48 +1,244 @@
-﻿import React, { useState, useCallback } from 'react';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+﻿import React, { useState, useCallback, useEffect, useRef, Suspense, lazy } from 'react';
+import {
+  SafeAreaProvider, SafeAreaView,
+} from 'react-native-safe-area-context';
+import {
+  Modal, View, Text, StyleSheet, TouchableOpacity, Alert, BackHandler, ActivityIndicator,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { AppScreen, UserProfile, MatchedFriend } from './types';
+import { MessageCircle } from 'lucide-react-native';
+import { AppScreen, UserProfile, MatchedFriend, SavedChatSession } from './types';
 import { WelcomeScreen, LoginScreen, SignupScreen } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
-import ChatScreen from './components/ChatScreen';
-import { generateRandomMatch } from './utils/matchUtils';
-import { colors } from './theme';
+const ChatScreen = lazy(() => import('./components/ChatScreen'));
+import { colors, spacing, radius } from './theme';
+import { resolveApiBaseUrl } from './config';
+import { loginUser, registerUser } from './services/authApi';
+import {
+  connectSocket, disconnectSocket, onSocket, offSocket, setBusy, setFree,
+} from './services/socketService';
+import { matchResultToFriend, reconnectToPeer } from './services/matchApi';
+import { clearToken } from './services/apiClient';
+import { MatchResult } from './services/matchApi';
+import GradientButton from './components/ui/GradientButton';
 
 export default function TalkieNestApp() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.WELCOME);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [matchedFriend, setMatchedFriend] = useState<MatchedFriend | null>(null);
+  const [chatInitialMessages, setChatInitialMessages] = useState<import('./types').ChatMessage[] | undefined>();
+  const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
+  const [inviteVisible, setInviteVisible] = useState(false);
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [onlineCount, setOnlineCount] = useState(0);
+  const screenRef = useRef(currentScreen);
+  screenRef.current = currentScreen;
 
-  const handleNavigate = useCallback((screen: AppScreen) => {
+  useEffect(() => {
+    resolveApiBaseUrl().catch(() => {});
+    return () => { disconnectSocket(); };
+  }, []);
+
+  // Presence + chat invites (only when free on Explore)
+  useEffect(() => {
+    if (!userProfile) return;
+
+    const onInvite = (data: { message?: string }) => {
+      const screen = screenRef.current;
+      // No invites while in chat or already searching
+      if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
+      if (screen !== AppScreen.EXPLORE) return;
+      setInviteMessage(data.message || 'A user is online and wants to chat');
+      setInviteVisible(true);
+    };
+
+    const onPresence = (data: { onlineCount?: number; freeCount?: number }) => {
+      if (typeof data.onlineCount === 'number') setOnlineCount(data.onlineCount);
+      else if (typeof data.freeCount === 'number') setOnlineCount(data.freeCount);
+    };
+
+    const onMatch = (result: MatchResult) => {
+      if (screenRef.current !== AppScreen.SEARCHING) return;
+      if (result.mode === 'p2p' && !result.peer?.id) return;
+      if (result.mode === 'ai_test' && !result.peer?.id) return;
+      setInviteVisible(false);
+      setChatInitialMessages(undefined);
+      setSavedSessionId(undefined);
+      setMatchedFriend(matchResultToFriend(result));
+      setCurrentScreen(AppScreen.CHAT);
+      setBusy();
+    };
+
+    onSocket('chat_invite', onInvite as (...args: unknown[]) => void);
+    onSocket('presence_update', onPresence as (...args: unknown[]) => void);
+    onSocket('match_found', onMatch as (...args: unknown[]) => void);
+
+    return () => {
+      offSocket('chat_invite', onInvite as (...args: unknown[]) => void);
+      offSocket('presence_update', onPresence as (...args: unknown[]) => void);
+      offSocket('match_found', onMatch as (...args: unknown[]) => void);
+    };
+  }, [userProfile]);
+
+  // Busy only while actively in chat — explore/search stay free for reconnect & matching
+  useEffect(() => {
+    if (!userProfile) return;
+    if (currentScreen === AppScreen.CHAT) {
+      setInviteVisible(false);
+      setBusy();
+    } else {
+      setFree();
+    }
+  }, [currentScreen, userProfile]);
+
+  const handleNavigate = useCallback(async (screen: AppScreen) => {
     if ([AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.SIGNUP].includes(screen)) {
       setUserProfile(null);
       setMatchedFriend(null);
+      setInviteVisible(false);
+      disconnectSocket();
+      await clearToken();
     }
     setCurrentScreen(screen);
   }, []);
 
-  const handleLogin = useCallback((name: string) => {
-    setUserProfile({ fullName: name, age: 24, gender: 'Male', interests: ['Travel', 'Coffee', 'Music'] });
-    setCurrentScreen(AppScreen.EXPLORE);
-  }, []);
-
-  const handleSignup = useCallback((profile: UserProfile) => {
+  const enterApp = useCallback(async (profile: UserProfile) => {
     setUserProfile(profile);
+    try {
+      await connectSocket();
+    } catch {
+      // offline UI still works
+    }
     setCurrentScreen(AppScreen.EXPLORE);
   }, []);
 
-  const handleMatchFound = useCallback(() => {
-    setMatchedFriend(generateRandomMatch(userProfile?.interests || ['Travel', 'Coffee']));
+  const handleLogin = useCallback(async (name: string, password: string) => {
+    try {
+      const profile = await loginUser(name, password);
+      await enterApp(profile);
+    } catch (err) {
+      Alert.alert('Login failed', err instanceof Error ? err.message : 'Wrong name or password. Please try again.');
+    }
+  }, [enterApp]);
+
+  const handleSignup = useCallback(async (profile: UserProfile, password: string, customUserId?: string) => {
+    try {
+      const saved = await registerUser({
+        fullName: profile.fullName,
+        age: profile.age,
+        gender: profile.gender,
+        interests: profile.interests,
+        password,
+        customUserId,
+      });
+      await enterApp(saved);
+    } catch (err) {
+      Alert.alert('Signup failed', err instanceof Error ? err.message : 'Could not create account. Try again.');
+    }
+  }, [enterApp]);
+
+  const handleMatchFound = useCallback((result: MatchResult) => {
+    setInviteVisible(false);
+    setChatInitialMessages(undefined);
+    setSavedSessionId(undefined);
+    setMatchedFriend(matchResultToFriend(result));
     setCurrentScreen(AppScreen.CHAT);
-  }, [userProfile]);
+    setBusy();
+  }, []);
+
+  const handleResumeChat = useCallback(async (session: SavedChatSession) => {
+    let roomId = session.roomId;
+    let chatId = session.id;
+    let peerOnline: boolean | undefined;
+
+    if (!session.isAiChat && session.friendId) {
+      const reconnected = await reconnectToPeer(session.friendId);
+      if (reconnected) {
+        roomId = reconnected.roomId;
+        chatId = reconnected.chatId;
+        peerOnline = reconnected.peerOnline;
+      }
+    }
+
+    setMatchedFriend({
+      id: session.friendId,
+      name: session.friendName,
+      age: session.friendAge,
+      gender: session.friendGender,
+      interests: session.interests,
+      roomId,
+      chatId,
+      mode: session.isAiChat ? 'ai_test' : 'p2p',
+    });
+    setChatInitialMessages(session.messages);
+    setSavedSessionId(session.id);
+    setCurrentScreen(AppScreen.CHAT);
+    setBusy();
+
+    if (!session.isAiChat && !roomId) {
+      Alert.alert(
+        'History loaded',
+        'Your past messages are here. Live chat will connect when your friend is available.',
+      );
+    } else if (peerOnline === false && roomId) {
+      Alert.alert(
+        'Friend offline',
+        'You can read your chat history. New messages will deliver when they come online.',
+      );
+    }
+  }, []);
+
+  const acceptInvite = () => {
+    setInviteVisible(false);
+    setFree();
+    setCurrentScreen(AppScreen.SEARCHING);
+  };
+
+  const dismissInvite = () => setInviteVisible(false);
+
+  const leaveChat = useCallback((_keepConnection?: boolean) => {
+    setMatchedFriend(null);
+    setChatInitialMessages(undefined);
+    setSavedSessionId(undefined);
+    setCurrentScreen(AppScreen.EXPLORE);
+    setFree();
+  }, []);
+
+  useEffect(() => {
+    const onBackPress = () => {
+      if (inviteVisible) {
+        setInviteVisible(false);
+        return true;
+      }
+
+      switch (screenRef.current) {
+        case AppScreen.SEARCHING:
+          setCurrentScreen(AppScreen.EXPLORE);
+          setFree();
+          return true;
+        case AppScreen.LOGIN:
+        case AppScreen.SIGNUP:
+          setCurrentScreen(AppScreen.WELCOME);
+          return true;
+        default:
+          return false;
+      }
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [inviteVisible, leaveChat]);
 
   const isDarkScreen = currentScreen === AppScreen.CHAT;
 
   return (
     <SafeAreaProvider>
       <StatusBar style={isDarkScreen ? 'light' : 'dark'} />
-      <SafeAreaView style={{ flex: 1, backgroundColor: isDarkScreen ? colors.chatBg : colors.white }}>
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: isDarkScreen ? colors.chatBg : colors.white }}
+        edges={isDarkScreen ? ['top', 'left', 'right'] : undefined}
+      >
         {currentScreen === AppScreen.WELCOME && (
           <WelcomeScreen onNavigate={handleNavigate} />
         )}
@@ -55,25 +251,108 @@ export default function TalkieNestApp() {
         {currentScreen === AppScreen.EXPLORE && userProfile && (
           <ExploreScreen
             userProfile={userProfile}
-            onStartSearching={() => setCurrentScreen(AppScreen.SEARCHING)}
+            onStartSearching={() => {
+              setFree();
+              setCurrentScreen(AppScreen.SEARCHING);
+            }}
             onNavigate={handleNavigate}
+            onResumeChat={handleResumeChat}
           />
         )}
         {currentScreen === AppScreen.SEARCHING && (
           <SearchingScreen
-            onCancel={() => setCurrentScreen(AppScreen.EXPLORE)}
+            onCancel={() => {
+              setCurrentScreen(AppScreen.EXPLORE);
+              setFree();
+            }}
             onMatched={handleMatchFound}
+            interests={userProfile?.interests}
+            onlineCount={onlineCount}
           />
         )}
         {currentScreen === AppScreen.CHAT && userProfile && matchedFriend && (
-          <ChatScreen
-            userProfile={userProfile}
-            matchedFriend={matchedFriend}
-            onExit={() => setCurrentScreen(AppScreen.EXPLORE)}
-            onSkip={() => setCurrentScreen(AppScreen.SEARCHING)}
-          />
+          <Suspense fallback={
+            <View style={styles.chatLoading}>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={styles.chatLoadingText}>Loading chat...</Text>
+            </View>
+          }>
+            <ChatScreen
+              userProfile={userProfile}
+              matchedFriend={matchedFriend}
+              initialMessages={chatInitialMessages}
+              savedSessionId={savedSessionId}
+              onExit={leaveChat}
+              onSkip={() => {
+                setFree();
+                setMatchedFriend(null);
+                setChatInitialMessages(undefined);
+                setSavedSessionId(undefined);
+                setCurrentScreen(AppScreen.SEARCHING);
+              }}
+            />
+          </Suspense>
         )}
+
+        {/* Chat invite — only while free on Explore */}
+        <Modal visible={inviteVisible} transparent animationType="fade">
+          <View style={inviteStyles.overlay}>
+            <View style={inviteStyles.card}>
+              <View style={inviteStyles.iconWrap}>
+                <MessageCircle size={28} color={colors.primary} />
+              </View>
+              <Text style={inviteStyles.title}>Chat invite</Text>
+              <Text style={inviteStyles.sub}>{inviteMessage}</Text>
+              <GradientButton label="Connect now" onPress={acceptInvite} style={{ width: '100%' }} />
+              <TouchableOpacity onPress={dismissInvite} style={inviteStyles.later}>
+                <Text style={inviteStyles.laterText}>Later</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  chatLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.chatBg,
+    gap: spacing.md,
+  },
+  chatLoadingText: { color: colors.textGray, fontSize: 14, fontWeight: '600' },
+});
+
+const inviteStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: colors.white,
+    borderRadius: radius.xl,
+    padding: spacing.xl,
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  iconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: colors.rose50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontSize: 20, fontWeight: '800', color: colors.textDark },
+  sub: { fontSize: 14, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
+  later: { paddingVertical: spacing.sm },
+  laterText: { color: colors.textGray, fontWeight: '600', fontSize: 14 },
+});

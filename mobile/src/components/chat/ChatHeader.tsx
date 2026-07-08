@@ -1,56 +1,94 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { ArrowLeft, MoreVertical, Shield } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ArrowLeft, MoreVertical, ShieldCheck } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
+import { ChatTheme } from '../../theme/chatThemes';
 import { formatTimer } from '../../utils/matchUtils';
 
 interface Props {
-  friendDisplayId: string;
-  interests: string[];
+  friendName: string;
+  avatarUri?: string;
   secondsLeft: number;
   isSafeZone: boolean;
   showMenu: boolean;
+  theme: ChatTheme;
+  isVerified?: boolean;
+  peerOnline?: boolean;
   onExit: () => void;
   onToggleMenu: () => void;
+  onPressName?: () => void;
 }
 
 export default function ChatHeader({
-  friendDisplayId,
-  interests,
+  friendName,
+  avatarUri,
   secondsLeft,
   isSafeZone,
-  showMenu,
+  theme,
+  isVerified,
+  peerOnline,
   onExit,
   onToggleMenu,
+  onPressName,
 }: Props) {
+  const insets = useSafeAreaInsets();
+  const urgent = !isSafeZone && secondsLeft <= 15;
+  const initial = friendName.trim().charAt(0).toUpperCase() || '?';
+
   return (
-    <View style={styles.header}>
+    <View style={[
+      styles.header,
+      { backgroundColor: theme.header, borderBottomColor: theme.border, paddingTop: insets.top },
+    ]}>
       <TouchableOpacity onPress={onExit} style={styles.iconBtn} hitSlop={8}>
-        <ArrowLeft size={20} color={colors.textGray} />
+        <ArrowLeft size={22} color={colors.textGray} />
       </TouchableOpacity>
-      <View style={styles.center}>
-        <View style={styles.idRow}>
-          <View style={styles.liveDot} />
-          <Text style={styles.friendId} numberOfLines={1}>{friendDisplayId}</Text>
-        </View>
-        <View style={styles.tagRow}>
-          {interests.slice(0, 2).map((t) => (
-            <Text key={t} style={styles.tag}>{t}</Text>
-          ))}
-        </View>
-      </View>
-      <View style={[styles.timerBadge, isSafeZone && styles.timerSafe]}>
-        {isSafeZone ? (
-          <Shield size={12} color={colors.emerald400} />
+
+      <TouchableOpacity
+        style={styles.profileTap}
+        onPress={onPressName}
+        disabled={!onPressName}
+        activeOpacity={0.75}
+      >
+        {avatarUri ? (
+          <Image source={{ uri: avatarUri }} style={styles.avatar} />
         ) : (
-          <View style={styles.timerDot} />
+          <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.avatar}>
+            <Text style={styles.avatarText}>{initial}</Text>
+          </LinearGradient>
         )}
-        <Text style={[styles.timerText, isSafeZone && styles.timerTextSafe]}>
-          {isSafeZone ? 'SECURE' : formatTimer(secondsLeft)}
-        </Text>
-      </View>
+
+        <View style={styles.nameCol}>
+          <View style={styles.nameRow}>
+            <Text style={styles.friendName} numberOfLines={1}>{friendName}</Text>
+            {isVerified && (
+              <ShieldCheck size={14} color={colors.emerald400} />
+            )}
+          </View>
+          {peerOnline !== undefined && (
+            <View style={styles.statusRow}>
+              <View style={[styles.liveDot, peerOnline === false && styles.offlineDot]} />
+              <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>
+                {peerOnline ? 'Online' : 'Offline'}
+              </Text>
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+
+      {!isSafeZone && (
+        <View style={[styles.timerBadge, urgent && styles.timerUrgent]}>
+          <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
+          <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
+            {formatTimer(secondsLeft)}
+          </Text>
+        </View>
+      )}
+
       <TouchableOpacity onPress={onToggleMenu} style={styles.iconBtn} hitSlop={8}>
-        <MoreVertical size={20} color={colors.textGray} />
+        <MoreVertical size={22} color={colors.textGray} />
       </TouchableOpacity>
     </View>
   );
@@ -58,28 +96,58 @@ export default function ChatHeader({
 
 const styles = StyleSheet.create({
   header: {
-    height: 56, backgroundColor: colors.chatHeader,
-    borderBottomWidth: 1, borderBottomColor: colors.chatBorder,
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8,
+    minHeight: 56,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    gap: 4,
   },
-  iconBtn: { padding: 4 },
-  center: { flex: 1 },
-  idRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
-  friendId: { fontSize: 12, fontWeight: '700', color: '#e5e7eb', letterSpacing: 0.5, flex: 1 },
-  tagRow: { flexDirection: 'row', gap: 4, marginTop: 2 },
-  tag: {
-    fontSize: 9, backgroundColor: '#1a2333', color: colors.textGray,
-    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
+  iconBtn: { padding: 6 },
+  profileTap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
   },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  nameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  friendName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#f3f4f6',
+    flexShrink: 1,
+  },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.emerald400 },
+  offlineDot: { backgroundColor: '#6b7280' },
+  statusText: { fontSize: 12, fontWeight: '600' },
+  onlineText: { color: colors.emerald400 },
+  offlineText: { color: '#9ca3af' },
   timerBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 10, paddingVertical: 4,
-    backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.4)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(244,63,94,0.35)',
   },
-  timerSafe: { borderColor: 'rgba(52,211,153,0.4)' },
   timerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
+  timerUrgent: { borderColor: 'rgba(239,68,68,0.7)' },
+  timerDotUrgent: { backgroundColor: '#ef4444' },
   timerText: { fontSize: 11, fontWeight: '700', color: colors.primary, fontVariant: ['tabular-nums'] },
-  timerTextSafe: { color: colors.emerald400 },
+  timerTextUrgent: { color: '#ef4444' },
 });

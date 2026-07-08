@@ -1,0 +1,264 @@
+import { query } from '../db/pool.js';
+import { getRedis, KEYS } from '../redis/client.js';
+import { generateAiReply } from './aiFallbackService.js';
+import { getUserRowById } from './authService.js';
+import { getGenderSuffix } from '../utils/ids.js';
+import { memoryStore, useMemoryStore } from '../store/memory.js';
+
+export interface MessagePayload {
+  id: string;
+  sender: 'user' | 'matched' | 'system';
+  text: string;
+  timestamp: string;
+  type?: 'text' | 'image' | 'view-once';
+}
+
+function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
+  if (isViewOnce) return 'view-once';
+  if (contentType === 'image') return 'image';
+  return undefined;
+}
+
+export async function getChatByRoom(roomId: string) {
+  if (useMemoryStore) return memoryStore.getChat(roomId) as Awaited<ReturnType<typeof getChatByRoom>> | null;
+  const result = await query<{
+    id: string;
+    room_id: string;
+    user_a_id: string;
+    user_b_id: string | null;
+    is_locked: boolean;
+    mode: string;
+    expires_at: string;
+    user_a_agreed: boolean;
+    user_b_agreed: boolean;
+  }>('SELECT * FROM chats WHERE room_id = $1', [roomId]);
+  return result.rows[0] || null;
+}
+
+export async function saveMessage(
+  chatId: string,
+  senderId: string,
+  body: string,
+  contentType = 'text',
+  isViewOnce = false,
+): Promise<MessagePayload> {
+  if (useMemoryStore) {
+    const m = memoryStore.saveMessage(chatId, senderId, body, contentType, isViewOnce);
+    return {
+      id: m.id, sender: 'user', text: m.body,
+      timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      type: messageTypeFromRow(contentType, isViewOnce),
+    };
+  }
+  const result = await query<{ id: string; created_at: string }>(
+    `INSERT INTO messages (chat_id, sender_id, content_type, body, is_view_once)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+    [chatId, senderId, contentType, body, isViewOnce],
+  );
+  const row = result.rows[0];
+  const time = new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return {
+    id: row.id,
+    sender: 'user',
+    text: body,
+    timestamp: time,
+    type: messageTypeFromRow(contentType, isViewOnce),
+  };
+}
+
+export async function getMessagesForChat(chatId: string, userId: string): Promise<MessagePayload[]> {
+  if (useMemoryStore) return memoryStore.getMessages(chatId, userId);
+  const chat = await query<{ user_a_id: string; user_b_id: string | null }>(
+    'SELECT user_a_id, user_b_id FROM chats WHERE id = $1',
+    [chatId],
+  );
+  const c = chat.rows[0];
+  if (!c) return [];
+
+  const result = await query<{
+    id: string;
+    sender_id: string;
+    body: string;
+    content_type: string;
+    is_view_once: boolean;
+    is_deleted: boolean;
+    deleted_for: string | null;
+    created_at: string;
+  }>(
+    `SELECT * FROM messages WHERE chat_id = $1 AND is_deleted = false ORDER BY created_at ASC`,
+    [chatId],
+  );
+
+  return result.rows
+    .filter((m) => m.deleted_for !== 'me' || m.sender_id === userId)
+    .map((m) => {
+      const isSelf = m.sender_id === userId;
+      const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return {
+        id: m.id,
+        sender: isSelf ? 'user' as const : 'matched' as const,
+        text: m.is_view_once && m.deleted_for ? 'VIEW ONCE' : m.body,
+        timestamp: time,
+        type: messageTypeFromRow(m.content_type, m.is_view_once),
+        viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
+      };
+    });
+}
+
+export async function recordDecision(
+  roomId: string,
+  userId: string,
+  decision: 'agree' | 'skip',
+): Promise<{ locked: boolean; wiped: boolean }> {
+  if (useMemoryStore) return memoryStore.recordDecision(roomId, userId, decision);
+  const chat = await getChatByRoom(roomId);
+  if (!chat) return { locked: false, wiped: true };
+
+  if (decision === 'skip') {
+    await wipeChat(chat.id, roomId);
+    return { locked: false, wiped: true };
+  }
+
+  const isA = chat.user_a_id === userId;
+  const col = isA ? 'user_a_agreed' : 'user_b_agreed';
+  await query(`UPDATE chats SET ${col} = true WHERE id = $1`, [chat.id]);
+
+  const updated = await getChatByRoom(roomId);
+  if (!updated) return { locked: false, wiped: true };
+
+  const bothAgreed = updated.user_a_agreed && (updated.user_b_agreed || updated.mode === 'ai_test');
+  if (bothAgreed) {
+    await query('UPDATE chats SET is_locked = true, expires_at = NULL WHERE id = $1', [chat.id]);
+    const redis = getRedis();
+    const raw = await redis.get(KEYS.room(roomId));
+    if (raw) {
+      const meta = JSON.parse(raw);
+      meta.locked = true;
+      await redis.set(KEYS.room(roomId), JSON.stringify(meta), 'EX', 86400);
+    }
+    return { locked: true, wiped: false };
+  }
+  return { locked: false, wiped: false };
+}
+
+export async function wipeChat(chatId: string, roomId: string): Promise<void> {
+  if (useMemoryStore) { memoryStore.wipeChat(roomId); return; }
+  await query('DELETE FROM messages WHERE chat_id = $1', [chatId]);
+  await query('DELETE FROM chats WHERE id = $1', [chatId]);
+  const redis = getRedis();
+  await redis.del(KEYS.room(roomId));
+}
+
+export async function deleteMessage(
+  messageId: string,
+  userId: string,
+  scope: 'me' | 'everyone',
+): Promise<boolean> {
+  if (useMemoryStore) { memoryStore.deleteMessage(messageId, scope); return true; }
+  if (scope === 'everyone') {
+    await query(
+      `UPDATE messages SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted' WHERE id = $1`,
+      [messageId],
+    );
+  } else {
+    await query(
+      `UPDATE messages SET deleted_for = 'me' WHERE id = $1 AND sender_id != $2`,
+      [messageId, userId],
+    );
+  }
+  return true;
+}
+
+export async function markViewOnceRead(messageId: string): Promise<void> {
+  if (useMemoryStore) { memoryStore.markViewOnceRead(messageId); return; }
+  await query(
+    `UPDATE messages SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed' WHERE id = $1`,
+    [messageId],
+  );
+}
+
+export async function generateAiResponse(
+  chatId: string,
+  roomId: string,
+  userId: string,
+): Promise<MessagePayload | null> {
+  const chat = await getChatByRoom(roomId);
+  if (!chat || chat.mode !== 'ai_test') return null;
+
+  if (useMemoryStore) {
+    const messages = memoryStore.getMessages(chatId, userId);
+    const replyText = await generateAiReply(
+      messages.map((m) => ({ sender: m.sender, text: m.text })),
+      'TN-AI-PEER',
+      ['Travel', 'Coffee'],
+    );
+    const m = memoryStore.saveMessage(chatId, null, replyText);
+    return {
+      id: m.id, sender: 'matched', text: replyText,
+      timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+  }
+
+  const messages = await getMessagesForChat(chatId, userId);
+  const user = await getUserRowById(userId);
+  const interests = user && Array.isArray(user.interests) ? user.interests : ['Travel', 'Coffee'];
+  const peerName = 'TN-AI-PEER';
+
+  const apiMessages = messages.map((m) => ({
+    sender: m.sender === 'user' ? 'user' : 'matched',
+    text: m.text,
+  }));
+
+  const replyText = await generateAiReply(apiMessages, peerName, interests);
+  const result = await query<{ id: string; created_at: string }>(
+    `INSERT INTO messages (chat_id, sender_id, content_type, body)
+     VALUES ($1, NULL, 'text', $2) RETURNING id, created_at`,
+    [chatId, replyText],
+  );
+  const time = new Date(result.rows[0].created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return { id: result.rows[0].id, sender: 'matched', text: replyText, timestamp: time };
+}
+
+export async function submitReport(
+  reporterId: string,
+  reportedUserId: string,
+  chatId: string,
+  reason: string,
+): Promise<void> {
+  if (useMemoryStore) {
+    memoryStore.addReport(reporterId, reportedUserId);
+    return;
+  }
+  await query(
+    `INSERT INTO reports (reporter_id, reported_user_id, chat_id, reason) VALUES ($1, $2, $3, $4)`,
+    [reporterId, reportedUserId, chatId, reason],
+  );
+
+  const count = await query<{ cnt: string }>(
+    `SELECT COUNT(DISTINCT reporter_id) as cnt FROM reports
+     WHERE reported_user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
+    [reportedUserId],
+  );
+  if (parseInt(count.rows[0]?.cnt || '0', 10) >= 3) {
+    await query('UPDATE users SET is_flagged = true WHERE id = $1', [reportedUserId]);
+  }
+}
+
+export function peerIdFromChat(chat: { user_a_id: string; user_b_id: string | null }, userId: string): string | null {
+  if (chat.user_a_id === userId) return chat.user_b_id;
+  return chat.user_a_id;
+}
+
+export async function buildPeerProfile(peerId: string) {
+  const row = await getUserRowById(peerId);
+  if (!row) return null;
+  const gender = row.gender || 'Non-binary';
+  return {
+    id: row.id,
+    name: row.display_name,
+    age: row.age || 24,
+    gender,
+    interests: Array.isArray(row.interests) ? row.interests : [],
+    displayId: row.user_id,
+  };
+}

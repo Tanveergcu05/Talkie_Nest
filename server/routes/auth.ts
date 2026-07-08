@@ -1,0 +1,70 @@
+import { Router } from 'express';
+import { authMiddleware } from '../middleware/auth.js';
+import { authRateLimiter } from '../middleware/rateLimit.js';
+import * as authService from '../services/authService.js';
+import * as verificationService from '../services/verificationService.js';
+
+const router = Router();
+
+router.post('/register', authRateLimiter, async (req, res) => {
+  try {
+    const { fullName, age, gender, interests, password, customUserId } = req.body;
+    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
+    if (!password) return res.status(400).json({ error: 'password is required' });
+    const result = await authService.registerUser({
+      fullName,
+      age: age || 24,
+      gender: gender || 'Non-binary',
+      interests: interests || ['Travel', 'Coffee'],
+      password,
+      customUserId,
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Registration failed';
+    console.error('Register error:', err);
+    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
+    res.status(isClientError ? 400 : 500).json({ error: msg });
+  }
+});
+
+router.post('/login', authRateLimiter, async (req, res) => {
+  try {
+    const { displayName, password } = req.body;
+    if (!displayName) return res.status(400).json({ error: 'displayName is required' });
+    if (!password) return res.status(400).json({ error: 'password is required' });
+    const result = await authService.loginUser(displayName, password);
+    res.json(result);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Login failed';
+    console.error('Login error:', err);
+    res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
+  }
+});
+
+router.get('/me', authMiddleware, async (req, res) => {
+  const user = await authService.getUserById(req.user!.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({ user });
+});
+
+router.post('/verify', authMiddleware, async (req, res) => {
+  try {
+    const { phone, idCardBase64, selfieBase64 } = req.body;
+    const result = await verificationService.submitVerification(req.user!.id, {
+      phone, idCardBase64, selfieBase64,
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Verification failed';
+    res.status(400).json({ error: msg });
+  }
+});
+
+router.get('/profile/:userId', authMiddleware, async (req, res) => {
+  const profile = await verificationService.getPublicProfile(req.params.userId);
+  if (!profile) return res.status(404).json({ error: 'Profile not found' });
+  res.json({ profile });
+});
+
+export default router;

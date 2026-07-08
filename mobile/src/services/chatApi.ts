@@ -1,4 +1,4 @@
-import { CHAT_API_URL } from '../config';
+import { getChatApiUrl, resolveApiBaseUrl } from '../config';
 import { ChatMessage } from '../types';
 
 interface ChatRequest {
@@ -44,7 +44,8 @@ export async function fetchChatReply(
   };
 
   try {
-    const response = await fetch(CHAT_API_URL, {
+    await resolveApiBaseUrl();
+    const response = await fetch(getChatApiUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

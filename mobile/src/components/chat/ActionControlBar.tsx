@@ -4,36 +4,58 @@ import { Heart, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../../theme';
 
+export type ContinueState = 'idle' | 'waiting_peer' | 'peer_asked';
+
 interface Props {
   isSafeZone: boolean;
+  continueState: ContinueState;
   onSkip: () => void;
   onAgree: () => void;
 }
 
-export default function ActionControlBar({ isSafeZone, onSkip, onAgree }: Props) {
+export default function ActionControlBar({ isSafeZone, continueState, onSkip, onAgree }: Props) {
   if (isSafeZone) return null;
 
   return (
     <View style={styles.bar}>
-      <TouchableOpacity style={styles.skipBtn} onPress={onSkip} activeOpacity={0.8}>
-        <X size={16} color={colors.primary} strokeWidth={3} />
-        <Text style={styles.skipText}>SKIP FRIEND</Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
-        <LinearGradient colors={['#ff6a50', '#ff4260']} style={styles.agreeBtn}>
-          <Heart size={16} color="#fff" fill="#fff" />
-          <Text style={styles.agreeText}>AGREE TO CONTINUE</Text>
-        </LinearGradient>
-      </TouchableOpacity>
+      {continueState === 'peer_asked' && (
+        <Text style={styles.promptText}>Would you like to continue chat?</Text>
+      )}
+      {continueState === 'waiting_peer' && (
+        <Text style={styles.waitText}>Waiting for them to continue...</Text>
+      )}
+      <View style={styles.row}>
+        <TouchableOpacity style={styles.skipBtn} onPress={onSkip} activeOpacity={0.8}>
+          <X size={16} color={colors.primary} strokeWidth={3} />
+          <Text style={styles.skipText}>SKIP</Text>
+        </TouchableOpacity>
+        {continueState !== 'waiting_peer' && (
+          <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
+            <LinearGradient colors={['#ff6a50', '#ff4260']} style={styles.agreeBtn}>
+              <Heart size={16} color="#fff" fill="#fff" />
+              <Text style={styles.agreeText}>CONTINUE</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
-    position: 'absolute', bottom: 80, left: 16, right: 16,
-    flexDirection: 'row', gap: 12,
+    paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4,
+    backgroundColor: colors.chatHeader,
   },
+  promptText: {
+    fontSize: 13, fontWeight: '700', color: colors.primary,
+    textAlign: 'center', marginBottom: 8,
+  },
+  waitText: {
+    fontSize: 12, fontWeight: '600', color: colors.textGray,
+    textAlign: 'center', marginBottom: 8,
+  },
+  row: { flexDirection: 'row', gap: 12 },
   skipBtn: {
     flex: 1, height: 44, backgroundColor: '#151d2a', borderRadius: 999,
     borderWidth: 1, borderColor: '#374151',

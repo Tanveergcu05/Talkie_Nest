@@ -96,7 +96,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
 
   // View once countdown handler
   useEffect(() => {
-    let t: NodeJS.Timeout;
+    let t: ReturnType<typeof setTimeout> | undefined;
     if (showViewOnceModal && modalTimer > 0) {
       t = setTimeout(() => {
         setModalTimer(prev => prev - 1);
