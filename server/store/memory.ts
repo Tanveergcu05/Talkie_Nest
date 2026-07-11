@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import {
-  generateRoomId, generateAiPeer, getGenderSuffix,
+  generateRoomId, generateAiPeer,
   formatSequentialUserId, validateTalkieId, normalizeUserId, userIdKey,
 } from '../utils/ids.js';
 import { verifyPassword } from '../utils/password.js';
@@ -23,6 +23,17 @@ export interface MemUser {
   verification_id_card?: string | null;
   verification_selfie?: string | null;
   avatar_uri?: string | null;
+  last_daily_claim?: string | null;
+  daily_streak?: number;
+  push_token?: string | null;
+  push_enabled?: boolean;
+  created_at?: string;
+}
+
+export interface MessageReplyTo {
+  id: string;
+  text: string;
+  senderId: string | null;
 }
 
 export interface MemCoinTransaction {
@@ -57,6 +68,7 @@ export interface MemMessage {
   deleted_for: string | null;
   read_at: string | null;
   created_at: string;
+  reply_to?: MessageReplyTo | null;
 }
 
 const users = new Map<string, MemUser>();
@@ -69,10 +81,25 @@ const busyUsers = new Set<string>();
 const socketMap = new Map<string, string>();
 const matchResults = new Map<string, string>();
 const cooldowns = new Set<string>();
-const reports: { reporter_id: string; reported_user_id: string }[] = [];
+const reports: { reporter_id: string; reported_user_id: string; reason?: string; created_at: string }[] = [];
 const coinTransactions: MemCoinTransaction[] = [];
+/** "blockerId:blockedId" pairs */
+const blocks = new Set<string>();
 
 const WELCOME_COINS = 1000;
+const DAILY_REWARD_BASE = 50;
+const DAILY_REWARD_STREAK_BONUS = 10;
+const DAILY_REWARD_MAX_BONUS_DAYS = 7;
+
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function yesterdayKey(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
 let nextUserSeq = 1;
 
 function allocateUserId(gender: string, customUserId?: string): string {
@@ -108,6 +135,7 @@ export const memoryStore = {
       welcome_bonus_unlocked: false, password_hash: data.passwordHash ?? null, is_flagged: false,
       is_verified: false, verification_phone: null, verification_id_card: null,
       verification_selfie: null, avatar_uri: null,
+      last_daily_claim: null, daily_streak: 0, created_at: new Date().toISOString(),
     };
     users.set(id, user);
     return user;
@@ -128,6 +156,52 @@ export const memoryStore = {
   },
 
   getUser(id: string) { return users.get(id) || null; },
+
+  setPushToken(userId: string, token: string | null) {
+    const u = users.get(userId);
+    if (!u) return;
+    u.push_token = token;
+    u.push_enabled = token !== null;
+  },
+
+  getPushToken(userId: string): string | null {
+    const u = users.get(userId);
+    if (!u || u.push_enabled === false) return null;
+    return u.push_token ?? null;
+  },
+
+  listPushableUserIds(): string[] {
+    const out: string[] = [];
+    for (const u of users.values()) {
+      if (u.push_token && u.push_enabled !== false) out.push(u.id);
+    }
+    return out;
+  },
+
+  updateUserProfile(userId: string, data: {
+    displayName?: string;
+    interests?: string[];
+    age?: number;
+    gender?: string;
+    avatarUri?: string | null;
+  }) {
+    const u = users.get(userId);
+    if (!u) return null;
+    if (data.displayName !== undefined) u.display_name = data.displayName;
+    if (data.interests !== undefined) u.interests = data.interests;
+    if (data.age !== undefined) u.age = data.age;
+    if (data.gender !== undefined) u.gender = data.gender;
+    if (data.avatarUri !== undefined) u.avatar_uri = data.avatarUri;
+    return u;
+  },
+
+  isUserIdTaken(userId: string) {
+    const key = userIdKey(userId);
+    for (const u of users.values()) {
+      if (userIdKey(u.user_id) === key) return true;
+    }
+    return false;
+  },
 
   submitVerification(userId: string, data: {
     phone: string; idCardBase64: string; selfieBase64: string;
@@ -244,38 +318,37 @@ export const memoryStore = {
       return JSON.parse(pending);
     }
 
-    const idx = matchQueue.indexOf(userId);
-    if (idx === -1) matchQueue.push(userId);
+    if (!matchQueue.includes(userId)) matchQueue.push(userId);
 
-    // Pair first two free users in queue
-    while (matchQueue.length >= 2) {
-      const a = matchQueue.shift()!;
-      const b = matchQueue.shift()!;
-      if (a === b) {
-        matchQueue.push(a);
-        break;
-      }
-      const key = [a, b].sort().join(':');
-      if (cooldowns.has(key) || busyUsers.has(a) || busyUsers.has(b)) {
-        if (!busyUsers.has(a)) matchQueue.push(a);
-        if (!busyUsers.has(b) && a !== b) matchQueue.push(b);
-        continue;
-      }
-      const userA = users.get(a);
-      const userB = users.get(b);
-      if (!userA || !userB) continue;
+    // Pair the joining user with the first compatible waiting user
+    const canPair = (a: string, b: string) =>
+      a !== b
+      && users.has(a) && users.has(b)
+      && !busyUsers.has(a) && !busyUsers.has(b)
+      && !users.get(a)!.is_flagged && !users.get(b)!.is_flagged
+      && !cooldowns.has([a, b].sort().join(':'))
+      && !memoryStore.isBlockedEitherWay(a, b);
 
-      memoryStore.createChat(a, b, 'p2p', userB, userA);
-      busyUsers.add(a);
-      busyUsers.add(b);
+    for (const candidate of [...matchQueue]) {
+      if (candidate === userId || !canPair(userId, candidate)) continue;
 
-      if (userId === a || userId === b) {
-        const raw = matchResults.get(userId);
-        if (raw) {
-          matchResults.delete(userId);
-          return JSON.parse(raw);
-        }
+      const candidateIdx = matchQueue.indexOf(candidate);
+      if (candidateIdx >= 0) matchQueue.splice(candidateIdx, 1);
+      const selfIdx = matchQueue.indexOf(userId);
+      if (selfIdx >= 0) matchQueue.splice(selfIdx, 1);
+
+      const candidateUser = users.get(candidate)!;
+      const joiningUser = users.get(userId)!;
+      memoryStore.createChat(candidate, userId, 'p2p', joiningUser, candidateUser);
+      busyUsers.add(candidate);
+      busyUsers.add(userId);
+
+      const raw = matchResults.get(userId);
+      if (raw) {
+        matchResults.delete(userId);
+        return JSON.parse(raw);
       }
+      break;
     }
     return null;
   },
@@ -310,7 +383,7 @@ export const memoryStore = {
     const user = users.get(userId);
     if (!user) return null;
     const ai = generateAiPeer(user.interests);
-    ai.displayId = `${ai.name}${getGenderSuffix(ai.gender)}`;
+    ai.displayId = ai.name;
     return memoryStore.createChat(userId, null, 'ai_test', {
       id: ai.id, user_id: ai.name, display_name: ai.name, gender: ai.gender,
       age: ai.age, interests: ai.interests, coins_balance: 0, has_purchased_coins: false,
@@ -414,11 +487,13 @@ export const memoryStore = {
     body: string,
     contentType = 'text',
     isViewOnce = false,
+    replyTo: MessageReplyTo | null = null,
   ) {
     const msg: MemMessage = {
       id: randomUUID(), chat_id: chatId, sender_id: senderId, body,
       content_type: contentType, is_view_once: isViewOnce, is_deleted: false,
       deleted_for: null, read_at: null, created_at: new Date().toISOString(),
+      reply_to: replyTo,
     };
     messages.push(msg);
     return msg;
@@ -435,6 +510,13 @@ export const memoryStore = {
         timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         type: m.is_view_once ? 'view-once' as const : m.content_type === 'image' ? 'image' as const : undefined,
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
+        replyTo: m.reply_to
+          ? {
+            id: m.reply_to.id,
+            text: m.reply_to.text,
+            sender: m.reply_to.senderId === userId ? 'user' as const : 'matched' as const,
+          }
+          : undefined,
       }));
   },
 
@@ -490,19 +572,132 @@ export const memoryStore = {
     m.deleted_for = 'viewed';
   },
 
-  addReport(reporterId: string, reportedId: string) {
-    reports.push({ reporter_id: reporterId, reported_user_id: reportedId });
+  addReport(reporterId: string, reportedId: string, reason?: string) {
+    reports.push({
+      reporter_id: reporterId, reported_user_id: reportedId,
+      reason, created_at: new Date().toISOString(),
+    });
     const count = new Set(reports.filter((r) => r.reported_user_id === reportedId).map((r) => r.reporter_id)).size;
     if (count >= 3) {
       const u = users.get(reportedId);
       if (u) u.is_flagged = true;
     }
   },
+
+  blockUser(blockerId: string, blockedId: string) {
+    blocks.add(`${blockerId}:${blockedId}`);
+  },
+
+  unblockUser(blockerId: string, blockedId: string) {
+    blocks.delete(`${blockerId}:${blockedId}`);
+  },
+
+  /** True when either user has blocked the other. */
+  isBlockedEitherWay(userA: string, userB: string) {
+    return blocks.has(`${userA}:${userB}`) || blocks.has(`${userB}:${userA}`);
+  },
+
+  getBlockedIds(userId: string) {
+    const out: string[] = [];
+    for (const pair of blocks) {
+      const [blocker, blocked] = pair.split(':');
+      if (blocker === userId) out.push(blocked);
+    }
+    return out;
+  },
+
+  isFlagged(userId: string) {
+    return users.get(userId)?.is_flagged ?? false;
+  },
+
+  setFlagged(userId: string, flagged: boolean) {
+    const u = users.get(userId);
+    if (!u) return false;
+    u.is_flagged = flagged;
+    return true;
+  },
+
+  claimDailyReward(userId: string) {
+    const u = users.get(userId);
+    if (!u) return { ok: false as const, error: 'User not found', balance: 0, streak: 0, reward: 0 };
+    const today = todayKey();
+    if (u.last_daily_claim === today) {
+      return {
+        ok: false as const, error: 'Already claimed today. Come back tomorrow!',
+        balance: u.coins_balance, streak: u.daily_streak ?? 0, reward: 0,
+      };
+    }
+    const streak = u.last_daily_claim === yesterdayKey() ? (u.daily_streak ?? 0) + 1 : 1;
+    const bonusDays = Math.min(streak - 1, DAILY_REWARD_MAX_BONUS_DAYS);
+    const reward = DAILY_REWARD_BASE + bonusDays * DAILY_REWARD_STREAK_BONUS;
+    u.last_daily_claim = today;
+    u.daily_streak = streak;
+    u.coins_balance += reward;
+    coinTransactions.push({
+      id: randomUUID(), user_id: userId, amount: reward, type: 'bonus',
+      description: `Daily reward — day ${streak} streak`, created_at: new Date().toISOString(),
+    });
+    return { ok: true as const, balance: u.coins_balance, streak, reward };
+  },
+
+  getDailyRewardStatus(userId: string) {
+    const u = users.get(userId);
+    const streak = u?.daily_streak ?? 0;
+    const claimedToday = u?.last_daily_claim === todayKey();
+    const continuing = claimedToday || u?.last_daily_claim === yesterdayKey();
+    const nextStreak = claimedToday ? streak + 1 : continuing ? streak + 1 : 1;
+    const nextReward = DAILY_REWARD_BASE
+      + Math.min(nextStreak - 1, DAILY_REWARD_MAX_BONUS_DAYS) * DAILY_REWARD_STREAK_BONUS;
+    return { claimedToday, streak, nextReward };
+  },
+
+  // ---- Admin helpers ----
+  adminListUsers() {
+    return [...users.values()].map((u) => ({
+      id: u.id, userId: u.user_id, displayName: u.display_name,
+      gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
+      isFlagged: u.is_flagged, isVerified: u.is_verified,
+      online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
+    }));
+  },
+
+  adminListReports() {
+    return reports.map((r) => ({
+      reporterId: r.reporter_id,
+      reporterDisplayId: users.get(r.reporter_id)?.user_id ?? null,
+      reportedUserId: r.reported_user_id,
+      reportedDisplayId: users.get(r.reported_user_id)?.user_id ?? null,
+      reason: r.reason ?? null,
+      createdAt: r.created_at,
+    }));
+  },
+
+  adminListTransactions(limit = 100) {
+    return coinTransactions
+      .slice(-limit)
+      .reverse()
+      .map((t) => ({
+        id: t.id, userId: t.user_id, displayId: users.get(t.user_id)?.user_id ?? null,
+        amount: t.amount, type: t.type, description: t.description, createdAt: t.created_at,
+      }));
+  },
+
+  adminStats() {
+    return {
+      totalUsers: users.size,
+      onlineUsers: onlineUsers.size,
+      activeChats: [...chats.values()].filter((c) => c.mode === 'p2p').length,
+      flaggedUsers: [...users.values()].filter((u) => u.is_flagged).length,
+      totalReports: reports.length,
+      totalMessages: messages.length,
+    };
+  },
 };
 
 export let useMemoryStore = false;
 
 export async function initStorage(): Promise<void> {
+  const { env } = await import('../config/env.js');
   try {
     const { pool } = await import('../db/pool.js');
     await pool.query('SELECT 1');
@@ -510,7 +705,11 @@ export async function initStorage(): Promise<void> {
     await connectRedis();
     useMemoryStore = false;
     console.log('Using PostgreSQL + Redis');
-  } catch {
+  } catch (err) {
+    if (env.nodeEnv === 'production') {
+      console.error('Production requires PostgreSQL and Redis:', err);
+      process.exit(1);
+    }
     useMemoryStore = true;
     console.warn('PostgreSQL/Redis unavailable — using in-memory store for development');
   }

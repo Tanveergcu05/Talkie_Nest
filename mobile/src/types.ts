@@ -2,6 +2,7 @@ export enum AppScreen {
   WELCOME = 'WELCOME',
   LOGIN = 'LOGIN',
   SIGNUP = 'SIGNUP',
+  QUICKSTART = 'QUICKSTART',
   EXPLORE = 'EXPLORE',
   SEARCHING = 'SEARCHING',
   CHAT = 'CHAT',
@@ -56,6 +57,10 @@ export interface ChatMessage {
   mediaType?: 'image' | 'video';
   viewOnceState?: 'unread' | 'viewed';
   readAt?: string;
+  /** Quoted message this one replies to. */
+  replyTo?: { id: string; text: string; sender: 'user' | 'matched' };
+  /** Delivery state for own messages (read receipts). */
+  status?: 'sent' | 'seen';
 }
 
 export interface SavedChatSession {

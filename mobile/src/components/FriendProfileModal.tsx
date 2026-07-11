@@ -6,6 +6,7 @@ import { X, ShieldCheck } from 'lucide-react-native';
 import { PublicUserProfile } from '../types';
 import { colors, spacing, radius } from '../theme';
 import InterestScrollBox from './ui/InterestScrollBox';
+import { getGenderLetter } from '../utils/matchUtils';
 
 interface Props {
   visible: boolean;
@@ -54,11 +55,11 @@ export default function FriendProfileModal({ visible, profile, peerOnline, onClo
 
             <View style={styles.metaRow}>
               <View style={styles.metaPill}><Text style={styles.metaText}>{profile.age} yrs</Text></View>
-              <View style={styles.metaPill}><Text style={styles.metaText}>{profile.gender}</Text></View>
+              <View style={styles.metaPill}><Text style={styles.metaText}>{getGenderLetter(profile.gender)}</Text></View>
             </View>
 
             <Text style={styles.sectionLabel}>Interests</Text>
-            <InterestScrollBox interests={profile.interests} style={styles.interestBox} />
+            <InterestScrollBox interests={profile.interests} variant="bare" style={styles.interestBox} />
           </ScrollView>
         </View>
       </View>

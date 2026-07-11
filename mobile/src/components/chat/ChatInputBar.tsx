@@ -2,17 +2,22 @@ import React from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, StyleSheet, Platform,
 } from 'react-native';
-import { Plus, Camera, Send, Sparkles, Gift, Gamepad2 } from 'lucide-react-native';
+import { Plus, Camera, Send, Sparkles, Gift, Gamepad2, Reply, X } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { ChatMessage } from '../../types';
+import { ChatTheme } from '../../theme/chatThemes';
 import { TRUTH_DARES } from '../../utils/chatConstants';
 import AppNotice from '../ui/AppNotice';
 
 interface Props {
+  theme: ChatTheme;
   inputText: string;
   errorMessage: string;
   showPlusMenu: boolean;
   coinBalance: number;
   canSend: boolean;
+  replyTo?: ChatMessage | null;
+  onCancelReply?: () => void;
   onChangeText: (text: string) => void;
   onTogglePlusMenu: () => void;
   onSend: () => void;
@@ -22,11 +27,14 @@ interface Props {
 }
 
 export default function ChatInputBar({
+  theme,
   inputText,
   errorMessage,
   showPlusMenu,
   coinBalance,
   canSend,
+  replyTo,
+  onCancelReply,
   onChangeText,
   onTogglePlusMenu,
   onSend,
@@ -35,28 +43,28 @@ export default function ChatInputBar({
   onSendSpecial,
 }: Props) {
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { backgroundColor: theme.header, borderTopColor: theme.border }]}>
       {showPlusMenu && (
-        <View style={styles.plusMenu}>
+        <View style={[styles.plusMenu, { backgroundColor: theme.inputBg, borderColor: theme.border }]}>
           <View style={styles.plusHeader}>
             <Sparkles size={14} color={colors.primary} />
-            <Text style={styles.plusTitle}>Premium Tools</Text>
-            <Text style={styles.plusCoins}>{coinBalance} Coins</Text>
+            <Text style={[styles.plusTitle, { color: theme.titleText }]}>Premium Tools</Text>
+            <Text style={[styles.plusCoins, { color: theme.mutedText }]}>{coinBalance} Coins</Text>
           </View>
           <View style={styles.plusRow}>
             <TouchableOpacity
-              style={styles.plusItem}
+              style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={onOpenGift}
             >
               <Gift size={20} color={colors.yellow400} />
-              <Text style={styles.plusItemText}>Gift</Text>
+              <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Gift</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.plusItem}
+              style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={() => onSendSpecial('[GAME]', TRUTH_DARES[Math.floor(Math.random() * TRUTH_DARES.length)])}
             >
               <Gamepad2 size={20} color="#a78bfa" />
-              <Text style={styles.plusItemText}>Game</Text>
+              <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Game</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -69,9 +77,26 @@ export default function ChatInputBar({
         style={styles.errorNotice}
       />
 
+      {replyTo && (
+        <View style={[styles.replyBar, { backgroundColor: theme.bg, borderLeftColor: colors.primary }]}>
+          <Reply size={14} color={colors.primary} />
+          <View style={styles.replyBody}>
+            <Text style={styles.replyName}>
+              {replyTo.sender === 'user' ? 'You' : 'Them'}
+            </Text>
+            <Text style={[styles.replyText, { color: theme.mutedText }]} numberOfLines={1}>
+              {replyTo.type === 'image' || replyTo.type === 'view-once' ? 'Photo' : replyTo.text}
+            </Text>
+          </View>
+          <TouchableOpacity onPress={onCancelReply} hitSlop={8}>
+            <X size={16} color={colors.textGray} />
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.inputRow}>
         <TouchableOpacity
-          style={[styles.plusBtn, showPlusMenu && styles.plusBtnActive]}
+          style={[styles.plusBtn, { backgroundColor: theme.bg, borderColor: theme.border }, showPlusMenu && styles.plusBtnActive]}
           onPress={onTogglePlusMenu}
         >
           <Plus size={20} color={showPlusMenu ? colors.primary : colors.textGray} />
@@ -81,8 +106,8 @@ export default function ChatInputBar({
             value={inputText}
             onChangeText={onChangeText}
             placeholder="Type a message..."
-            placeholderTextColor="#6b7280"
-            style={styles.textInput}
+            placeholderTextColor={theme.mutedText}
+            style={[styles.textInput, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.titleText }]}
             multiline
             blurOnSubmit={false}
             returnKeyType="default"
@@ -107,41 +132,49 @@ export default function ChatInputBar({
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: colors.chatHeader, borderTopWidth: 1,
-    borderTopColor: colors.chatBorder, padding: 12,
+    borderTopWidth: 1,
+    padding: 12,
   },
   plusMenu: {
-    backgroundColor: '#172030', borderRadius: 16, padding: 14,
-    marginBottom: 8, borderWidth: 1, borderColor: '#233148',
+    borderRadius: 16, padding: 14,
+    marginBottom: 8, borderWidth: 1,
   },
   plusHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-  plusTitle: { fontSize: 11, fontWeight: '700', color: '#e5e7eb', flex: 1 },
-  plusCoins: { fontSize: 10, color: colors.textGray },
+  plusTitle: { fontSize: 11, fontWeight: '700', flex: 1 },
+  plusCoins: { fontSize: 10 },
   plusRow: { flexDirection: 'row', gap: 12, justifyContent: 'center' },
   plusItem: {
     alignItems: 'center', gap: 6, padding: 14,
-    backgroundColor: '#1b2539', borderRadius: 16, minWidth: 100,
+    borderRadius: 16, minWidth: 100, borderWidth: 1,
   },
-  plusItemText: { fontSize: 11, fontWeight: '700', color: colors.textGray },
+  plusItemText: { fontSize: 11, fontWeight: '700' },
   errorNotice: { marginBottom: 8 },
+  replyBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderRadius: 12, padding: 10, marginBottom: 8,
+    borderLeftWidth: 3,
+  },
+  replyBody: { flex: 1 },
+  replyName: { fontSize: 10, fontWeight: '800', color: colors.primary },
+  replyText: { fontSize: 12, marginTop: 1 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   plusBtn: {
     width: 40, height: 40, borderRadius: 20,
-    backgroundColor: colors.chatBorder, alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1,
   },
-  plusBtnActive: { borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)' },
+  plusBtnActive: { borderColor: colors.rose200 },
   textInputWrap: { flex: 1, position: 'relative' },
   textInput: {
     minHeight: 40, maxHeight: 100,
-    backgroundColor: colors.chatInputBg, borderRadius: 999,
+    borderRadius: 999,
     paddingLeft: 16, paddingRight: 40, paddingVertical: Platform.OS === 'ios' ? 10 : 8,
-    color: '#e5e7eb', fontSize: 14,
-    borderWidth: 1, borderColor: '#26344d',
+    fontSize: 14,
+    borderWidth: 1,
   },
   cameraBtn: { position: 'absolute', right: 12, top: 10 },
   sendBtn: {
     width: 40, height: 40, borderRadius: 12,
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
   },
-  sendBtnDisabled: { backgroundColor: '#374151' },
+  sendBtnDisabled: { backgroundColor: colors.rose200 },
 });

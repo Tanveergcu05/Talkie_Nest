@@ -3,12 +3,13 @@ import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus } from 'lucide-react-native';
+import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star } from 'lucide-react-native';
 import { colors, spacing, radius, shadows } from '../theme';
 import GradientButton from './ui/GradientButton';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import {
   getCoinWallet, getCoinHistory, claimWelcomeBonus,
+  getDailyRewardStatus, claimDailyReward, DailyRewardStatus,
   CoinTransaction, CoinWalletInfo,
 } from '../services/coinsApi';
 
@@ -41,6 +42,8 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
+  const [claimingDaily, setClaimingDaily] = useState(false);
   const [dialog, setDialog] = useState<AppDialogConfig>({ visible: false, title: '', message: '' });
 
   const showDialog = (
@@ -67,6 +70,8 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
       applyWallet(w);
       const h = await getCoinHistory();
       setHistory(h);
+      const d = await getDailyRewardStatus();
+      setDailyStatus(d);
     } catch {
       setHistory([]);
     } finally {
@@ -97,6 +102,28 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
       showDialog('Not yet', msg, 'error');
     } finally {
       setClaiming(false);
+    }
+  };
+
+  const handleClaimDaily = async () => {
+    setClaimingDaily(true);
+    try {
+      const result = await claimDailyReward();
+      setDailyStatus((s) => (s ? { ...s, claimedToday: true, streak: result.streak } : s));
+      const w = await getCoinWallet();
+      applyWallet(w);
+      const h = await getCoinHistory();
+      setHistory(h);
+      showDialog(
+        'Daily reward!',
+        `You earned ${result.reward} coins — day ${result.streak} streak.`,
+        'success',
+      );
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Could not claim your daily reward.';
+      showDialog('Daily reward', msg, 'info');
+    } finally {
+      setClaimingDaily(false);
     }
   };
 
@@ -143,6 +170,38 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
                   <Text style={styles.welcomeSub}>
                     Start a chat and tap Continue with your match first. Then come back here to claim 1,000 coins.
                   </Text>
+                </>
+              )}
+            </View>
+          </View>
+        )}
+
+        {dailyStatus && (
+          <View style={[styles.welcomeBanner, shadows.card]}>
+            <Star size={22} color={colors.orange400} />
+            <View style={{ flex: 1 }}>
+              {dailyStatus.claimedToday ? (
+                <>
+                  <Text style={styles.welcomeTitle}>Daily reward claimed</Text>
+                  <Text style={styles.welcomeSub}>
+                    Day {dailyStatus.streak} streak. Come back tomorrow for +{dailyStatus.nextReward} coins!
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.welcomeTitle}>Daily reward available</Text>
+                  <Text style={styles.welcomeSub}>
+                    Claim +{dailyStatus.nextReward} free coins. Keep your streak alive for bigger rewards!
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.claimBtn}
+                    onPress={handleClaimDaily}
+                    disabled={claimingDaily}
+                  >
+                    <Text style={styles.claimBtnText}>
+                      {claimingDaily ? 'Claiming…' : `Claim ${dailyStatus.nextReward} Coins`}
+                    </Text>
+                  </TouchableOpacity>
                 </>
               )}
             </View>

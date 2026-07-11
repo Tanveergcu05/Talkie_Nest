@@ -54,6 +54,27 @@ export async function claimWelcomeBonus(): Promise<CoinWalletInfo> {
   return getCoinWallet();
 }
 
+export interface DailyRewardStatus {
+  claimedToday: boolean;
+  streak: number;
+  nextReward: number;
+}
+
+export async function getDailyRewardStatus(): Promise<DailyRewardStatus> {
+  return apiFetch<DailyRewardStatus>('/api/coins/daily-reward');
+}
+
+export async function claimDailyReward(): Promise<{
+  balance: number;
+  streak: number;
+  reward: number;
+}> {
+  return apiFetch<{ balance: number; streak: number; reward: number }>('/api/coins/daily-reward', {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
 export async function sendImage(
   roomId: string,
   imageRef?: string,

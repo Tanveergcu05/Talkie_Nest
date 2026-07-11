@@ -7,9 +7,12 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "babel-preset-expo": "~57.0.0",
     "expo": "~57.0.2",
+    "expo-build-properties": "~57.0.0",
     "expo-constants": "~57.0.3",
+    "expo-device": "~57.0.0",
     "expo-image-picker": "~57.0.2",
     "expo-linear-gradient": "~57.0.0",
+    "expo-notifications": "~57.0.3",
     "expo-secure-store": "~57.0.0",
     "expo-status-bar": "~57.0.0",
     "lucide-react-native": "^1.22.0",
@@ -23,6 +26,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "sharp": "^0.35.3",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -30,7 +34,18 @@
     "usb": "expo start --localhost",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "prebuild": "expo prebuild",
+    "prebuild:clean": "expo prebuild --clean",
+    "icon:assets": "node scripts/recrop-mark.mjs",
+    "rebuild:icon": "powershell -ExecutionPolicy Bypass -File ../scripts/rebuild-icon.ps1",
+    "eas:init": "eas init",
+    "eas:preview": "eas build --platform android --profile preview --non-interactive",
+    "eas:production": "eas build --platform android --profile production --non-interactive",
+    "eas:production:ios": "eas build --platform ios --profile production --non-interactive",
+    "eas:submit": "eas submit --platform android --profile production --non-interactive",
+    "eas:submit:ios": "eas submit --platform ios --profile production --non-interactive",
+    "eas:secrets": "eas secret:list"
   },
   "private": true
 }

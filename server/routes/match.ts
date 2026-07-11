@@ -14,6 +14,12 @@ router.get('/online-count', async (_req, res) => {
 router.post('/join', authMiddleware, async (req, res) => {
   try {
     const userId = req.user!.id;
+    if (await chatService.isUserFlagged(userId)) {
+      return res.status(403).json({
+        error: 'Your account is restricted due to reports from other users. Contact support if you think this is a mistake.',
+        restricted: true,
+      });
+    }
     // Peer may have already created the match — deliver pending result
     const pending = await matchService.getMatchResult(userId);
     if (pending && pending.mode === 'p2p') {

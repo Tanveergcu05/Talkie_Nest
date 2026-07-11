@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { getWsUrl, resolveApiBaseUrl } from '../config';
+import { getWsUrl, resolveApiBaseUrl, resetApiBaseUrl } from '../config';
 import { getToken } from './apiClient';
 import { MatchResult } from './matchApi';
 import { ChatMessage } from '../types';
@@ -8,9 +8,21 @@ type EventCallback = (...args: unknown[]) => void;
 
 let socket: Socket | null = null;
 let connectPromise: Promise<Socket> | null = null;
+const pendingListeners: Array<{ event: string; cb: EventCallback }> = [];
+
+function attachPendingListeners(): void {
+  if (!socket) return;
+  for (const { event, cb } of pendingListeners) {
+    socket.on(event, cb);
+  }
+  pendingListeners.length = 0;
+}
 
 export async function connectSocket(): Promise<Socket> {
-  if (socket?.connected) return socket;
+  if (socket?.connected) {
+    attachPendingListeners();
+    return socket;
+  }
   if (connectPromise) return connectPromise;
 
   const token = await getToken();
@@ -35,26 +47,60 @@ export async function connectSocket(): Promise<Socket> {
     reconnectionAttempts: 3,
   });
 
-  connectPromise = new Promise<Socket>((resolve, reject) => {
+  connectPromise = connectWithRetry(wsUrl, token, 0);
+  return connectPromise;
+}
+
+function connectWithRetry(wsUrl: string, token: string, attempt: number): Promise<Socket> {
+  return new Promise<Socket>((resolve, reject) => {
     const timeout = setTimeout(() => {
       connectPromise = null;
       reject(new Error('Socket connect timeout'));
-    }, 8000);
+    }, 10000);
 
-    socket!.once('connect', () => {
+    const onConnect = () => {
       clearTimeout(timeout);
       connectPromise = null;
+      attachPendingListeners();
       resolve(socket!);
-    });
+    };
 
-    socket!.once('connect_error', (err) => {
+    const onError = async (err: Error) => {
       clearTimeout(timeout);
+      socket?.off('connect', onConnect);
+      socket?.off('connect_error', onError);
+
+      if (attempt === 0) {
+        resetApiBaseUrl();
+        try {
+          await resolveApiBaseUrl();
+          const nextUrl = getWsUrl();
+          if (nextUrl !== wsUrl) {
+            socket?.removeAllListeners();
+            socket?.disconnect();
+            socket = io(nextUrl, {
+              transports: ['websocket', 'polling'],
+              auth: { token },
+              autoConnect: true,
+              reconnection: true,
+              reconnectionAttempts: 3,
+            });
+            connectPromise = connectWithRetry(nextUrl, token, 1);
+            connectPromise.then(resolve).catch(reject);
+            return;
+          }
+        } catch {
+          // fall through
+        }
+      }
+
       connectPromise = null;
       reject(err);
-    });
-  });
+    };
 
-  return connectPromise;
+    socket!.once('connect', onConnect);
+    socket!.once('connect_error', onError);
+  });
 }
 
 export function getSocket(): Socket | null {
@@ -63,18 +109,31 @@ export function getSocket(): Socket | null {
 
 export function disconnectSocket(): void {
   connectPromise = null;
+  pendingListeners.length = 0;
   socket?.removeAllListeners();
   socket?.disconnect();
   socket = null;
 }
 
 export function onSocket(event: string, cb: EventCallback): void {
-  socket?.on(event, cb);
+  if (socket) {
+    socket.on(event, cb);
+    return;
+  }
+  pendingListeners.push({ event, cb });
 }
 
 export function offSocket(event: string, cb?: EventCallback): void {
-  if (cb) socket?.off(event, cb);
-  else socket?.off(event);
+  if (cb) {
+    const idx = pendingListeners.findIndex((l) => l.event === event && l.cb === cb);
+    if (idx >= 0) pendingListeners.splice(idx, 1);
+    socket?.off(event, cb);
+    return;
+  }
+  for (let i = pendingListeners.length - 1; i >= 0; i--) {
+    if (pendingListeners[i].event === event) pendingListeners.splice(i, 1);
+  }
+  socket?.off(event);
 }
 
 export function emitSocket(event: string, data?: unknown): void {
@@ -104,9 +163,24 @@ export function joinRoom(roomId: string): void {
   emitSocket('join_room', { roomId });
 }
 
-export function sendSocketMessage(roomId: string, text: string, type?: string): void {
+export function sendSocketMessage(
+  roomId: string,
+  text: string,
+  type?: string,
+  replyTo?: { id: string; text: string; sender: 'user' | 'matched' },
+): void {
   if (!roomId) return;
-  emitSocket('send_message', { roomId, text, type });
+  emitSocket('send_message', { roomId, text, type, replyTo });
+}
+
+export function emitTyping(roomId: string, active: boolean): void {
+  if (!roomId) return;
+  emitSocket('typing', { roomId, active });
+}
+
+export function markMessagesSeen(roomId: string, messageIds: string[]): void {
+  if (!roomId || messageIds.length === 0) return;
+  emitSocket('messages_seen', { roomId, messageIds });
 }
 
 export function sendDecision(roomId: string, decision: 'agree' | 'skip'): void {
@@ -128,6 +202,15 @@ export function reportUser(reportedUserId: string, chatId: string, reason?: stri
     apiFetch('/api/chat/report', {
       method: 'POST',
       body: JSON.stringify({ reportedUserId, chatId, reason }),
+    }),
+  );
+}
+
+export function blockUser(blockedUserId: string): Promise<void> {
+  return import('./apiClient').then(({ apiFetch }) =>
+    apiFetch('/api/chat/block', {
+      method: 'POST',
+      body: JSON.stringify({ blockedUserId }),
     }),
   );
 }

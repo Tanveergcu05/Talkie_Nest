@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TalkieNest — Quick Reference</title>
+  <style>
+  @page { margin: 20mm 15mm; }
+  @media print {
+    body { font-size: 11pt; }
+    h1 { page-break-before: always; }
+    h1:first-of-type, .cover h1 { page-break-before: avoid; }
+    pre, table, .mermaid { page-break-inside: avoid; }
+  }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    color: #1a1a1a;
+    line-height: 1.6;
+  }
+  h1 { color: #e11d48; border-bottom: 3px solid #e11d48; padding-bottom: 8px; margin-top: 48px; }
+  h2 { color: #be123c; margin-top: 32px; border-bottom: 1px solid #fecdd3; padding-bottom: 4px; }
+  h3 { color: #9f1239; margin-top: 24px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.9em; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #fff1f2; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  code, pre { background: #f3f4f6; border-radius: 4px; font-family: Consolas, 'Courier New', monospace; font-size: 0.88em; }
+  pre { padding: 16px; overflow-x: auto; border: 1px solid #e5e7eb; white-space: pre-wrap; word-break: break-word; }
+  code { padding: 2px 6px; }
+  pre code { padding: 0; background: transparent; }
+  .cover { text-align: center; padding: 80px 0 60px; page-break-after: always; }
+  .cover h1 { border: none; font-size: 2.4em; color: #e11d48; margin-top: 0; }
+  .cover .meta { color: #6b7280; font-size: 1.1em; margin-top: 16px; }
+  blockquote { border-left: 4px solid #e11d48; margin: 16px 0; padding: 8px 16px; background: #fff1f2; color: #4b5563; }
+  hr { border: none; border-top: 2px solid #fecdd3; margin: 40px 0; }
+  ul, ol { padding-left: 24px; }
+  a { color: #be123c; }
+  .mermaid { margin: 24px 0; text-align: center; overflow-x: auto; }
+</style>
+  
+</head>
+<body>
+<div class="cover">
+  <h1>TalkieNest</h1>
+  <p style="font-size:1.3em;color:#4b5563;">Quick Reference</p>
+  <p style="font-size:1em;color:#6b7280;">Kaunsa Kaam Kahan Se Shuru Karein</p>
+  <p class="meta">Version 1.0.0 &nbsp;|&nbsp; July 2026 &nbsp;|&nbsp; com.talkienest.app</p>
+</div>
+<h1>TalkieNest — Quick Reference</h1>
+<p><strong>Kaunsa Kaam Kahan Se Shuru Karein</strong></p>
+<p>Report date: July 10, 2026</p>
+<hr>
+<h2>1. Profile Sync</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>server/routes/auth.ts</code></td>
+<td><code>PATCH /api/auth/me</code> route add karo</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>server/services/authService.ts</code></td>
+<td><code>updateUserProfile()</code> function likho</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>mobile/src/services/authApi.ts</code></td>
+<td><code>updateProfile()</code> API call add karo</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>mobile/src/components/ExploreScreen.tsx</code></td>
+<td>Save button ko server se connect karo</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>2. Server Deploy</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>Dockerfile</code> (new, root folder)</td>
+<td>Node app container image banao</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>.env</code> (production)</td>
+<td>JWT, DB, Redis, API keys set karo</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>docker-compose.yml</code></td>
+<td>Postgres + Redis containers start karo</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Cloud VPS + Nginx + SSL</td>
+<td>Domain, HTTPS, WebSocket proxy setup karo</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>3. Mobile Production</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>mobile/eas.json</code> (new)</td>
+<td>EAS build profiles configure karo</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>mobile/app.json</code></td>
+<td><code>usesCleartextTraffic: false</code>, version bump</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>mobile/src/serverHost.json</code></td>
+<td>Production API URL set karo</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Google Play Console</td>
+<td>AAB upload, listing, internal testing</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>4. Real Payments</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>mobile/src/components/CoinsScreen.tsx</code></td>
+<td>Google Play purchase UI + flow</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>server/routes/coins.ts</code></td>
+<td><code>POST /api/coins/verify-purchase</code> endpoint</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Google Play In-App Products</td>
+<td><code>coins_500</code>, <code>coins_1000</code> products banao</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>5. Push Notifications</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>mobile/src/App.tsx</code></td>
+<td>Push token register on app start</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>mobile/src/services/notificationService.ts</code> (new)</td>
+<td>Permission + token + handler logic</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Firebase FCM</td>
+<td><code>google-services.json</code> + backend push send</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>6. Testing</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>server/__tests__/</code> (new folder)</td>
+<td>Auth, match, chat unit/integration tests</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>.github/workflows/test.yml</code> (new)</td>
+<td>CI pipeline — push par tests auto run</td>
+</tr>
+</tbody></table>
+<hr>
+<p><em>TalkieNest Quick Reference — July 2026</em></p>
+
+</body>
+</html>

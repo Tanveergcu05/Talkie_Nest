@@ -73,10 +73,15 @@ export async function apiFetch<T>(
   try {
     res = await doFetch(path, options, headers);
   } catch {
-    // Network path changed (USB unplugged / Wi‑Fi) — re-probe hosts
     resetApiBaseUrl();
     await resolveApiBaseUrl();
-    res = await doFetch(path, options, headers);
+    try {
+      res = await doFetch(path, options, headers);
+    } catch {
+      throw new Error(
+        `Cannot reach server at ${getApiBaseUrl()}. Start the server on your PC (npm run dev) and use the same Wi‑Fi, or USB with npm run phone.`,
+      );
+    }
   }
 
   if (!res.ok) {

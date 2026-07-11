@@ -1,0 +1,5 @@
+{
+  "host": "api.yourdomain.com",
+  "port": 443,
+  "useHttps": true
+}

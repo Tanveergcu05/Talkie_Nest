@@ -4,11 +4,16 @@ const PEER_NAMES = ['TN-48291X', 'TN-30294M', 'TN-58291Z', 'TN-71904K', 'TN-8401
 const GENDERS = ['Male', 'Female', 'Non-binary'];
 const DEFAULT_INTERESTS = ['Travel', 'Coffee', 'Music', 'Gaming', 'Art'];
 
-export function getGenderSuffix(gender: string): string {
-  const g = gender.toLowerCase();
-  if (g === 'male' || g === 'boy') return '-boy';
-  if (g === 'female' || g === 'girl') return '-girl';
-  return '-fluid';
+export function getGenderLetter(gender?: string | null): 'M' | 'F' | 'N' {
+  const g = (gender ?? '').toLowerCase();
+  if (g === 'male' || g === 'boy') return 'M';
+  if (g === 'female' || g === 'girl') return 'F';
+  return 'N';
+}
+
+/** Single-letter gender suffix for display IDs (M / F / N). */
+export function getGenderSuffix(gender?: string | null): string {
+  return getGenderLetter(gender);
 }
 
 export function generateRandomMatch(interests: string[]): MatchedFriend {

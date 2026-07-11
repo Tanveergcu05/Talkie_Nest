@@ -5,12 +5,20 @@ import { getUserRowById } from './authService.js';
 import { getGenderSuffix } from '../utils/ids.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
+export interface MessageReplySnippet {
+  id: string;
+  text: string;
+  sender?: 'user' | 'matched';
+  senderId?: string | null;
+}
+
 export interface MessagePayload {
   id: string;
   sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
   type?: 'text' | 'image' | 'view-once';
+  replyTo?: MessageReplySnippet;
 }
 
 function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
@@ -41,19 +49,24 @@ export async function saveMessage(
   body: string,
   contentType = 'text',
   isViewOnce = false,
+  replyTo: MessageReplySnippet | null = null,
 ): Promise<MessagePayload> {
+  const replyRecord = replyTo
+    ? { id: replyTo.id, text: replyTo.text, senderId: replyTo.senderId ?? null }
+    : null;
   if (useMemoryStore) {
-    const m = memoryStore.saveMessage(chatId, senderId, body, contentType, isViewOnce);
+    const m = memoryStore.saveMessage(chatId, senderId, body, contentType, isViewOnce, replyRecord);
     return {
       id: m.id, sender: 'user', text: m.body,
       timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       type: messageTypeFromRow(contentType, isViewOnce),
+      replyTo: replyTo ?? undefined,
     };
   }
   const result = await query<{ id: string; created_at: string }>(
-    `INSERT INTO messages (chat_id, sender_id, content_type, body, is_view_once)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
-    [chatId, senderId, contentType, body, isViewOnce],
+    `INSERT INTO messages (chat_id, sender_id, content_type, body, is_view_once, reply_to)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, created_at`,
+    [chatId, senderId, contentType, body, isViewOnce, replyRecord ? JSON.stringify(replyRecord) : null],
   );
   const row = result.rows[0];
   const time = new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -63,6 +76,7 @@ export async function saveMessage(
     text: body,
     timestamp: time,
     type: messageTypeFromRow(contentType, isViewOnce),
+    replyTo: replyTo ?? undefined,
   };
 }
 
@@ -84,6 +98,7 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
     is_deleted: boolean;
     deleted_for: string | null;
     created_at: string;
+    reply_to: { id: string; text: string; senderId: string | null } | null;
   }>(
     `SELECT * FROM messages WHERE chat_id = $1 AND is_deleted = false ORDER BY created_at ASC`,
     [chatId],
@@ -101,6 +116,13 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
         timestamp: time,
         type: messageTypeFromRow(m.content_type, m.is_view_once),
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
+        replyTo: m.reply_to
+          ? {
+            id: m.reply_to.id,
+            text: m.reply_to.text,
+            sender: m.reply_to.senderId === userId ? 'user' as const : 'matched' as const,
+          }
+          : undefined,
       };
     });
 }
@@ -226,7 +248,7 @@ export async function submitReport(
   reason: string,
 ): Promise<void> {
   if (useMemoryStore) {
-    memoryStore.addReport(reporterId, reportedUserId);
+    memoryStore.addReport(reporterId, reportedUserId, reason);
     return;
   }
   await query(
@@ -242,6 +264,38 @@ export async function submitReport(
   if (parseInt(count.rows[0]?.cnt || '0', 10) >= 3) {
     await query('UPDATE users SET is_flagged = true WHERE id = $1', [reportedUserId]);
   }
+}
+
+export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
+  if (useMemoryStore) {
+    memoryStore.blockUser(blockerId, blockedId);
+    return;
+  }
+  await query(
+    `INSERT INTO blocked_users (user_id, blocked_user_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING`,
+    [blockerId, blockedId],
+  );
+}
+
+/** True when either user has blocked the other. */
+export async function isBlockedEitherWay(userA: string, userB: string): Promise<boolean> {
+  if (useMemoryStore) return memoryStore.isBlockedEitherWay(userA, userB);
+  const result = await query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM blocked_users
+     WHERE (user_id = $1 AND blocked_user_id = $2) OR (user_id = $2 AND blocked_user_id = $1)`,
+    [userA, userB],
+  );
+  return (result.rows[0]?.n ?? 0) > 0;
+}
+
+export async function isUserFlagged(userId: string): Promise<boolean> {
+  if (useMemoryStore) return memoryStore.isFlagged(userId);
+  const result = await query<{ is_flagged: boolean }>(
+    'SELECT is_flagged FROM users WHERE id = $1',
+    [userId],
+  );
+  return result.rows[0]?.is_flagged ?? false;
 }
 
 export function peerIdFromChat(chat: { user_a_id: string; user_b_id: string | null }, userId: string): string | null {

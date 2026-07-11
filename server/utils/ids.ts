@@ -48,10 +48,7 @@ export function generateRoomId(): string {
 }
 
 export function getGenderSuffix(gender: string): string {
-  const g = gender.toLowerCase();
-  if (g === 'male' || g === 'boy') return '-boy';
-  if (g === 'female' || g === 'girl') return '-girl';
-  return '-fluid';
+  return genderToSuffix(gender);
 }
 
 export function generateAiPeer(interests: string[]) {

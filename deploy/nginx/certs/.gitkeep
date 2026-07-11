@@ -1,0 +1,8 @@
+# Place SSL certificates here for Nginx (docker-compose prod profile with-nginx):
+#   fullchain.pem
+#   privkey.pem
+#
+# Let's Encrypt example (on host):
+#   certbot certonly --webroot -w /var/www/certbot -d api.yourdomain.com
+#   cp /etc/letsencrypt/live/api.yourdomain.com/fullchain.pem ./deploy/nginx/certs/
+#   cp /etc/letsencrypt/live/api.yourdomain.com/privkey.pem ./deploy/nginx/certs/

@@ -140,3 +140,33 @@ export async function fetchMe(): Promise<UserProfile | null> {
 
 }
 
+
+
+export async function updateProfile(data: {
+
+  displayName: string;
+
+  interests: string[];
+
+  age?: number;
+
+  gender?: string;
+
+  avatarUri?: string;
+
+}): Promise<UserProfile> {
+
+  const res = await apiFetch<{ user: AuthResponse['user']; token?: string }>('/api/auth/me', {
+
+    method: 'PATCH',
+
+    body: JSON.stringify(data),
+
+  });
+
+  if (res.token) await setToken(res.token);
+
+  return toProfile(res.user);
+
+}
+

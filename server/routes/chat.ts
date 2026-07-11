@@ -21,6 +21,18 @@ router.post('/report', authMiddleware, async (req, res) => {
   }
 });
 
+router.post('/block', authMiddleware, async (req, res) => {
+  try {
+    const { blockedUserId } = req.body;
+    if (!blockedUserId) return res.status(400).json({ error: 'blockedUserId required' });
+    await chatService.blockUser(req.user!.id, blockedUserId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Block error:', err);
+    res.status(500).json({ error: 'Block failed' });
+  }
+});
+
 // Legacy Gemini endpoint for backward compatibility
 router.post('/respond', async (req, res) => {
   try {

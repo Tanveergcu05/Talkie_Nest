@@ -3,21 +3,23 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Heart, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../../theme';
+import { ChatTheme } from '../../theme/chatThemes';
 
 export type ContinueState = 'idle' | 'waiting_peer' | 'peer_asked';
 
 interface Props {
   isSafeZone: boolean;
   continueState: ContinueState;
+  theme: ChatTheme;
   onSkip: () => void;
   onAgree: () => void;
 }
 
-export default function ActionControlBar({ isSafeZone, continueState, onSkip, onAgree }: Props) {
+export default function ActionControlBar({ isSafeZone, continueState, theme, onSkip, onAgree }: Props) {
   if (isSafeZone) return null;
 
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { backgroundColor: theme.header }]}>
       {continueState === 'peer_asked' && (
         <Text style={styles.promptText}>Would you like to continue chat?</Text>
       )}
@@ -25,13 +27,13 @@ export default function ActionControlBar({ isSafeZone, continueState, onSkip, on
         <Text style={styles.waitText}>Waiting for them to continue...</Text>
       )}
       <View style={styles.row}>
-        <TouchableOpacity style={styles.skipBtn} onPress={onSkip} activeOpacity={0.8}>
+        <TouchableOpacity style={[styles.skipBtn, { backgroundColor: theme.bg, borderColor: theme.border }]} onPress={onSkip} activeOpacity={0.8}>
           <X size={16} color={colors.primary} strokeWidth={3} />
           <Text style={styles.skipText}>SKIP</Text>
         </TouchableOpacity>
         {continueState !== 'waiting_peer' && (
           <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
-            <LinearGradient colors={['#ff6a50', '#ff4260']} style={styles.agreeBtn}>
+            <LinearGradient colors={[colors.primaryLight, colors.primaryDark]} style={styles.agreeBtn}>
               <Heart size={16} color="#fff" fill="#fff" />
               <Text style={styles.agreeText}>CONTINUE</Text>
             </LinearGradient>
@@ -45,7 +47,6 @@ export default function ActionControlBar({ isSafeZone, continueState, onSkip, on
 const styles = StyleSheet.create({
   bar: {
     paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4,
-    backgroundColor: colors.chatHeader,
   },
   promptText: {
     fontSize: 13, fontWeight: '700', color: colors.primary,
@@ -57,8 +58,8 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: 12 },
   skipBtn: {
-    flex: 1, height: 44, backgroundColor: '#151d2a', borderRadius: 999,
-    borderWidth: 1, borderColor: '#374151',
+    flex: 1, height: 44, borderRadius: 999,
+    borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
   skipText: { fontSize: 11, fontWeight: '700', color: colors.textGray },

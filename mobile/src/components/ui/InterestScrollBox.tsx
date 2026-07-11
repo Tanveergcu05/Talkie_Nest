@@ -7,7 +7,7 @@ const VISIBLE_ROWS = 3;
 
 interface Props {
   interests: string[];
-  variant?: 'light' | 'dark' | 'plain';
+  variant?: 'light' | 'dark' | 'plain' | 'bare' | 'chips';
   style?: ViewStyle;
   emptyLabel?: string;
   /** Compact box for profile (sizes with selection count) */
@@ -32,7 +32,44 @@ export default function InterestScrollBox({
 }: Props) {
   const isDark = variant === 'dark';
   const isPlain = variant === 'plain';
+  const isBare = variant === 'bare';
+  const isChips = variant === 'chips';
   const maxH = boxHeight(interests.length, compact);
+
+  if (isChips) {
+    if (interests.length === 0) {
+      return (
+        <Text style={[styles.emptyBare, style]}>{emptyLabel}</Text>
+      );
+    }
+    return (
+      <View style={[styles.chipsOnlyWrap, style]}>
+        {interests.map((tag) => (
+          <View key={tag} style={styles.chipOnly}>
+            <Text style={styles.chipOnlyText}>{tag}</Text>
+          </View>
+        ))}
+      </View>
+    );
+  }
+
+  if (isBare) {
+    if (interests.length === 0) {
+      return (
+        <Text style={[styles.emptyBare, style]}>{emptyLabel}</Text>
+      );
+    }
+    return (
+      <View style={[styles.bareWrap, style]}>
+        {interests.map((tag, index) => (
+          <React.Fragment key={tag}>
+            {index > 0 && <Text style={styles.bareDot}>·</Text>}
+            <Text style={styles.bareText}>{tag}</Text>
+          </React.Fragment>
+        ))}
+      </View>
+    );
+  }
 
   return (
     <View style={[
@@ -128,4 +165,47 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   hintDark: { color: '#6b7280' },
+  bareWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  bareText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textGray,
+    letterSpacing: 0.2,
+  },
+  bareDot: {
+    fontSize: 13,
+    color: colors.textLight,
+    fontWeight: '400',
+  },
+  emptyBare: {
+    fontSize: 12,
+    color: colors.textLight,
+    textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  chipsOnlyWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  chipOnly: {
+    backgroundColor: colors.rose50,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+  },
+  chipOnlyText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.primary,
+  },
 });

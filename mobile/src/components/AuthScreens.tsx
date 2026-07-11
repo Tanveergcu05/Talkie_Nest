@@ -4,7 +4,7 @@ import {
   StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Sparkles, Eye, EyeOff } from 'lucide-react-native';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 import { AppScreen, UserProfile } from '../types';
 import { colors, spacing, radius, typography } from '../theme';
 import { INTEREST_OPTIONS, MAX_INTEREST_SELECTIONS } from '../utils/chatConstants';
@@ -75,14 +75,11 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
       colors={[colors.welcomeBgTop, colors.welcomeBgMid, colors.welcomeBgBottom]}
       style={styles.welcomeRoot}
     >
-      <View style={styles.welcomeHeader}>
-        <AppBrandLogo width={200} showText />
-        <Text style={[styles.brandTag, { marginTop: spacing.sm }]}>Private chat - simple and safe</Text>
-      </View>
+      <View style={styles.welcomeHero}>
+        <AppBrandLogo variant="full" width={220} style={styles.welcomeLogo} />
+        <Text style={styles.brandTag}>Private chat - simple and safe</Text>
 
-      <View style={styles.welcomeMiddle}>
         <View style={styles.heroBlock}>
-          <Sparkles size={20} color={colors.primary} />
           <Text style={styles.heroTitle}>Real connections.</Text>
           <Text style={styles.heroSub}>
             Match with someone, chat for 90 seconds, then choose to continue or skip.
@@ -91,11 +88,98 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
       </View>
 
       <View style={styles.welcomeActions}>
-        <GradientButton label="Sign Up" onPress={() => onNavigate(AppScreen.SIGNUP)} />
-        <GradientButton label="Login" variant="outline" onPress={() => onNavigate(AppScreen.LOGIN)} />
+        <GradientButton label="Quick Start" onPress={() => onNavigate(AppScreen.QUICKSTART)} />
+        <GradientButton label="Sign Up" variant="outline" onPress={() => onNavigate(AppScreen.SIGNUP)} />
+        <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
+          <Text style={styles.switchText}>Already have an account? <Text style={styles.switchAccent}>Login</Text></Text>
+        </TouchableOpacity>
         <Text style={styles.termsText}>By continuing you agree to our terms.</Text>
       </View>
     </LinearGradient>
+  );
+}
+
+export function QuickStartScreen({
+  onQuickStart,
+  onNavigate,
+}: {
+  onQuickStart: (name: string, gender: string) => void | Promise<void>;
+} & NavProps) {
+  const [name, setName] = useState('');
+  const [gender, setGender] = useState('Male');
+  const [nameError, setNameError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const genders = ['Male', 'Female', 'Other'];
+
+  const handleContinue = async () => {
+    if (!name.trim()) {
+      setNameError('Please enter a display name.');
+      return;
+    }
+    setNameError('');
+    setBusy(true);
+    try {
+      await onQuickStart(name.trim(), gender);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <LinearGradient colors={[colors.authBgTop, colors.authBgMid, colors.authBgBottom]} style={styles.authRoot}>
+        <TouchableOpacity onPress={() => onNavigate(AppScreen.WELCOME)} style={styles.backLink}>
+          <ArrowLeft size={18} color={colors.textGray} />
+          <Text style={styles.backText}>Back</Text>
+        </TouchableOpacity>
+
+        <View style={styles.authHeader}>
+          <Text style={styles.authTitle}>Quick Start</Text>
+          <Text style={styles.authSub}>
+            Just a name and gender — we create your unique Talkie ID automatically.
+            No phone number. No email.
+          </Text>
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>Display Name</Text>
+          <TextInput
+            value={name}
+            onChangeText={(t) => { setName(t); if (t.trim()) setNameError(''); }}
+            placeholder="e.g. NightOwl"
+            placeholderTextColor={colors.textLight}
+            style={[styles.input, !!nameError && { borderColor: colors.red500 }]}
+            autoCapitalize="words"
+            maxLength={30}
+          />
+          <FieldError message={nameError} />
+        </View>
+
+        <Text style={styles.fieldLabel}>Gender</Text>
+        <View style={styles.chipRow}>
+          {genders.map((g) => (
+            <TouchableOpacity
+              key={g}
+              onPress={() => setGender(g)}
+              style={[styles.chip, gender === g && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, gender === g && styles.chipTextActive]}>{g}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <GradientButton
+          label={busy ? 'Creating your nest...' : 'Continue'}
+          onPress={handleContinue}
+          disabled={busy}
+        />
+        <TouchableOpacity onPress={() => onNavigate(AppScreen.SIGNUP)} style={styles.switchLink}>
+          <Text style={styles.switchText}>
+            Want a full profile? <Text style={styles.switchAccent}>Sign up instead</Text>
+          </Text>
+        </TouchableOpacity>
+      </LinearGradient>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -243,7 +327,7 @@ export function SignupScreen({
       ok = false;
     } else setFullNameError('');
 
-    const idErr = validateTalkieId(talkieId);
+    const idErr = talkieId.trim() ? validateTalkieId(talkieId) : null;
     if (idErr) {
       setTalkieIdError(idErr);
       ok = false;
@@ -276,7 +360,7 @@ export function SignupScreen({
       age: ageNum,
       gender: gender === 'Other' ? 'Other' : gender,
       interests: selectedInterests,
-    }, password, talkieId.trim());
+    }, password, talkieId.trim() || undefined);
   };
 
   const genders = ['Male', 'Female', 'Other'];
@@ -347,7 +431,7 @@ export function SignupScreen({
               onSubmitEditing={() => passwordRef.current?.focus()}
             />
             <Text style={styles.idHint}>
-              Pick a unique ID (3–32 characters). Letters, numbers, - and _ only.
+              Optional — leave blank for auto ID (TN-#####-M/F/N), or pick your own (3–32 chars).
             </Text>
             <FieldError message={talkieIdError} />
           </View>
@@ -438,7 +522,20 @@ export function SignupScreen({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  welcomeRoot: { flex: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.xxl, paddingBottom: spacing.xl },
+  welcomeRoot: {
+    flex: 1,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
+    justifyContent: 'space-between',
+  },
+  welcomeHero: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: spacing.lg,
+  },
+  welcomeLogo: { marginBottom: spacing.md, alignSelf: 'center' },
   welcomeHeader: { paddingTop: spacing.sm },
   welcomeMiddle: { flex: 1, justifyContent: 'center', paddingVertical: spacing.lg },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -447,10 +544,10 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   brandName: { ...typography.hero, color: colors.textDark },
-  brandTag: { color: colors.textGray, fontSize: 13, marginTop: 2 },
-  heroBlock: { gap: spacing.sm },
-  heroTitle: { fontSize: 26, fontWeight: '800', color: colors.textDark, lineHeight: 34 },
-  heroSub: { fontSize: 14, color: colors.textGray, lineHeight: 22 },
+  brandTag: { color: colors.textGray, fontSize: 13, marginTop: spacing.xs, textAlign: 'center' },
+  heroBlock: { gap: spacing.sm, alignItems: 'center', marginTop: spacing.xl, paddingHorizontal: spacing.sm },
+  heroTitle: { fontSize: 26, fontWeight: '800', color: colors.textDark, lineHeight: 34, textAlign: 'center' },
+  heroSub: { fontSize: 14, color: colors.textGray, lineHeight: 22, textAlign: 'center' },
   welcomeActions: { gap: spacing.md, paddingBottom: spacing.md },
   termsText: { fontSize: 10, color: colors.textLight, textAlign: 'center', lineHeight: 16 },
   authRoot: { flex: 1, padding: spacing.xl, paddingTop: spacing.xxl },

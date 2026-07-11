@@ -7,10 +7,39 @@ export interface ChatTheme {
   peerBubble: string;
   userBubble: [string, string];
   inputBg: string;
+  inputBorder: string;
   accent: string;
+  titleText: string;
+  peerText: string;
+  mutedText: string;
+  statusBar: 'light-content' | 'dark-content';
 }
 
+const darkBase = {
+  titleText: '#f3f4f6',
+  peerText: '#e5e7eb',
+  mutedText: '#6b7280',
+  inputBorder: '#26344d',
+  statusBar: 'dark-content' as const,
+};
+
 export const CHAT_THEMES: ChatTheme[] = [
+  {
+    id: 'nest',
+    name: 'Nest',
+    bg: '#fcf9f9',
+    header: '#ffffff',
+    border: '#f3f4f6',
+    peerBubble: '#ffffff',
+    userBubble: ['#ff6050', '#ff4260'],
+    inputBg: '#ffffff',
+    inputBorder: '#ffd5d2',
+    accent: '#ff4c62',
+    titleText: '#111827',
+    peerText: '#111827',
+    mutedText: '#9ca3af',
+    statusBar: 'dark-content',
+  },
   {
     id: 'midnight',
     name: 'Midnight',
@@ -21,6 +50,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#ff6a50', '#ff4260'],
     inputBg: '#1a2333',
     accent: '#ff4c62',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'rose',
@@ -32,6 +63,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#fb7185', '#e11d48'],
     inputBg: '#2a1520',
     accent: '#fb7185',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'ocean',
@@ -43,6 +76,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#38bdf8', '#0284c7'],
     inputBg: '#142433',
     accent: '#38bdf8',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'forest',
@@ -54,6 +89,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#34d399', '#059669'],
     inputBg: '#142820',
     accent: '#34d399',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'purple',
@@ -65,6 +102,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#a78bfa', '#7c3aed'],
     inputBg: '#221a33',
     accent: '#a78bfa',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'sunset',
@@ -76,6 +115,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#fb923c', '#ea580c'],
     inputBg: '#2a1c10',
     accent: '#fb923c',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'cherry',
@@ -87,6 +128,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#f472b6', '#db2777'],
     inputBg: '#2a1218',
     accent: '#f472b6',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'slate',
@@ -98,6 +141,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#94a3b8', '#64748b'],
     inputBg: '#1c222c',
     accent: '#94a3b8',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'gold',
@@ -109,6 +154,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#fbbf24', '#d97706'],
     inputBg: '#241e12',
     accent: '#fbbf24',
+    ...darkBase,
+    statusBar: 'light-content',
   },
   {
     id: 'neon',
@@ -120,6 +167,8 @@ export const CHAT_THEMES: ChatTheme[] = [
     userBubble: ['#22d3ee', '#06b6d4'],
     inputBg: '#122028',
     accent: '#22d3ee',
+    ...darkBase,
+    statusBar: 'light-content',
   },
 ];
 

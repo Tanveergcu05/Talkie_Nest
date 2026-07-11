@@ -9,6 +9,7 @@ import { Compass, Radio, Users, Zap } from 'lucide-react-native';
 import { colors, spacing, typography } from '../theme';
 
 import GradientButton from './ui/GradientButton';
+import AppBrandLogo from './ui/AppBrandLogo';
 
 import {
 
@@ -20,7 +21,7 @@ import {
 
   MatchResult, joinMatchQueue, cancelMatchQueue, isMatchResult,
 
-  requestAiFallback, createLocalMatch,
+  requestAiFallback,
 
 } from '../services/matchApi';
 
@@ -50,7 +51,7 @@ function isValidMatch(result: MatchResult): boolean {
 
 
 
-const AI_FALLBACK_MS = 6000;
+const AI_FALLBACK_MS = 30_000;
 
 
 
@@ -71,9 +72,11 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
   const cancelledRef = useRef(false);
 
   const aiTriedRef = useRef(false);
+  const pollFailsRef = useRef(0);
   const liveCountRef = useRef(onlineCount);
   const [statusText, setStatusText] = useState('Looking for someone online...');
   const [liveCount, setLiveCount] = useState(onlineCount);
+  const [restrictedMessage, setRestrictedMessage] = useState<string | null>(null);
 
   useEffect(() => {
     liveCountRef.current = liveCount;
@@ -153,6 +156,10 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
     };
 
+    const onRestricted = (data: { message?: string }) => {
+      setRestrictedMessage(data.message || 'Your account is restricted due to reports from other users.');
+    };
+
 
 
     let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -162,25 +169,19 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
 
     const tryAiConnect = async () => {
-
       if (matchedRef.current || cancelledRef.current || aiTriedRef.current) return;
+      if (liveCountRef.current > 1) return;
+      if (!getSocket()?.connected) return;
 
       aiTriedRef.current = true;
-
-      setStatusText('Connecting you with someone...');
+      setStatusText('Still looking for a real person...');
 
       try {
-
         const result = await requestAiFallback();
-
         if (isValidMatch(result)) finish(result);
-
       } catch {
-
-        finish(createLocalMatch(interests));
-
+        // Keep waiting — do not fall back to offline fake chat while server is reachable
       }
-
     };
 
 
@@ -201,6 +202,8 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
         onSocket('presence_update', onPresence as (...args: unknown[]) => void);
 
+        onSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
+
         setStatusText('Waiting for someone online...');
 
         joinQueue();
@@ -214,8 +217,6 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
       } catch {
 
         setStatusText('Connecting to server...');
-
-        aiTimer = setTimeout(tryAiConnect, AI_FALLBACK_MS);
 
       }
 
@@ -239,7 +240,9 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
           }
 
-          const res = await joinMatchQueue();
+          const res = await joinMatchQueue(getSocket()?.id);
+
+          pollFailsRef.current = 0;
 
           if (isMatchResult(res) && isValidMatch(res)) finish(res);
 
@@ -253,9 +256,18 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
           }
 
-        } catch {
+        } catch (err) {
 
-          setStatusText('Reconnecting...');
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.toLowerCase().includes('restricted')) {
+            setRestrictedMessage(msg);
+            return;
+          }
+
+          pollFailsRef.current += 1;
+          setStatusText(pollFailsRef.current >= 5
+            ? 'Cannot reach the server — check your internet connection'
+            : 'Reconnecting...');
 
         }
 
@@ -280,6 +292,8 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
 
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
+
+      offSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
 
       leaveQueue();
 
@@ -335,9 +349,28 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
 
 
+  if (restrictedMessage) {
+    return (
+      <LinearGradient colors={[colors.welcomeBgTop, colors.welcomeBgBottom]} style={styles.root}>
+        <View style={styles.header}>
+          <AppBrandLogo variant="header" />
+        </View>
+        <View style={styles.content}>
+          <Text style={styles.title}>Account restricted</Text>
+          <Text style={styles.subtitle}>{restrictedMessage}</Text>
+          <GradientButton label="Go back" variant="outline" onPress={handleCancel} style={styles.cancelBtn} />
+        </View>
+      </LinearGradient>
+    );
+  }
+
   return (
 
     <LinearGradient colors={[colors.welcomeBgTop, colors.welcomeBgBottom]} style={styles.root}>
+
+      <View style={styles.header}>
+        <AppBrandLogo variant="header" />
+      </View>
 
       <Animated.View style={[styles.content, { opacity: fadeIn }]}>
 
@@ -429,9 +462,28 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
 const styles = StyleSheet.create({
 
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  root: { flex: 1 },
 
-  content: { alignItems: 'center', width: '100%' },
+  header: {
+    minHeight: 56,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(243,244,246,0.9)',
+  },
+
+  content: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xl,
+  },
 
   onlineBanner: {
 

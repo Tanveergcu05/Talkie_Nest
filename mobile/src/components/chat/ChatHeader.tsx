@@ -62,7 +62,7 @@ export default function ChatHeader({
 
         <View style={styles.nameCol}>
           <View style={styles.nameRow}>
-            <Text style={styles.friendName} numberOfLines={1}>{friendName}</Text>
+            <Text style={[styles.friendName, { color: theme.titleText }]} numberOfLines={1}>{friendName}</Text>
             {isVerified && (
               <ShieldCheck size={14} color={colors.emerald400} />
             )}
@@ -79,7 +79,7 @@ export default function ChatHeader({
       </TouchableOpacity>
 
       {!isSafeZone && (
-        <View style={[styles.timerBadge, urgent && styles.timerUrgent]}>
+        <View style={[styles.timerBadge, urgent && styles.timerUrgent, theme.id === 'nest' && styles.timerBadgeLight]}>
           <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
           <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
             {formatTimer(secondsLeft)}
@@ -125,7 +125,6 @@ const styles = StyleSheet.create({
   friendName: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#f3f4f6',
     flexShrink: 1,
   },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
@@ -144,6 +143,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(244,63,94,0.35)',
+  },
+  timerBadgeLight: {
+    backgroundColor: colors.rose50,
+    borderColor: colors.rose200,
   },
   timerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
   timerUrgent: { borderColor: 'rgba(239,68,68,0.7)' },

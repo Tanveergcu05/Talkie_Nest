@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Trash2, Info } from 'lucide-react-native';
+import { ArrowLeft, Trash2, Info, Reply } from 'lucide-react-native';
 import { colors } from '../../theme';
 import { ChatTheme } from '../../theme/chatThemes';
 
@@ -10,18 +10,24 @@ interface Props {
   theme: ChatTheme;
   onCancel: () => void;
   onInfo: () => void;
+  onReply?: () => void;
   onDelete: () => void;
 }
 
-export default function ChatSelectionBar({ count, theme, onCancel, onInfo, onDelete }: Props) {
+export default function ChatSelectionBar({ count, theme, onCancel, onInfo, onReply, onDelete }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { backgroundColor: theme.header, borderBottomColor: theme.border, paddingTop: insets.top }]}>
       <TouchableOpacity onPress={onCancel} style={styles.iconBtn} hitSlop={8}>
         <ArrowLeft size={20} color={colors.textGray} />
       </TouchableOpacity>
-      <Text style={styles.count}>{count}</Text>
+      <Text style={[styles.count, { color: theme.titleText }]}>{count}</Text>
       <View style={styles.actions}>
+        {onReply && (
+          <TouchableOpacity onPress={onReply} style={styles.iconBtn} hitSlop={8} disabled={count !== 1}>
+            <Reply size={20} color={count === 1 ? colors.textGray : '#4b5563'} />
+          </TouchableOpacity>
+        )}
         <TouchableOpacity onPress={onInfo} style={styles.iconBtn} hitSlop={8} disabled={count !== 1}>
           <Info size={20} color={count === 1 ? colors.textGray : '#4b5563'} />
         </TouchableOpacity>
@@ -39,6 +45,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 8, gap: 8,
   },
   iconBtn: { padding: 4 },
-  count: { flex: 1, fontSize: 18, fontWeight: '700', color: '#e5e7eb' },
+  count: { flex: 1, fontSize: 18, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 4 },
 });

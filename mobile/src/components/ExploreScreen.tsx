@@ -4,9 +4,11 @@ import {
 
   View, Text, TouchableOpacity, ScrollView, Modal, Switch,
 
-  StyleSheet, TextInput, Share, Animated, Easing, Pressable, Image, BackHandler,
+  StyleSheet, TextInput, Share, Animated, Easing, Pressable, Image, BackHandler, Linking,
 
 } from 'react-native';
+
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as ImagePicker from 'expo-image-picker';
 
@@ -26,7 +28,7 @@ import { AppScreen, UserProfile, SavedChatSession } from '../types';
 
 import { colors, spacing, radius, typography, shadows } from '../theme';
 
-import { getGenderSuffix } from '../utils/matchUtils';
+import { getGenderSuffix, getGenderLetter } from '../utils/matchUtils';
 
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
@@ -37,11 +39,14 @@ import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 
 import CoinsScreen from './CoinsScreen';
 
-import { getCoinWallet } from '../services/coinsApi';
+import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatus } from '../services/coinsApi';
 
 import { getChatHistory } from '../services/chatHistoryService';
 import { getUserOnlineStatus } from '../services/matchApi';
 import { getLocalProfile, saveLocalProfile } from '../services/profileStorage';
+import { fetchMe, updateProfile } from '../services/authApi';
+import { getNotificationsEnabled, setNotificationsEnabled } from '../services/notificationService';
+import { PRIVACY_POLICY_URL, APP_VERSION } from '../constants/links';
 import { recordDailyStreak, streakMessage } from '../services/streakService';
 import { INTEREST_OPTIONS } from '../utils/chatConstants';
 import VerificationSection from './VerificationSection';
@@ -51,6 +56,8 @@ import VerificationSection from './VerificationSection';
 interface Props {
 
   userProfile: UserProfile;
+
+  onlineCount?: number;
 
   onStartSearching: () => void;
 
@@ -70,7 +77,9 @@ const SIDEBAR_WIDTH = 300;
 
 
 
-export default function ExploreScreen({ userProfile, onStartSearching, onNavigate, onResumeChat }: Props) {
+export default function ExploreScreen({ userProfile, onlineCount = 0, onStartSearching, onNavigate, onResumeChat }: Props) {
+
+  const insets = useSafeAreaInsets();
 
   const [activeTab, setActiveTab] = useState<Tab>('explore');
 
@@ -98,6 +107,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
   const [isVerified, setIsVerified] = useState(userProfile.isVerified ?? false);
   const [savedToast, setSavedToast] = useState(false);
   const [profileNotice, setProfileNotice] = useState<{ message: string; variant: 'success' | 'error' } | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [showVerifyScreen, setShowVerifyScreen] = useState(false);
   const [showEditProfileScreen, setShowEditProfileScreen] = useState(false);
   const [dialog, setDialog] = useState<AppDialogConfig>({ visible: false, title: '', message: '' });
@@ -115,6 +125,24 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
   };
 
   const [notificationsOn, setNotificationsOn] = useState(true);
+
+  useEffect(() => {
+    getNotificationsEnabled().then(setNotificationsOn).catch(() => {});
+  }, []);
+
+  const handleNotificationsToggle = async (value: boolean) => {
+    setNotificationsOn(value); // optimistic
+    const active = await setNotificationsEnabled(value);
+    if (value && !active) {
+      // permission denied or push unavailable (emulator / no EAS project)
+      setNotificationsOn(false);
+      showDialog(
+        'Notifications unavailable',
+        'Allow notifications in your device settings, or try again on a physical device.',
+        'info',
+      );
+    }
+  };
 
   const [soundOn, setSoundOn] = useState(true);
 
@@ -196,14 +224,58 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
         userProfile.interests = local.interests;
       }
     });
+    fetchMe().then((serverProfile) => {
+      if (!serverProfile) return;
+      userProfile.fullName = serverProfile.fullName;
+      userProfile.interests = serverProfile.interests;
+      userProfile.age = serverProfile.age;
+      userProfile.gender = serverProfile.gender;
+      userProfile.isVerified = serverProfile.isVerified;
+      if (serverProfile.avatarUri) {
+        userProfile.avatarUri = serverProfile.avatarUri;
+        setAvatarUri(serverProfile.avatarUri);
+      }
+      setEditName(serverProfile.fullName);
+      setEditInterests(serverProfile.interests);
+      if (serverProfile.isVerified) setIsVerified(true);
+    }).catch(() => {});
   }, [userProfile]);
+
+  const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
 
   useEffect(() => {
     const uid = userProfile.id || userProfile.userId || userProfile.fullName;
     recordDailyStreak(uid).then((info) => setStreak(info.count));
+    getDailyRewardStatus()
+      .then((s) => {
+        setDailyStatus(s);
+        if (s.streak > 0) setStreak(s.streak);
+      })
+      .catch(() => {});
   }, [userProfile]);
 
+  const handleClaimDaily = async () => {
+    try {
+      const result = await claimDailyReward();
+      setCoins(result.balance);
+      setStreak(result.streak);
+      setDailyStatus((s) => (s ? { ...s, claimedToday: true, streak: result.streak } : s));
+      showDialog(
+        'Daily reward!',
+        `You earned ${result.reward} coins — day ${result.streak} streak. Come back tomorrow for more!`,
+        'success',
+      );
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Could not claim your daily reward. Please try again.';
+      showDialog('Daily reward', msg, 'info');
+    }
+  };
+
   const openStreakInfo = () => {
+    if (dailyStatus && !dailyStatus.claimedToday) {
+      void handleClaimDaily();
+      return;
+    }
     showDialog('Daily streak', streakMessage(streak), 'info');
   };
 
@@ -272,17 +344,27 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
   const openSidebar = () => {
 
+    slideAnim.setValue(-SIDEBAR_WIDTH);
+
+    foldAnim.setValue(0);
+
+    backdropAnim.setValue(0);
+
     setIsSidebarOpen(true);
 
-    Animated.parallel([
+    requestAnimationFrame(() => {
 
-      Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 68, friction: 11 }),
+      Animated.parallel([
 
-      Animated.timing(foldAnim, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 68, friction: 11 }),
 
-      Animated.timing(backdropAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
+        Animated.timing(foldAnim, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
 
-    ]).start();
+        Animated.timing(backdropAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
+
+      ]).start();
+
+    });
 
   };
 
@@ -309,14 +391,50 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
 
 
-  const handleSaveProfile = async () => {
-    userProfile.fullName = editName;
-    userProfile.interests = editInterests;
-    userProfile.avatarUri = avatarUri;
-    const uid = userProfile.id || userProfile.userId || userProfile.fullName;
-    await saveLocalProfile(uid, { avatarUri, interests: editInterests });
-    setSavedToast(true);
-    setProfileNotice({ message: 'Profile saved successfully', variant: 'success' });
+  const handleSaveProfile = async (): Promise<boolean> => {
+    const name = editName.trim();
+    if (!name) {
+      setProfileNotice({ message: 'Display name is required', variant: 'error' });
+      return false;
+    }
+
+    setSavingProfile(true);
+    setProfileNotice(null);
+    try {
+      const updated = await updateProfile({
+        displayName: name,
+        interests: editInterests,
+        age: userProfile.age,
+        gender: userProfile.gender,
+        avatarUri: avatarUri,
+      });
+      userProfile.fullName = updated.fullName;
+      userProfile.interests = updated.interests;
+      userProfile.age = updated.age;
+      userProfile.gender = updated.gender;
+      userProfile.avatarUri = updated.avatarUri;
+      userProfile.isVerified = updated.isVerified;
+      const uid = userProfile.id || userProfile.userId || userProfile.fullName;
+      await saveLocalProfile(uid, {
+        avatarUri: updated.avatarUri,
+        interests: updated.interests,
+        isVerified: updated.isVerified,
+      });
+      setEditName(updated.fullName);
+      setEditInterests(updated.interests);
+      if (updated.avatarUri) setAvatarUri(updated.avatarUri);
+      setSavedToast(true);
+      setProfileNotice({ message: 'Profile saved successfully', variant: 'success' });
+      return true;
+    } catch (e) {
+      setProfileNotice({
+        message: e instanceof Error ? e.message : 'Could not save profile. Check your connection.',
+        variant: 'error',
+      });
+      return false;
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const pickProfilePhoto = async () => {
@@ -329,10 +447,13 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
       mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.8,
+      quality: 0.7,
+      base64: true,
     });
-    if (!result.canceled && result.assets[0]?.uri) {
-      setAvatarUri(result.assets[0].uri);
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      setAvatarUri(uri);
     }
   };
 
@@ -379,8 +500,6 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
 
 
-  const foldScale = foldAnim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
-
   const foldOpacity = foldAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.6, 0.85, 1] });
 
 
@@ -419,9 +538,11 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
         </TouchableOpacity>
 
-        <AppBrandLogo height={40} style={styles.logoRow} />
+        <View style={styles.headerBrand} pointerEvents="none">
+          <AppBrandLogo variant="header" />
+        </View>
 
-        {welcomeBonusClaimed ? (
+        {!isSidebarOpen && (welcomeBonusClaimed ? (
 
           <TouchableOpacity onPress={() => setShowCoinsScreen(true)} style={styles.coinPill}>
 
@@ -441,7 +562,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
           </TouchableOpacity>
 
-        )}
+        ))}
 
       </View>
 
@@ -455,13 +576,28 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
             <View style={styles.statsRow}>
 
-              <TouchableOpacity style={styles.statChip} onPress={openStreakInfo} activeOpacity={0.85}>
+              <TouchableOpacity
+                style={[styles.statChip, dailyStatus && !dailyStatus.claimedToday && styles.statChipClaim]}
+                onPress={openStreakInfo}
+                activeOpacity={0.85}
+              >
 
                 <Star size={14} color={colors.orange400} />
 
-                <Text style={styles.statText}>{streak} day streak</Text>
+                <Text style={styles.statText}>
+                  {dailyStatus && !dailyStatus.claimedToday
+                    ? `Claim +${dailyStatus.nextReward} coins`
+                    : `${streak} day streak`}
+                </Text>
 
               </TouchableOpacity>
+
+              <View style={styles.onlinePill}>
+                <View style={styles.onlineDot} />
+                <Text style={styles.onlinePillText}>
+                  {Math.max(onlineCount, 1).toLocaleString()} online
+                </Text>
+              </View>
 
             </View>
 
@@ -516,7 +652,12 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
 
               <Text style={styles.interestBoxLabel}>Your interests</Text>
-              <InterestScrollBox interests={userProfile.interests} style={styles.matchInterestBox} />
+              <InterestScrollBox
+                interests={userProfile.interests}
+                variant="chips"
+                emptyLabel="No interests selected"
+                style={styles.matchInterestBox}
+              />
 
               <GradientButton label="Start Searching" onPress={onStartSearching} style={styles.searchBtn} />
 
@@ -566,7 +707,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
                 <View style={styles.metaPill}><Text style={styles.metaPillText}>{userProfile.age} yrs</Text></View>
 
-                <View style={styles.metaPill}><Text style={styles.metaPillText}>{userProfile.gender}</Text></View>
+                <View style={styles.metaPill}><Text style={styles.metaPillText}>{getGenderLetter(userProfile.gender)}</Text></View>
 
                 <TouchableOpacity style={[styles.metaPill, styles.streakPill]} onPress={openStreakInfo} activeOpacity={0.85}>
 
@@ -581,11 +722,11 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
 
               <View style={styles.profileInterestSection}>
-                <Text style={styles.interestBoxLabel}>Interests</Text>
+                <Text style={styles.interestBoxLabel}>Your interests</Text>
                 <InterestScrollBox
                   interests={editInterests}
-                  compact
-                  variant="plain"
+                  variant="chips"
+                  emptyLabel="No interests selected"
                   style={styles.profileInterestBox}
                 />
               </View>
@@ -617,16 +758,17 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
               <View style={styles.profileBtnRow}>
                 {!isVerified && (
                   <GradientButton
-                    label="Verify Profile"
+                    label="Verify"
                     onPress={() => setShowVerifyScreen(true)}
                     style={styles.profileBtnHalf}
+                    textStyle={styles.profileBtnText}
                   />
                 )}
                 <GradientButton
                   label="Update Profile"
-                  variant={!isVerified ? 'outline' : 'primary'}
                   onPress={() => setShowEditProfileScreen(true)}
                   style={!isVerified ? styles.profileBtnHalf : styles.verifyProfileBtn}
+                  textStyle={styles.profileBtnText}
                 />
               </View>
 
@@ -833,11 +975,13 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             />
 
             <GradientButton
-              label="Save Profile"
+              label={savingProfile ? 'Saving...' : 'Save Profile'}
               onPress={() => {
-                void handleSaveProfile();
-                setShowEditProfileScreen(false);
+                void handleSaveProfile().then((ok) => {
+                  if (ok) setShowEditProfileScreen(false);
+                });
               }}
+              disabled={savingProfile}
               style={{ marginTop: spacing.lg }}
             />
 
@@ -854,9 +998,14 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
 
 
-      {isSidebarOpen && (
-
-        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Modal
+        visible={isSidebarOpen}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closeSidebar}
+      >
+        <View style={styles.sidebarModalRoot}>
 
           <Animated.View style={[styles.sidebarBackdrop, { opacity: backdropAnim }]}>
 
@@ -870,15 +1019,11 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
               styles.sidebar,
 
+              { paddingTop: insets.top + spacing.lg },
+
               {
 
-                transform: [
-
-                  { translateX: slideAnim },
-
-                  { scaleY: foldScale },
-
-                ],
+                transform: [{ translateX: slideAnim }],
 
                 opacity: foldOpacity,
 
@@ -967,8 +1112,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
           </Animated.View>
 
         </View>
-
-      )}
+      </Modal>
 
 
 
@@ -1038,7 +1182,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
               </View>
 
-              <Switch value={notificationsOn} onValueChange={setNotificationsOn} trackColor={{ false: '#e5e7eb', true: colors.rose200 }} thumbColor={notificationsOn ? colors.primary : '#f4f4f5'} />
+              <Switch value={notificationsOn} onValueChange={(v) => { void handleNotificationsToggle(v); }} trackColor={{ false: '#e5e7eb', true: colors.rose200 }} thumbColor={notificationsOn ? colors.primary : '#f4f4f5'} />
 
             </View>
 
@@ -1055,6 +1199,20 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
               <Switch value={soundOn} onValueChange={setSoundOn} trackColor={{ false: '#e5e7eb', true: colors.rose200 }} thumbColor={soundOn ? colors.primary : '#f4f4f5'} />
 
             </View>
+
+            <TouchableOpacity
+              style={styles.settingLinkRow}
+              onPress={() => { void Linking.openURL(PRIVACY_POLICY_URL); }}
+              activeOpacity={0.7}
+            >
+              <View style={styles.settingLeft}>
+                <Shield size={18} color={colors.textGray} />
+                <Text style={styles.settingLabel}>Privacy Policy</Text>
+              </View>
+              <ChevronRight size={18} color={colors.textLight} />
+            </TouchableOpacity>
+
+            <Text style={styles.settingVersion}>TalkieNest v{APP_VERSION}</Text>
 
             <TouchableOpacity onPress={() => setShowSettings(false)} style={styles.modalClose}>
 
@@ -1076,7 +1234,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
           <View style={styles.modalCard}>
 
-            <AppBrandLogo width={140} />
+            <AppBrandLogo variant="full" width={160} />
 
             <Text style={styles.modalSub}>
 
@@ -1144,7 +1302,9 @@ const styles = StyleSheet.create({
 
   header: {
 
-    height: 56, backgroundColor: colors.white,
+    minHeight: 56,
+    paddingVertical: 8,
+    backgroundColor: colors.white,
 
     borderBottomWidth: 1, borderBottomColor: '#f3f4f6',
 
@@ -1152,6 +1312,13 @@ const styles = StyleSheet.create({
 
     paddingHorizontal: spacing.lg,
 
+  },
+
+  headerBrand: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
 
   headerBtn: { padding: 6 },
@@ -1208,6 +1375,18 @@ const styles = StyleSheet.create({
 
   statText: { fontSize: 12, fontWeight: '700', color: colors.textDark },
 
+  statChipClaim: { borderWidth: 1, borderColor: colors.orange400, backgroundColor: '#fff7ed' },
+
+  onlinePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#ecfdf5', paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: radius.full, borderWidth: 1, borderColor: '#a7f3d0',
+  },
+
+  onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.emerald400 },
+
+  onlinePillText: { fontSize: 12, fontWeight: '700', color: colors.emerald600 },
+
   sectionTitle: { ...typography.heading, color: colors.textDark },
 
   sectionSub: { fontSize: 13, color: colors.textGray, lineHeight: 18 },
@@ -1245,14 +1424,15 @@ const styles = StyleSheet.create({
   privacyItem: { fontSize: 11, color: colors.textGray, lineHeight: 18 },
 
   interestBoxLabel: {
-    fontSize: 11, fontWeight: '700', color: colors.textGray,
-    alignSelf: 'flex-start', marginBottom: 6, letterSpacing: 0.3,
+    fontSize: 11, fontWeight: '600', color: colors.textLight,
+    alignSelf: 'center', marginBottom: 4, letterSpacing: 0.4, textTransform: 'uppercase',
   },
-  matchInterestBox: { width: '100%', marginBottom: spacing.sm },
+  matchInterestBox: { width: '100%', marginBottom: spacing.md },
   profileInterestSection: {
     width: '100%',
     paddingHorizontal: spacing.lg,
     marginTop: spacing.md,
+    alignItems: 'center',
   },
   profileInterestBox: { width: '100%' },
 
@@ -1358,8 +1538,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.lg,
     marginHorizontal: spacing.lg,
+    alignItems: 'stretch',
   },
-  profileBtnHalf: { flex: 1 },
+  profileBtnHalf: { flex: 1, minWidth: 0 },
+  profileBtnText: { fontSize: 13, letterSpacing: 0.2 },
   editPhotoRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1458,7 +1640,14 @@ const styles = StyleSheet.create({
 
   tabLabelActive: { color: colors.primary },
 
-  sidebarBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,23,42,0.45)' },
+  sidebarModalRoot: {
+    flex: 1,
+  },
+
+  sidebarBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15,23,42,0.5)',
+  },
 
   sidebar: {
 
@@ -1468,11 +1657,11 @@ const styles = StyleSheet.create({
 
     backgroundColor: colors.white, paddingHorizontal: spacing.lg,
 
-    paddingTop: spacing.xxl, paddingBottom: spacing.lg,
+    paddingBottom: spacing.lg,
 
     shadowColor: '#0f172a', shadowOffset: { width: 8, height: 0 },
 
-    shadowOpacity: 0.18, shadowRadius: 24, elevation: 16,
+    shadowOpacity: 0.22, shadowRadius: 24, elevation: 24,
 
     borderTopRightRadius: 20, borderBottomRightRadius: 20,
 
@@ -1534,9 +1723,13 @@ const styles = StyleSheet.create({
 
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingVertical: spacing.sm },
 
+  settingLinkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingVertical: spacing.sm },
+
   settingLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
   settingLabel: { fontSize: 14, fontWeight: '600', color: colors.textDark },
+
+  settingVersion: { fontSize: 11, color: colors.textLight, textAlign: 'center', marginTop: spacing.sm },
 
   versionText: { fontSize: 11, color: colors.textLight, fontWeight: '600' },
 

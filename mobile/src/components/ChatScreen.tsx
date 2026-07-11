@@ -10,7 +10,8 @@ import { fetchChatReply } from '../services/chatApi';
 import { saveChatSession, sessionIdForFriend } from '../services/chatHistoryService';
 import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
-  onSocket, offSocket, reportUser, connectSocket, sendGift, emitSocket,
+  onSocket, offSocket, reportUser, blockUser, connectSocket, sendGift, emitSocket,
+  emitTyping, markMessagesSeen,
 } from '../services/socketService';
 import { sendImage, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { colors } from '../theme';
@@ -58,6 +59,7 @@ export default function ChatScreen({
   const [isSafeZone, setIsSafeZone] = useState(!!savedSessionId || !!(initialMessages?.length));
   const [continueState, setContinueState] = useState<ContinueState>('idle');
   const [isEncrypting, setIsEncrypting] = useState(false);
+  const [peerTyping, setPeerTyping] = useState(false);
   const [inputText, setInputText] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [showViewOnceModal, setShowViewOnceModal] = useState(false);
@@ -88,6 +90,9 @@ export default function ChatScreen({
   const [showMessageInfo, setShowMessageInfo] = useState(false);
   const [infoMessage, setInfoMessage] = useState<ChatMessage | null>(null);
   const [peerOnline, setPeerOnline] = useState<boolean | undefined>(undefined);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isTypingRef = useRef(false);
   const timerEndedRef = useRef(false);
   const sessionEndHandledRef = useRef(false);
   const extensionCountRef = useRef(0);
@@ -234,7 +239,16 @@ export default function ChatScreen({
       const secs = Math.max(0, Math.min(CHAT_SECONDS, data.secondsLeft));
       setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, secs)));
     };
-    const onNewMsg = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
+    const onNewMsg = (msg: ChatMessage) => {
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
+      // Chat is open, so the incoming message is seen immediately
+      if (msg.sender === 'matched' && !isAiChat) {
+        markMessagesSeen(roomId, [msg.id]);
+      }
+    };
     const onHistory = (data: { messages: ChatMessage[] }) => {
       if (!data.messages?.length) return;
       setMessages((prev) => {
@@ -247,8 +261,27 @@ export default function ChatScreen({
         }
         return merged;
       });
+      if (!isAiChat) {
+        const peerIds = data.messages.filter((m) => m.sender === 'matched').map((m) => m.id);
+        markMessagesSeen(roomId, peerIds);
+      }
     };
-    const onTyping = (data: { active: boolean }) => setIsEncrypting(data.active);
+    const onMessagesSeen = (data: { messageIds?: string[] }) => {
+      if (!data.messageIds?.length) return;
+      const ids = new Set(data.messageIds);
+      setMessages((prev) => prev.map((m) => (
+        m.sender === 'user' && ids.has(m.id) ? { ...m, status: 'seen' as const } : m
+      )));
+    };
+    const onMessageDeleted = (data: { messageId?: string; scope?: string }) => {
+      if (!data.messageId || data.scope !== 'everyone') return;
+      setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
+    };
+    const onTyping = (data: { active: boolean }) => {
+      // AI replies block the input while "thinking"; a real peer typing must not
+      if (isAiChat) setIsEncrypting(data.active);
+      else setPeerTyping(data.active);
+    };
     const onLocked = (data: { text: string }) => {
       setIsSafeZone(true);
       setContinueState('idle');
@@ -331,6 +364,8 @@ export default function ChatScreen({
     onSocket('peer_status', onPeerStatus as (...args: unknown[]) => void);
     onSocket('view_once_opened', onViewOnceOpened as (...args: unknown[]) => void);
     onSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
+    onSocket('messages_seen', onMessagesSeen as (...args: unknown[]) => void);
+    onSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
 
     return () => {
       mounted = false;
@@ -349,8 +384,10 @@ export default function ChatScreen({
       offSocket('peer_status', onPeerStatus as (...args: unknown[]) => void);
       offSocket('view_once_opened', onViewOnceOpened as (...args: unknown[]) => void);
       offSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
+      offSocket('messages_seen', onMessagesSeen as (...args: unknown[]) => void);
+      offSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
     };
-  }, [roomId, onSkip, isResumedSession, matchedFriend.id, persistSession, endChatSession]);
+  }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession]);
 
   useEffect(() => {
     if (messages.length === 0) return;
@@ -394,7 +431,7 @@ export default function ChatScreen({
     return () => sub.remove();
   }, [handleExit]);
 
-  useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, inputText, keyboardHeight, scrollToEnd]);
+  useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, peerTyping, inputText, keyboardHeight, scrollToEnd]);
 
   useEffect(() => {
     if (isAiChat && messages.length === 0 && !initialMessages?.length) {
@@ -624,6 +661,14 @@ export default function ChatScreen({
     setShowDeleteOverlay(true);
   };
 
+  const openSelectionReply = () => {
+    if (selectedIds.size !== 1) return;
+    const id = [...selectedIds][0];
+    const msg = messages.find((m) => m.id === id);
+    clearSelection();
+    if (msg && msg.sender !== 'system') setReplyTo(msg);
+  };
+
   const runDelete = (scope: 'me' | 'everyone') => {
     const idsToDelete = selectionMode ? [...selectedIds] : [messages[messages.length - 1]?.id].filter(Boolean) as string[];
     setShowDeleteOverlay(false);
@@ -638,6 +683,44 @@ export default function ChatScreen({
     }
   };
 
+  const stopTyping = useCallback(() => {
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    if (isTypingRef.current && roomId && !isAiChat) {
+      isTypingRef.current = false;
+      emitTyping(roomId, false);
+    }
+  }, [roomId, isAiChat]);
+
+  const handleInputChange = useCallback((text: string) => {
+    setInputText(text);
+    if (!roomId || isAiChat) return;
+    if (text.length > 0 && !isTypingRef.current) {
+      isTypingRef.current = true;
+      emitTyping(roomId, true);
+    }
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => {
+      if (isTypingRef.current) {
+        isTypingRef.current = false;
+        emitTyping(roomId, false);
+      }
+    }, 1800);
+  }, [roomId, isAiChat]);
+
+  useEffect(() => () => {
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+  }, []);
+
+  // Safety net: clear the typing dots if the peer's "stopped typing" event is lost
+  useEffect(() => {
+    if (!peerTyping) return;
+    const t = setTimeout(() => setPeerTyping(false), 6000);
+    return () => clearTimeout(t);
+  }, [peerTyping]);
+
   const handleSendMessage = async () => {
     if (!inputText.trim() || isEncrypting) return;
     if (/\d/.test(inputText)) {
@@ -646,18 +729,33 @@ export default function ChatScreen({
       return;
     }
     const userMsgText = inputText;
+    const activeReply = replyTo;
     setInputText('');
     setErrorMessage('');
     setShowPlusMenu(false);
+    setReplyTo(null);
+    stopTyping();
 
     if (roomId && !isAiChat) {
-      sendSocketMessage(roomId, userMsgText);
+      sendSocketMessage(
+        roomId,
+        userMsgText,
+        undefined,
+        activeReply
+          ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
+          : undefined,
+      );
       return;
     }
 
     if (isAiChat) {
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const userMsg: ChatMessage = { id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr };
+      const userMsg: ChatMessage = {
+        id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr,
+        replyTo: activeReply
+          ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
+          : undefined,
+      };
       const updated = [...messages, userMsg];
       setMessages(updated);
       setIsEncrypting(true);
@@ -745,7 +843,10 @@ export default function ChatScreen({
   };
 
   const handleBlock = () => {
-    showDialog('Blocked', `${friendName} has been blocked.`, 'info');
+    if (matchedFriend.id && !isAiChat) {
+      blockUser(matchedFriend.id).catch(() => {});
+    }
+    showDialog('Blocked', `${friendName} has been blocked. You won't be matched with them again.`, 'info');
     handleSkip();
   };
 
@@ -805,7 +906,7 @@ export default function ChatScreen({
 
   return (
     <View style={[styles.container, { backgroundColor: chatTheme.bg }]}>
-      <StatusBar barStyle="light-content" backgroundColor={chatTheme.bg} />
+      <StatusBar barStyle={chatTheme.statusBar} backgroundColor={chatTheme.header} />
 
       {selectionMode ? (
         <ChatSelectionBar
@@ -813,6 +914,7 @@ export default function ChatScreen({
           theme={chatTheme}
           onCancel={clearSelection}
           onInfo={openSelectionInfo}
+          onReply={openSelectionReply}
           onDelete={openSelectionDelete}
         />
       ) : (
@@ -859,8 +961,8 @@ export default function ChatScreen({
               onPress={() => handleMessagePress(msg.id)}
             />
           ))}
-          {isEncrypting && (
-            <View style={styles.typing}>
+          {(isEncrypting || peerTyping) && (
+            <View style={[styles.typing, { backgroundColor: chatTheme.peerBubble, borderColor: chatTheme.border }]}>
               <View style={styles.typingDots}>
                 <View style={styles.dot} />
                 <View style={[styles.dot, styles.dotMid]} />
@@ -884,17 +986,21 @@ export default function ChatScreen({
           <ActionControlBar
             isSafeZone={isSafeZone}
             continueState={continueState}
+            theme={chatTheme}
             onSkip={handleSkip}
             onAgree={handleAgreeContinue}
           />
         )}
         <ChatInputBar
+          theme={chatTheme}
           inputText={inputText}
           errorMessage={errorMessage}
           showPlusMenu={showPlusMenu}
           coinBalance={coinBalance}
           canSend={!!inputText.trim() && !isEncrypting}
-          onChangeText={setInputText}
+          replyTo={replyTo}
+          onCancelReply={() => setReplyTo(null)}
+          onChangeText={handleInputChange}
           onTogglePlusMenu={() => { setShowPlusMenu((v) => !v); setShowMenu(false); }}
           onSend={handleSendMessage}
           onOpenCamera={handleOpenCamera}
@@ -999,9 +1105,9 @@ const styles = StyleSheet.create({
   },
   typing: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#121924', paddingHorizontal: 14, paddingVertical: 10,
+    paddingHorizontal: 14, paddingVertical: 10,
     borderRadius: 12, borderTopLeftRadius: 4, marginBottom: 4,
-    borderWidth: 1, borderColor: colors.chatBorder,
+    borderWidth: 1,
   },
   typingDots: { flexDirection: 'row', gap: 4 },
   dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary, opacity: 0.4 },

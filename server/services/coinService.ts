@@ -110,6 +110,82 @@ export async function grantWelcomeBonus(_userId: string): Promise<void> {
   /* Welcome bonus is claimed manually after Continue in chat */
 }
 
+const DAILY_REWARD_BASE = 50;
+const DAILY_REWARD_STREAK_BONUS = 10;
+const DAILY_REWARD_MAX_BONUS_DAYS = 7;
+
+function dateOnly(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+export interface DailyRewardResult {
+  ok: boolean;
+  balance: number;
+  streak: number;
+  reward: number;
+  error?: string;
+}
+
+export async function claimDailyReward(userId: string): Promise<DailyRewardResult> {
+  if (useMemoryStore) return memoryStore.claimDailyReward(userId);
+
+  const row = await query<{ last_daily_claim: string | null; daily_streak: number; coins_balance: number }>(
+    'SELECT last_daily_claim, daily_streak, coins_balance FROM users WHERE id = $1',
+    [userId],
+  );
+  const u = row.rows[0];
+  if (!u) return { ok: false, balance: 0, streak: 0, reward: 0, error: 'User not found' };
+
+  const today = dateOnly(new Date());
+  const yesterday = dateOnly(new Date(Date.now() - 86400_000));
+  const lastClaim = u.last_daily_claim ? dateOnly(new Date(u.last_daily_claim)) : null;
+
+  if (lastClaim === today) {
+    return {
+      ok: false, balance: u.coins_balance, streak: u.daily_streak, reward: 0,
+      error: 'Already claimed today. Come back tomorrow!',
+    };
+  }
+
+  const streak = lastClaim === yesterday ? u.daily_streak + 1 : 1;
+  const bonusDays = Math.min(streak - 1, DAILY_REWARD_MAX_BONUS_DAYS);
+  const reward = DAILY_REWARD_BASE + bonusDays * DAILY_REWARD_STREAK_BONUS;
+
+  await query(
+    `INSERT INTO coin_transactions (user_id, amount, type, description)
+     VALUES ($1, $2, 'bonus', $3)`,
+    [userId, reward, `Daily reward — day ${streak} streak`],
+  );
+  const updated = await query<{ coins_balance: number }>(
+    `UPDATE users SET coins_balance = coins_balance + $2, last_daily_claim = $3, daily_streak = $4
+     WHERE id = $1 RETURNING coins_balance`,
+    [userId, reward, today, streak],
+  );
+  return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0, streak, reward };
+}
+
+export async function getDailyRewardStatus(userId: string): Promise<{
+  claimedToday: boolean;
+  streak: number;
+  nextReward: number;
+}> {
+  if (useMemoryStore) return memoryStore.getDailyRewardStatus(userId);
+  const row = await query<{ last_daily_claim: string | null; daily_streak: number }>(
+    'SELECT last_daily_claim, daily_streak FROM users WHERE id = $1',
+    [userId],
+  );
+  const u = row.rows[0];
+  const today = dateOnly(new Date());
+  const yesterday = dateOnly(new Date(Date.now() - 86400_000));
+  const lastClaim = u?.last_daily_claim ? dateOnly(new Date(u.last_daily_claim)) : null;
+  const streak = u?.daily_streak ?? 0;
+  const claimedToday = lastClaim === today;
+  const nextStreak = claimedToday || lastClaim === yesterday ? streak + 1 : 1;
+  const nextReward = DAILY_REWARD_BASE
+    + Math.min(nextStreak - 1, DAILY_REWARD_MAX_BONUS_DAYS) * DAILY_REWARD_STREAK_BONUS;
+  return { claimedToday, streak, nextReward };
+}
+
 export async function transferGift(
   senderId: string,
   receiverId: string,

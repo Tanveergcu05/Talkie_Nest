@@ -8,18 +8,21 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { MessageCircle } from 'lucide-react-native';
 import { AppScreen, UserProfile, MatchedFriend, SavedChatSession } from './types';
-import { WelcomeScreen, LoginScreen, SignupScreen } from './components/AuthScreens';
+import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
 const ChatScreen = lazy(() => import('./components/ChatScreen'));
 import { colors, spacing, radius } from './theme';
 import { resolveApiBaseUrl } from './config';
-import { loginUser, registerUser } from './services/authApi';
+import { loginUser, registerUser, fetchMe } from './services/authApi';
 import {
   connectSocket, disconnectSocket, onSocket, offSocket, setBusy, setFree,
 } from './services/socketService';
 import { matchResultToFriend, reconnectToPeer } from './services/matchApi';
 import { clearToken } from './services/apiClient';
+import {
+  registerForPushNotifications, unregisterPushNotifications, getNotificationsEnabled,
+} from './services/notificationService';
 import { MatchResult } from './services/matchApi';
 import GradientButton from './components/ui/GradientButton';
 
@@ -38,6 +41,31 @@ export default function TalkieNestApp() {
   useEffect(() => {
     resolveApiBaseUrl().catch(() => {});
     return () => { disconnectSocket(); };
+  }, []);
+
+  // Restore session from saved JWT on app launch
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await resolveApiBaseUrl();
+        const profile = await fetchMe();
+        if (cancelled || !profile) return;
+        setUserProfile(profile);
+        try {
+          await connectSocket();
+        } catch {
+          // offline UI still works
+        }
+        setCurrentScreen(AppScreen.EXPLORE);
+        getNotificationsEnabled().then((enabled) => {
+          if (enabled) registerForPushNotifications().catch(() => {});
+        });
+      } catch {
+        // no saved session or server unreachable
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Presence + chat invites (only when free on Explore)
@@ -93,10 +121,12 @@ export default function TalkieNestApp() {
   }, [currentScreen, userProfile]);
 
   const handleNavigate = useCallback(async (screen: AppScreen) => {
-    if ([AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.SIGNUP].includes(screen)) {
+    if ([AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.SIGNUP, AppScreen.QUICKSTART].includes(screen)) {
       setUserProfile(null);
       setMatchedFriend(null);
       setInviteVisible(false);
+      // Remove push token while the auth token is still valid
+      await unregisterPushNotifications().catch(() => {});
       disconnectSocket();
       await clearToken();
     }
@@ -111,6 +141,9 @@ export default function TalkieNestApp() {
       // offline UI still works
     }
     setCurrentScreen(AppScreen.EXPLORE);
+    getNotificationsEnabled().then((enabled) => {
+      if (enabled) registerForPushNotifications().catch(() => {});
+    });
   }, []);
 
   const handleLogin = useCallback(async (name: string, password: string) => {
@@ -119,6 +152,33 @@ export default function TalkieNestApp() {
       await enterApp(profile);
     } catch (err) {
       Alert.alert('Login failed', err instanceof Error ? err.message : 'Wrong name or password. Please try again.');
+    }
+  }, [enterApp]);
+
+  const handleQuickStart = useCallback(async (name: string, gender: string) => {
+    // Auto-generated password keeps the account recoverable — shown once after signup
+    const alphanum = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let password = '';
+    for (let i = 0; i < 10; i += 1) {
+      password += alphanum[Math.floor(Math.random() * alphanum.length)];
+    }
+    try {
+      const saved = await registerUser({
+        fullName: name,
+        age: 18,
+        gender,
+        interests: ['Music', 'Movies'],
+        password,
+      });
+      await enterApp(saved);
+      Alert.alert(
+        'Welcome to TalkieNest!',
+        `Your Talkie ID: ${saved.userId}\nYour password: ${password}\n\nSave these somewhere safe — you'll need them to log in on another device.`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not create account. Try again.';
+      const title = msg.includes('Cannot reach server') ? 'Server not reachable' : 'Quick Start failed';
+      Alert.alert(title, msg);
     }
   }, [enterApp]);
 
@@ -134,7 +194,9 @@ export default function TalkieNestApp() {
       });
       await enterApp(saved);
     } catch (err) {
-      Alert.alert('Signup failed', err instanceof Error ? err.message : 'Could not create account. Try again.');
+      const msg = err instanceof Error ? err.message : 'Could not create account. Try again.';
+      const title = msg.includes('Cannot reach server') ? 'Server not reachable' : 'Signup failed';
+      Alert.alert(title, msg);
     }
   }, [enterApp]);
 
@@ -219,6 +281,7 @@ export default function TalkieNestApp() {
           return true;
         case AppScreen.LOGIN:
         case AppScreen.SIGNUP:
+        case AppScreen.QUICKSTART:
           setCurrentScreen(AppScreen.WELCOME);
           return true;
         default:
@@ -248,9 +311,13 @@ export default function TalkieNestApp() {
         {currentScreen === AppScreen.SIGNUP && (
           <SignupScreen onSignup={handleSignup} onNavigate={handleNavigate} />
         )}
+        {currentScreen === AppScreen.QUICKSTART && (
+          <QuickStartScreen onQuickStart={handleQuickStart} onNavigate={handleNavigate} />
+        )}
         {currentScreen === AppScreen.EXPLORE && userProfile && (
           <ExploreScreen
             userProfile={userProfile}
+            onlineCount={onlineCount}
             onStartSearching={() => {
               setFree();
               setCurrentScreen(AppScreen.SEARCHING);

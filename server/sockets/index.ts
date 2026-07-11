@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
+import * as pushService from '../services/pushService.js';
 
 interface AuthedSocket extends Socket {
   user?: AuthUser;
@@ -76,6 +77,22 @@ async function sendChatInvites(io: Server, exceptUserId?: string) {
     io.to(sid).emit('chat_invite', {
       message: 'A user is online and wants to chat',
       freeCount: freeIds.length,
+    });
+  }
+
+  // Offline users with push tokens get a (heavily throttled) push notification
+  notifyOfflineUsersViaPush(freeIds).catch(() => {});
+}
+
+/** Push "people are online" to users who are not connected right now. */
+async function notifyOfflineUsersViaPush(onlineFreeIds: string[]) {
+  const candidates = await pushService.getPushableUserIds(onlineFreeIds);
+  for (const userId of candidates) {
+    if (await matchService.isUserOnline(userId)) continue;
+    await pushService.sendThrottledPush(userId, {
+      title: 'TalkieNest',
+      body: 'People are online and ready to chat. Jump back in!',
+      data: { type: 'chat_invite' },
     });
   }
 }
@@ -165,6 +182,12 @@ export function setupSockets(io: Server): void {
     })();
 
     socket.on('join_queue', async () => {
+      if (await chatService.isUserFlagged(userId)) {
+        socket.emit('account_restricted', {
+          message: 'Your account is restricted due to reports from other users. Contact support if you think this is a mistake.',
+        });
+        return;
+      }
       await matchService.setUserOnline(userId, socket.id);
       await matchService.setUserFree(userId);
 
@@ -240,7 +263,12 @@ export function setupSockets(io: Server): void {
       }
     });
 
-    socket.on('send_message', async ({ roomId, text, type }: { roomId: string; text: string; type?: string }) => {
+    socket.on('send_message', async ({ roomId, text, type, replyTo }: {
+      roomId: string;
+      text: string;
+      type?: string;
+      replyTo?: { id: string; text: string; sender?: 'user' | 'matched' };
+    }) => {
       if (!text?.trim() || /\d/.test(text)) {
         socket.emit('error_message', { error: 'Digits blocked or empty message' });
         return;
@@ -248,10 +276,25 @@ export function setupSockets(io: Server): void {
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) return;
 
-      const msg = await chatService.saveMessage(chat.id, userId, text, 'text', type === 'view-once');
+      const replySnippet = replyTo?.id
+        ? {
+          id: String(replyTo.id),
+          text: String(replyTo.text || '').slice(0, 120),
+          sender: replyTo.sender === 'user' ? 'user' as const : 'matched' as const,
+          senderId: replyTo.sender === 'user' ? userId : chatService.peerIdFromChat(chat, userId),
+        }
+        : null;
+      const msg = await chatService.saveMessage(chat.id, userId, text, 'text', type === 'view-once', replySnippet);
       const payload = { ...msg, sender: 'user' as const };
       socket.emit('message_ack', payload);
-      io.to(roomId).except(socket.id).emit('new_message', { ...payload, sender: 'matched' });
+      io.to(roomId).except(socket.id).emit('new_message', {
+        ...payload,
+        sender: 'matched',
+        // Flip the reply perspective for the receiver
+        replyTo: msg.replyTo
+          ? { ...msg.replyTo, sender: msg.replyTo.sender === 'user' ? 'matched' as const : 'user' as const }
+          : undefined,
+      });
 
       if (chat.mode === 'ai_test') {
         socket.emit('typing', { active: true });
@@ -263,6 +306,11 @@ export function setupSockets(io: Server): void {
 
     socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
       socket.to(roomId).emit('typing', { active });
+    });
+
+    socket.on('messages_seen', ({ roomId, messageIds }: { roomId: string; messageIds: string[] }) => {
+      if (!roomId || !Array.isArray(messageIds) || messageIds.length === 0) return;
+      socket.to(roomId).emit('messages_seen', { messageIds: messageIds.slice(0, 200) });
     });
 
     socket.on('decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {

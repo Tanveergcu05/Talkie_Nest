@@ -1,0 +1,90 @@
+import type { ConfigContext } from 'expo/config';
+
+const variant = process.env.APP_VARIANT ?? process.env.EAS_BUILD_PROFILE ?? 'development';
+const isProduction = variant === 'production';
+const isStoreBuild = isProduction || variant === 'preview';
+
+export default ({ config }: ConfigContext) => ({
+  ...config,
+  name: 'TalkieNest',
+  slug: 'talkienest',
+  version: process.env.APP_VERSION ?? '1.0.0',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'automatic',
+  splash: {
+    image: './assets/splash-icon.png',
+    resizeMode: 'contain',
+    backgroundColor: '#fffaf9',
+  },
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: 'com.talkienest.app',
+    buildNumber: process.env.IOS_BUILD_NUMBER ?? '1',
+    infoPlist: {
+      NSCameraUsageDescription: 'TalkieNest uses the camera for profile photos and identity verification.',
+      NSPhotoLibraryUsageDescription: 'TalkieNest uses your photo library to set a profile picture.',
+    },
+    config: {
+      usesNonExemptEncryption: false,
+    },
+  },
+  android: {
+    adaptiveIcon: {
+      backgroundColor: '#fffaf9',
+      foregroundImage: './assets/android-icon-foreground.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
+    },
+    package: 'com.talkienest.app',
+    // FCM credentials for push notifications (required in production builds).
+    // Set GOOGLE_SERVICES_JSON to the file path, e.g. ./google-services.json
+    ...(process.env.GOOGLE_SERVICES_JSON
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
+      : {}),
+    predictiveBackGestureEnabled: false,
+    softwareKeyboardLayoutMode: 'pan',
+    permissions: [
+      'INTERNET',
+      'CAMERA',
+      'READ_MEDIA_IMAGES',
+      'VIBRATE',
+    ],
+  },
+  web: {
+    favicon: './assets/favicon.png',
+  },
+  plugins: [
+    'expo-secure-store',
+    'expo-status-bar',
+    [
+      'expo-notifications',
+      {
+        icon: './assets/android-icon-monochrome.png',
+        color: '#e11d48',
+        defaultChannel: 'default',
+      },
+    ],
+    ...(isStoreBuild ? [] : ['./plugins/withEmbeddedDebugBundle.js']),
+    [
+      'expo-build-properties',
+      {
+        android: {
+          compileSdkVersion: 35,
+          targetSdkVersion: 35,
+          minSdkVersion: 24,
+          buildToolsVersion: '35.0.0',
+          usesCleartextTraffic: !isStoreBuild,
+        },
+      },
+    ],
+  ],
+  extra: {
+    appVariant: variant,
+    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
+    privacyPolicyUrl: process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? '',
+    eas: {
+      projectId: process.env.EAS_PROJECT_ID ?? config.extra?.eas?.projectId,
+    },
+  },
+  owner: process.env.EXPO_OWNER,
+});

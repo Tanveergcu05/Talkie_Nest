@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+dist/
+web-build/
+.expo-tmp-check/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+store/google-play-service-account.json
+.env*.local
+android/
+ios/
+.git/

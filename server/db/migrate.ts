@@ -5,8 +5,20 @@ import { pool } from './pool.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function resolveMigrationsDir(): string {
+  const candidates = [
+    path.join(__dirname, 'migrations'),
+    path.join(process.cwd(), 'server', 'db', 'migrations'),
+    path.join(process.cwd(), 'dist', 'db', 'migrations'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) return dir;
+  }
+  throw new Error(`Migrations directory not found. Tried: ${candidates.join(', ')}`);
+}
+
 export async function runMigrations(): Promise<void> {
-  const migrationsDir = path.join(__dirname, 'migrations');
+  const migrationsDir = resolveMigrationsDir();
   const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
 
   for (const file of files) {

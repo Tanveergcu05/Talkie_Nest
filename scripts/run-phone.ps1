@@ -118,7 +118,7 @@ if (-not $lanIp) {
 if (-not $lanIp) { $lanIp = '192.168.1.1' }
 
 $hostFile = Join-Path $root "mobile\src\serverHost.json"
-Set-Content -Path $hostFile -Value "{`n  `"host`": `"$lanIp`",`n  `"port`": 3000`n}`n" -Encoding ASCII
+Set-Content -Path $hostFile -Value "{`n  `"host`": `"$lanIp`",`n  `"port`": 3000,`n  `"useHttps`": false`n}`n" -Encoding ASCII
 
 netsh advfirewall firewall delete rule name="TalkieNest API" 2>$null | Out-Null
 netsh advfirewall firewall add rule name="TalkieNest API" dir=in action=allow protocol=TCP localport=3000 2>$null | Out-Null

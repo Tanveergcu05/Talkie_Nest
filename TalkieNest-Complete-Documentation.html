@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TalkieNest — Complete Documentation</title>
+  <style>
+  @page { margin: 20mm 15mm; }
+  @media print {
+    body { font-size: 11pt; }
+    h1 { page-break-before: always; }
+    h1:first-of-type, .cover h1 { page-break-before: avoid; }
+    pre, table { page-break-inside: avoid; }
+  }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    color: #1a1a1a;
+    line-height: 1.6;
+  }
+  h1 { color: #e11d48; border-bottom: 3px solid #e11d48; padding-bottom: 8px; margin-top: 48px; }
+  h2 { color: #be123c; margin-top: 32px; border-bottom: 1px solid #fecdd3; padding-bottom: 4px; }
+  h3 { color: #9f1239; margin-top: 24px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.9em; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #fff1f2; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  code, pre { background: #f3f4f6; border-radius: 4px; font-family: Consolas, 'Courier New', monospace; font-size: 0.88em; }
+  pre { padding: 16px; overflow-x: auto; border: 1px solid #e5e7eb; white-space: pre-wrap; word-break: break-word; }
+  code { padding: 2px 6px; }
+  pre code { padding: 0; background: transparent; }
+  .cover { text-align: center; padding: 80px 0 60px; page-break-after: always; }
+  .cover h1 { border: none; font-size: 2.4em; color: #e11d48; margin-top: 0; }
+  .cover .meta { color: #6b7280; font-size: 1.1em; margin-top: 16px; }
+  blockquote { border-left: 4px solid #e11d48; margin: 16px 0; padding: 8px 16px; background: #fff1f2; color: #4b5563; }
+  hr { border: none; border-top: 2px solid #fecdd3; margin: 40px 0; }
+  ul, ol { padding-left: 24px; }
+  a { color: #be123c; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <h1>TalkieNest</h1>
+  <p style="font-size:1.3em;color:#4b5563;">Complete Documentation</p>
+  <p class="meta">Version 1.0.0 &nbsp;|&nbsp; July 2026 &nbsp;|&nbsp; com.talkienest.app</p>
+</div>
+<h1>TalkieNest — Complete Documentation</h1>
+<p><strong>Version:</strong> 1.0.0<br><strong>Last Updated:</strong> July 2026<br><strong>Project:</strong> Talkie_Nest<br><strong>Package:</strong> com.talkienest.app</p>
+<hr>
+<h2>Table of Contents</h2>
+<ol>
+<li><a href="#1-project-overview">Project Overview</a></li>
+<li><a href="#2-tech-stack">Tech Stack</a></li>
+<li><a href="#3-project-structure">Project Structure</a></li>
+<li><a href="#4-setup--installation">Setup &amp; Installation</a></li>
+<li><a href="#5-environment-variables">Environment Variables</a></li>
+<li><a href="#6-architecture">Architecture</a></li>
+<li><a href="#7-api-reference">API Reference</a></li>
+<li><a href="#8-socketio-events">Socket.io Events</a></li>
+<li><a href="#9-database-schema">Database Schema</a></li>
+<li><a href="#10-mobile-app">Mobile App</a></li>
+<li><a href="#11-user-flows--features">User Flows &amp; Features</a></li>
+<li><a href="#12-deployment">Deployment</a></li>
+<li><a href="#13-scripts-reference">Scripts Reference</a></li>
+<li><a href="#14-troubleshooting">Troubleshooting</a></li>
+<li><a href="#15-security">Security</a></li>
+</ol>
+<hr>
+<h1>1. Project Overview</h1>
+<p><strong>TalkieNest</strong> ek ephemeral social chat app hai jahan users strangers ke saath match hote hain, <strong>90-second timer</strong> ke andar chat karte hain, aur phir <strong>Agree (Safe Zone)</strong> ya <strong>Skip</strong> choose karte hain. Privacy, timed sessions, pseudonymous Talkie IDs, aur virtual coins economy par focus hai.</p>
+<h2>Core Concept</h2>
+<ul>
+<li>Register with custom <strong>Talkie ID</strong> (e.g. <code>TN-48291X</code>) ya auto-generated ID</li>
+<li><strong>Explore</strong> screen se match queue join karein</li>
+<li>WebSocket se real-time pairing with online users</li>
+<li><strong>90-second timer</strong> ke andar chat; digits blocked for privacy</li>
+<li>Dono users <strong>Agree</strong> karein to <strong>Safe Zone</strong> (timer pause, chat persist)</li>
+<li><strong>Skip</strong> se session wipe + cooldown between same pair</li>
+<li><strong>Coins</strong> — photos (50), gifts (min 50), welcome bonus 1,000</li>
+<li>Optional <strong>identity verification</strong> (phone + ID + selfie)</li>
+<li><strong>AI fallback</strong> (Google Gemini ya simulated replies) jab real users unavailable hon</li>
+</ul>
+<h2>Clients</h2>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Folder</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mobile App</td>
+<td><code>mobile/</code></td>
+<td>Production-ready, fully wired to backend</td>
+</tr>
+<tr>
+<td>Web Prototype</td>
+<td><code>src/</code></td>
+<td>UI prototype only, mock data, no real API</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>2. Tech Stack</h1>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Technology</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Backend Runtime</td>
+<td>Node.js, TypeScript</td>
+</tr>
+<tr>
+<td>HTTP Server</td>
+<td>Express 4</td>
+</tr>
+<tr>
+<td>Real-time</td>
+<td>Socket.io 4</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>PostgreSQL 16</td>
+</tr>
+<tr>
+<td>Cache / Queues</td>
+<td>Redis 7</td>
+</tr>
+<tr>
+<td>Auth</td>
+<td>JWT + scrypt password hashing</td>
+</tr>
+<tr>
+<td>AI</td>
+<td>Google Gemini (<code>gemini-2.0-flash</code>) with simulated fallback</td>
+</tr>
+<tr>
+<td>Mobile</td>
+<td>Expo SDK 57, React Native 0.86, React 19</td>
+</tr>
+<tr>
+<td>Mobile Storage</td>
+<td>expo-secure-store (JWT), AsyncStorage (chat history)</td>
+</tr>
+<tr>
+<td>Web Prototype</td>
+<td>React 19, Vite 6, Tailwind CSS 4</td>
+</tr>
+<tr>
+<td>Dev Tools</td>
+<td>concurrently, PowerShell scripts (Android USB)</td>
+</tr>
+<tr>
+<td>Local Infra</td>
+<td>Docker Compose (Postgres + Redis)</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>3. Project Structure</h1>
+<pre><code>Talkie_Nest/
+├── server.ts                 # Root entry → server/index.ts
+├── package.json              # Root scripts &amp; dependencies
+├── index.html                # Vite SPA shell
+├── vite.config.ts
+├── tsconfig.json
+├── .env.example
+├── docker-compose.yml        # Postgres + Redis
+│
+├── server/                   # Backend
+│   ├── index.ts              # Express + Socket.io bootstrap
+│   ├── config/env.ts         # Environment config
+│   ├── db/
+│   │   ├── pool.ts           # PostgreSQL pool
+│   │   ├── migrate.ts        # SQL migration runner
+│   │   └── migrations/       # 001–003 SQL files
+│   ├── redis/client.ts       # Redis client + key helpers
+│   ├── routes/               # auth, match, coins, chat
+│   ├── services/             # auth, match, chat, coins, verification, aiFallback
+│   ├── sockets/              # Socket.io handlers
+│   ├── middleware/           # JWT auth, rate limiting
+│   ├── store/memory.ts       # In-memory fallback store
+│   └── utils/                # ids, password, passwordPolicy
+│
+├── src/                      # Web UI prototype (mock data)
+│   ├── main.tsx, App.tsx
+│   └── components/           # Welcome, Login, Signup, Explore, Chat
+│
+├── mobile/                   # Production mobile app
+│   ├── App.tsx → src/App.tsx
+│   ├── app.json              # Expo config (com.talkienest.app)
+│   ├── android/              # Native Android build
+│   ├── assets/               # Icons, logos, splash
+│   └── src/
+│       ├── App.tsx           # Navigation + socket lifecycle
+│       ├── config.ts         # API URL resolution
+│       ├── serverHost.json   # Baked LAN IP for dev
+│       ├── components/       # Screens + chat subcomponents
+│       ├── services/         # API, socket, auth, match, coins
+│       └── utils/            # Helpers and constants
+│
+└── scripts/                  # PowerShell dev tooling
+    ├── run-phone.ps1         # Native Android build + deploy
+    ├── start-expo-usb.ps1    # Expo over USB
+    └── setup-adb.ps1         # adb configuration
+</code></pre>
+<hr>
+<h1>4. Setup &amp; Installation</h1>
+<h2>Prerequisites</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Version</th>
+<th>Required For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node.js</td>
+<td>18+</td>
+<td>Backend + mobile</td>
+</tr>
+<tr>
+<td>npm</td>
+<td>Latest</td>
+<td>Package management</td>
+</tr>
+<tr>
+<td>Docker Desktop</td>
+<td>Latest</td>
+<td>PostgreSQL + Redis (optional)</td>
+</tr>
+<tr>
+<td>Android Studio</td>
+<td>Latest</td>
+<td>Native Android builds</td>
+</tr>
+<tr>
+<td>Android SDK + NDK 27.1.12297006</td>
+<td>—</td>
+<td><code>npm run phone</code></td>
+</tr>
+<tr>
+<td>USB debugging phone</td>
+<td>—</td>
+<td>Physical device testing</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>Docker ke bina bhi app chal sakti hai — backend automatically <strong>in-memory store</strong> use karta hai.</p>
+</blockquote>
+<h2>Quick Start</h2>
+<pre><code class="language-bash"># 1. Install dependencies
+cd C:\dev\Talkie_Nest
+npm install
+
+# 2. Configure environment
+cp .env.example .env
+
+# 3. Start database (optional)
+npm run docker:up
+npm run db:migrate
+
+# 4. Start server
+npm run dev
+
+# 5. Mobile app (separate terminal)
+cd mobile &amp;&amp; npm install &amp;&amp; npm start
+
+# Or both together
+npm run app
+</code></pre>
+<p>Server: <code>http://localhost:3000</code></p>
+<h2>Backend Setup</h2>
+<pre><code class="language-bash">npm install
+cp .env.example .env
+npm run docker:up      # Postgres + Redis
+npm run db:migrate     # Apply migrations
+npm run dev            # Start server
+</code></pre>
+<p>Docker containers:</p>
+<ul>
+<li><strong>PostgreSQL 16</strong> — port <code>5432</code>, user/pass/db: <code>talkienest</code></li>
+<li><strong>Redis 7</strong> — port <code>6379</code></li>
+</ul>
+<h2>Mobile Setup</h2>
+<pre><code class="language-bash">cd mobile
+npm install
+npm start
+</code></pre>
+<h3>API URL Configuration</h3>
+<p>Mobile app automatically server detect karti hai:</p>
+<ol>
+<li><code>mobile/src/serverHost.json</code> — baked LAN IP (Wi-Fi)</li>
+<li>Expo manifest host (dev client)</li>
+<li><code>localhost</code> / <code>127.0.0.1</code> (USB + adb reverse)</li>
+</ol>
+<p><code>mobile/src/serverHost.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;host&quot;: &quot;192.168.x.x&quot;,
+  &quot;port&quot;: 3000
+}
+</code></pre>
+<h3>Android USB Development</h3>
+<pre><code class="language-bash">npm run phone:setup    # adb setup
+npm run phone:app      # server + USB Expo
+npm run phone          # full native Android build + deploy
+</code></pre>
+<h2>Combined Development Commands</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>npm run app</code></td>
+<td>Server + mobile Expo (Wi-Fi/LAN)</td>
+</tr>
+<tr>
+<td><code>npm run phone:app</code></td>
+<td>Server + USB Expo</td>
+</tr>
+<tr>
+<td><code>npm run phone</code></td>
+<td>Native Android APK build + install</td>
+</tr>
+</tbody></table>
+<h2>Production Build</h2>
+<pre><code class="language-bash">npm run build    # Vite client + esbuild server
+npm start        # node dist/server.cjs
+</code></pre>
+<hr>
+<h1>5. Environment Variables</h1>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GEMINI_API_KEY</code></td>
+<td>(empty)</td>
+<td>Google Gemini API; simulated replies if missing</td>
+</tr>
+<tr>
+<td><code>APP_URL</code></td>
+<td><code>http://localhost:3000</code></td>
+<td>App URL</td>
+</tr>
+<tr>
+<td><code>PORT</code></td>
+<td><code>3000</code></td>
+<td>Server port</td>
+</tr>
+<tr>
+<td><code>NODE_ENV</code></td>
+<td><code>development</code></td>
+<td><code>production</code> serves static <code>dist/</code></td>
+</tr>
+<tr>
+<td><code>DATABASE_URL</code></td>
+<td><code>postgresql://talkienest:talkienest@localhost:5432/talkienest</code></td>
+<td>PostgreSQL</td>
+</tr>
+<tr>
+<td><code>REDIS_URL</code></td>
+<td><code>redis://localhost:6379</code></td>
+<td>Redis</td>
+</tr>
+<tr>
+<td><code>JWT_SECRET</code></td>
+<td>(change in prod)</td>
+<td>JWT signing secret</td>
+</tr>
+<tr>
+<td><code>JWT_EXPIRES_IN</code></td>
+<td><code>7d</code></td>
+<td>Token lifetime</td>
+</tr>
+<tr>
+<td><code>AI_FALLBACK_ENABLED</code></td>
+<td><code>true</code></td>
+<td>Enable AI matching fallback</td>
+</tr>
+<tr>
+<td><code>MATCH_WINDOW_SECONDS</code></td>
+<td><code>90</code></td>
+<td>Chat timer duration</td>
+</tr>
+<tr>
+<td><code>MATCH_QUEUE_TIMEOUT_SECONDS</code></td>
+<td><code>5</code></td>
+<td>Queue timeout</td>
+</tr>
+<tr>
+<td><code>RECONNECT_GRACE_SECONDS</code></td>
+<td><code>5</code></td>
+<td>Reconnect grace period</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>6. Architecture</h1>
+<h2>System Overview</h2>
+<pre><code>┌─────────────────────────────────────────────────────────────┐
+│                        Clients                               │
+│  ┌──────────────────┐    ┌──────────────────────────────┐   │
+│  │  Mobile App      │    │  Web Prototype (src/)        │   │
+│  │  Expo RN 0.86    │    │  Vite + React (mock only)    │   │
+│  └────────┬─────────┘    └──────────────────────────────┘   │
+│           │ REST + WebSocket                                 │
+└───────────┼─────────────────────────────────────────────────┘
+            │
+┌───────────▼─────────────────────────────────────────────────┐
+│                    Node.js Server                            │
+│  Express (REST) + Socket.io (Real-time) + Vite (dev only)   │
+│         │                                                    │
+│  Services: auth │ match │ chat │ coins │ verification │ AI  │
+│         │                                                    │
+│  PostgreSQL 16 (persistent)  +  Redis 7 (queues/presence) │
+│  In-Memory Store (fallback when DB/Redis unavailable)        │
+└──────────────────────────────────────────────────────────────┘
+</code></pre>
+<h2>Entry Points</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>server.ts</code></td>
+<td>Root entry → <code>server/index.ts</code></td>
+</tr>
+<tr>
+<td><code>server/index.ts</code></td>
+<td>Express + Socket.io + Vite bootstrap</td>
+</tr>
+<tr>
+<td><code>mobile/index.ts</code></td>
+<td>Expo entry → <code>src/App.tsx</code></td>
+</tr>
+<tr>
+<td><code>src/main.tsx</code></td>
+<td>Web prototype entry</td>
+</tr>
+</tbody></table>
+<h2>Backend Services</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>authService.ts</code></td>
+<td>Registration, login, scrypt password hashing</td>
+</tr>
+<tr>
+<td><code>matchService.ts</code></td>
+<td>Queue, pairing, presence, cooldowns, reconnect</td>
+</tr>
+<tr>
+<td><code>chatService.ts</code></td>
+<td>Messages, agree/skip decisions, wipe, reports</td>
+</tr>
+<tr>
+<td><code>coinService.ts</code></td>
+<td>Wallet, transactions, gifts, deductions</td>
+</tr>
+<tr>
+<td><code>verificationService.ts</code></td>
+<td>Identity verification, public profiles</td>
+</tr>
+<tr>
+<td><code>aiFallbackService.ts</code></td>
+<td>Gemini + simulated bilingual replies</td>
+</tr>
+</tbody></table>
+<h2>Storage Strategy</h2>
+<pre><code>PostgreSQL OK + Redis OK  →  Full production mode
+Either fails              →  In-memory store (dev fallback)
+</code></pre>
+<h2>Match Queue Flow</h2>
+<pre><code>User A joins queue ──┐
+                     ├──► Redis queue ──► Pair found ──► match_found event
+User B joins queue ──┘         │
+                               └──► Timeout (~5s) ──► AI fallback
+</code></pre>
+<h2>Chat Room Lifecycle</h2>
+<pre><code>match_found → join_room → timer_tick (90s)
+    ├── Both agree → session_locked (Safe Zone)
+    ├── Skip → session_wiped + cooldown
+    └── Timeout → session_wiped
+</code></pre>
+<h2>Authentication Flow</h2>
+<pre><code>Register/Login (REST)
+  → Password: 8–12 chars, letters + digits
+  → Talkie ID: 3–32 chars, alphanumeric + - _
+  → scrypt hash with random salt
+  → JWT: { id, userId, displayName }
+  → Mobile: expo-secure-store
+
+HTTP: Authorization: Bearer &lt;token&gt;
+Socket: auth.token in handshake
+</code></pre>
+<hr>
+<h1>7. API Reference</h1>
+<p><strong>Base URL:</strong> <code>http://localhost:3000</code><br><strong>Auth:</strong> <code>Authorization: Bearer &lt;jwt_token&gt;</code></p>
+<h2>Auth — <code>/api/auth</code></h2>
+<h3>POST <code>/register</code></h3>
+<p>Register new user. Rate limit: 60 req/min per IP.</p>
+<p><strong>Request:</strong></p>
+<pre><code class="language-json">{
+  &quot;userId&quot;: &quot;TN-48291X&quot;,
+  &quot;displayName&quot;: &quot;Ali&quot;,
+  &quot;password&quot;: &quot;pass1234&quot;,
+  &quot;gender&quot;: &quot;male&quot;,
+  &quot;age&quot;: 22,
+  &quot;interests&quot;: [&quot;music&quot;, &quot;gaming&quot;]
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;token&quot;: &quot;eyJhbG...&quot;,
+  &quot;user&quot;: {
+    &quot;id&quot;: &quot;uuid&quot;,
+    &quot;userId&quot;: &quot;TN-48291X&quot;,
+    &quot;displayName&quot;: &quot;Ali&quot;,
+    &quot;coinsBalance&quot;: 1000,
+    &quot;isVerified&quot;: false
+  }
+}
+</code></pre>
+<h3>POST <code>/login</code></h3>
+<p>Login with display name + password. Returns token + user.</p>
+<h3>GET <code>/me</code></h3>
+<p>Current user profile. Auth required.</p>
+<h3>POST <code>/verify</code></h3>
+<p>Submit identity verification (phone, ID card, selfie base64). Auth required.</p>
+<h3>GET <code>/profile/:userId</code></h3>
+<p>Public profile of another user. Auth required.</p>
+<hr>
+<h2>Match — <code>/api/match</code></h2>
+<h3>GET <code>/online-count</code></h3>
+<p>Online + free user counts. No auth required.</p>
+<p><strong>Response:</strong> <code>{ &quot;online&quot;: 12, &quot;free&quot;: 8 }</code></p>
+<h3>POST <code>/join</code></h3>
+<p>Join match queue (HTTP fallback). Auth required.</p>
+<h3>POST <code>/cancel</code></h3>
+<p>Leave match queue. Auth required.</p>
+<h3>POST <code>/ai-fallback</code></h3>
+<p>Get AI chat partner. Auth required.</p>
+<h3>GET <code>/user-status/:userId</code></h3>
+<p>Check if user is online. Auth required.</p>
+<h3>POST <code>/reconnect/:peerId</code></h3>
+<p>Resume locked chat with peer. Auth required.</p>
+<hr>
+<h2>Coins — <code>/api/coins</code></h2>
+<h3>GET <code>/balance</code></h3>
+<p>Current wallet balance. Auth required.</p>
+<h3>GET <code>/history</code></h3>
+<p>Transaction history. Auth required.</p>
+<h3>POST <code>/unlock-welcome</code></h3>
+<p>Unlock welcome bonus (in-memory only). Auth required.</p>
+<h3>POST <code>/claim-welcome</code></h3>
+<p>Claim 1,000 welcome coins. Auth required.</p>
+<h3>POST <code>/load</code></h3>
+<p>Simulated coin purchase. Auth required. Body: <code>{ &quot;amount&quot;: 500 }</code></p>
+<h3>POST <code>/send-image</code></h3>
+<p>Send image message (50 coins). Auth required.</p>
+<hr>
+<h2>Chat — <code>/api/chat</code></h2>
+<h3>POST <code>/report</code></h3>
+<p>Report a user. 3 unique reporters in 24h → user flagged. Auth required.</p>
+<h3>POST <code>/respond</code></h3>
+<p>Legacy Gemini AI reply endpoint. No auth.</p>
+<hr>
+<h2>Error Responses</h2>
+<pre><code class="language-json">{ &quot;error&quot;: &quot;Error message here&quot; }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>Validation error</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Missing/invalid token</td>
+</tr>
+<tr>
+<td>404</td>
+<td>Not found</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Rate limit exceeded</td>
+</tr>
+<tr>
+<td>500</td>
+<td>Server error</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>8. Socket.io Events</h1>
+<p><strong>Connection:</strong> <code>io(url, { auth: { token: jwt } })</code></p>
+<h2>Client → Server</h2>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Payload</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>join_queue</code></td>
+<td>—</td>
+<td>Match queue join</td>
+</tr>
+<tr>
+<td><code>leave_queue</code></td>
+<td>—</td>
+<td>Queue leave</td>
+</tr>
+<tr>
+<td><code>set_busy</code></td>
+<td>—</td>
+<td>User busy (in chat)</td>
+</tr>
+<tr>
+<td><code>set_free</code></td>
+<td>—</td>
+<td>User free (on explore)</td>
+</tr>
+<tr>
+<td><code>join_room</code></td>
+<td><code>{ roomId }</code></td>
+<td>Join chat room</td>
+</tr>
+<tr>
+<td><code>send_message</code></td>
+<td><code>{ roomId, text, type? }</code></td>
+<td>Send text message</td>
+</tr>
+<tr>
+<td><code>typing</code></td>
+<td><code>{ roomId, active }</code></td>
+<td>Typing indicator</td>
+</tr>
+<tr>
+<td><code>decision</code></td>
+<td><code>{ roomId, decision }</code></td>
+<td><code>agree</code> or <code>skip</code></td>
+</tr>
+<tr>
+<td><code>send_gift</code></td>
+<td><code>{ roomId, amount }</code></td>
+<td>Send coins gift (min 50)</td>
+</tr>
+<tr>
+<td><code>delete_message</code></td>
+<td><code>{ messageId, scope }</code></td>
+<td><code>me</code> or <code>everyone</code></td>
+</tr>
+<tr>
+<td><code>view_once_opened</code></td>
+<td><code>{ messageId }</code></td>
+<td>View-once opened</td>
+</tr>
+</tbody></table>
+<h2>Server → Client</h2>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Payload</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>presence_update</code></td>
+<td><code>{ online, free }</code></td>
+<td>Online counts</td>
+</tr>
+<tr>
+<td><code>chat_invite</code></td>
+<td><code>{ from, displayName }</code></td>
+<td>Friend invite</td>
+</tr>
+<tr>
+<td><code>match_found</code></td>
+<td><code>{ roomId, chatId, peer }</code></td>
+<td>Match successful</td>
+</tr>
+<tr>
+<td><code>queue_waiting</code></td>
+<td><code>{ message }</code></td>
+<td>Waiting in queue</td>
+</tr>
+<tr>
+<td><code>chat_history</code></td>
+<td><code>{ messages }</code></td>
+<td>Room history on join</td>
+</tr>
+<tr>
+<td><code>timer_tick</code></td>
+<td><code>{ secondsLeft }</code></td>
+<td>Countdown update</td>
+</tr>
+<tr>
+<td><code>session_wiped</code></td>
+<td><code>{ reason }</code></td>
+<td>Session ended</td>
+</tr>
+<tr>
+<td><code>session_locked</code></td>
+<td><code>{ ... }</code></td>
+<td>Safe Zone activated</td>
+</tr>
+<tr>
+<td><code>new_message</code></td>
+<td><code>{ id, text, sender }</code></td>
+<td>Incoming message</td>
+</tr>
+<tr>
+<td><code>message_ack</code></td>
+<td><code>{ id }</code></td>
+<td>Own message confirmed</td>
+</tr>
+<tr>
+<td><code>peer_status</code></td>
+<td><code>{ userId, online }</code></td>
+<td>Peer online/offline</td>
+</tr>
+<tr>
+<td><code>peer_continue_request</code></td>
+<td><code>{ ... }</code></td>
+<td>Peer agreed</td>
+</tr>
+<tr>
+<td><code>continue_waiting</code></td>
+<td><code>{ ... }</code></td>
+<td>Waiting for peer</td>
+</tr>
+<tr>
+<td><code>typing</code></td>
+<td><code>{ active }</code></td>
+<td>Peer typing</td>
+</tr>
+<tr>
+<td><code>gift_sent</code></td>
+<td><code>{ balance, amount }</code></td>
+<td>Gift confirmation</td>
+</tr>
+<tr>
+<td><code>coins_updated</code></td>
+<td><code>{ balance }</code></td>
+<td>Balance update</td>
+</tr>
+<tr>
+<td><code>message_deleted</code></td>
+<td><code>{ messageId, scope }</code></td>
+<td>Message deleted</td>
+</tr>
+<tr>
+<td><code>view_once_opened</code></td>
+<td><code>{ messageId }</code></td>
+<td>View-once opened</td>
+</tr>
+<tr>
+<td><code>room_unavailable</code></td>
+<td><code>{ roomId }</code></td>
+<td>Room expired</td>
+</tr>
+<tr>
+<td><code>error_message</code></td>
+<td><code>{ error }</code></td>
+<td>Error (e.g. digits blocked)</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>9. Database Schema</h1>
+<h2>PostgreSQL Tables</h2>
+<h3><code>users</code></h3>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>id</td>
+<td>UUID</td>
+<td>gen_random_uuid()</td>
+<td>PK</td>
+</tr>
+<tr>
+<td>user_id</td>
+<td>VARCHAR(32)</td>
+<td>—</td>
+<td>Unique Talkie ID</td>
+</tr>
+<tr>
+<td>display_name</td>
+<td>VARCHAR(100)</td>
+<td>—</td>
+<td>Login name</td>
+</tr>
+<tr>
+<td>gender</td>
+<td>VARCHAR(32)</td>
+<td>—</td>
+<td>Optional</td>
+</tr>
+<tr>
+<td>age</td>
+<td>INTEGER</td>
+<td>—</td>
+<td>Optional</td>
+</tr>
+<tr>
+<td>interests</td>
+<td>JSONB</td>
+<td>[]</td>
+<td>Interest array</td>
+</tr>
+<tr>
+<td>password_hash</td>
+<td>VARCHAR(255)</td>
+<td>—</td>
+<td>scrypt salt:hash</td>
+</tr>
+<tr>
+<td>coins_balance</td>
+<td>INTEGER</td>
+<td>1000</td>
+<td>Wallet</td>
+</tr>
+<tr>
+<td>has_purchased_coins</td>
+<td>BOOLEAN</td>
+<td>false</td>
+<td></td>
+</tr>
+<tr>
+<td>is_flagged</td>
+<td>BOOLEAN</td>
+<td>false</td>
+<td>3+ reports</td>
+</tr>
+<tr>
+<td>is_verified</td>
+<td>BOOLEAN</td>
+<td>false</td>
+<td></td>
+</tr>
+<tr>
+<td>verification_phone</td>
+<td>VARCHAR(32)</td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td>verification_selfie</td>
+<td>TEXT</td>
+<td>—</td>
+<td>Base64</td>
+</tr>
+<tr>
+<td>avatar_uri</td>
+<td>TEXT</td>
+<td>—</td>
+<td>From selfie</td>
+</tr>
+<tr>
+<td>created_at</td>
+<td>TIMESTAMPTZ</td>
+<td>NOW()</td>
+<td></td>
+</tr>
+</tbody></table>
+<h3><code>chats</code></h3>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>id</td>
+<td>UUID</td>
+<td>—</td>
+<td>PK</td>
+</tr>
+<tr>
+<td>room_id</td>
+<td>VARCHAR(64)</td>
+<td>—</td>
+<td>Unique room ID</td>
+</tr>
+<tr>
+<td>user_a_id</td>
+<td>UUID</td>
+<td>—</td>
+<td>FK users</td>
+</tr>
+<tr>
+<td>user_b_id</td>
+<td>UUID</td>
+<td>—</td>
+<td>FK users (null for AI)</td>
+</tr>
+<tr>
+<td>is_locked</td>
+<td>BOOLEAN</td>
+<td>false</td>
+<td>Safe Zone</td>
+</tr>
+<tr>
+<td>mode</td>
+<td>VARCHAR(16)</td>
+<td>p2p</td>
+<td>p2p or ai_test</td>
+</tr>
+<tr>
+<td>expires_at</td>
+<td>TIMESTAMPTZ</td>
+<td>—</td>
+<td>Null when locked</td>
+</tr>
+<tr>
+<td>user_a_agreed</td>
+<td>BOOLEAN</td>
+<td>false</td>
+<td></td>
+</tr>
+<tr>
+<td>user_b_agreed</td>
+<td>BOOLEAN</td>
+<td>false</td>
+<td></td>
+</tr>
+</tbody></table>
+<h3><code>messages</code></h3>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>id</td>
+<td>UUID</td>
+<td>PK</td>
+</tr>
+<tr>
+<td>chat_id</td>
+<td>UUID</td>
+<td>FK chats</td>
+</tr>
+<tr>
+<td>sender_id</td>
+<td>UUID</td>
+<td>FK users (null for AI)</td>
+</tr>
+<tr>
+<td>content_type</td>
+<td>VARCHAR(16)</td>
+<td>text or image</td>
+</tr>
+<tr>
+<td>body</td>
+<td>TEXT</td>
+<td>Content</td>
+</tr>
+<tr>
+<td>is_view_once</td>
+<td>BOOLEAN</td>
+<td></td>
+</tr>
+<tr>
+<td>is_deleted</td>
+<td>BOOLEAN</td>
+<td></td>
+</tr>
+<tr>
+<td>deleted_for</td>
+<td>VARCHAR(16)</td>
+<td>me, everyone, viewed</td>
+</tr>
+</tbody></table>
+<h3><code>reports</code>, <code>match_cooldowns</code>, <code>coin_transactions</code></h3>
+<ul>
+<li><strong>reports:</strong> reporter_id, reported_user_id, chat_id, reason</li>
+<li><strong>match_cooldowns:</strong> user_a_id + user_b_id (PK), rounds_left (default 3)</li>
+<li><strong>coin_transactions:</strong> user_id, amount, type (welcome/purchase/spend/bonus)</li>
+</ul>
+<h2>Migrations</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>001_initial.sql</td>
+<td>users, chats, messages, reports, match_cooldowns</td>
+</tr>
+<tr>
+<td>002_coins_welcome.sql</td>
+<td>coin_transactions, has_purchased_coins</td>
+</tr>
+<tr>
+<td>003_password.sql</td>
+<td>Password schema updates</td>
+</tr>
+<tr>
+<td>003_verification.sql</td>
+<td>Verification columns</td>
+</tr>
+</tbody></table>
+<pre><code class="language-bash">npm run db:migrate
+</code></pre>
+<h2>Redis Keys</h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>match:queue:all</td>
+<td>Match queue</td>
+</tr>
+<tr>
+<td>online:users</td>
+<td>Online user set</td>
+</tr>
+<tr>
+<td>socket:{userId}</td>
+<td>Socket ID mapping</td>
+</tr>
+<tr>
+<td>user:busy:{userId}</td>
+<td>Busy flag</td>
+</tr>
+<tr>
+<td>room:{roomId}</td>
+<td>Room metadata</td>
+</tr>
+<tr>
+<td>cooldown:{userA}:{userB}</td>
+<td>Skip cooldown</td>
+</tr>
+<tr>
+<td>match:result:{userId}</td>
+<td>Pending match delivery</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>10. Mobile App</h1>
+<h2>App Info</h2>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Framework</td>
+<td>Expo SDK 57</td>
+</tr>
+<tr>
+<td>React Native</td>
+<td>0.86.0</td>
+</tr>
+<tr>
+<td>Package</td>
+<td>com.talkienest.app</td>
+</tr>
+<tr>
+<td>Version</td>
+<td>1.0.0</td>
+</tr>
+</tbody></table>
+<h2>Screens</h2>
+<table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>File</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Welcome</td>
+<td>AuthScreens.tsx</td>
+<td>Landing page</td>
+</tr>
+<tr>
+<td>Login / Sign Up</td>
+<td>AuthScreens.tsx</td>
+<td>Authentication</td>
+</tr>
+<tr>
+<td>Explore</td>
+<td>ExploreScreen.tsx</td>
+<td>Main hub (3 tabs)</td>
+</tr>
+<tr>
+<td>Searching</td>
+<td>SearchingScreen.tsx</td>
+<td>Match queue</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>ChatScreen.tsx</td>
+<td>Full chat (lazy loaded)</td>
+</tr>
+<tr>
+<td>Coins</td>
+<td>CoinsScreen.tsx</td>
+<td>Wallet UI</td>
+</tr>
+</tbody></table>
+<h3>Explore Tabs</h3>
+<ol>
+<li><strong>Explore</strong> — Connect, online count, streak</li>
+<li><strong>Profile</strong> — Edit, verification, settings</li>
+<li><strong>Chats</strong> — Saved sessions</li>
+</ol>
+<h2>Services</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>API Client</td>
+<td>apiClient.ts</td>
+<td>Fetch + host probing</td>
+</tr>
+<tr>
+<td>Socket</td>
+<td>socketService.ts</td>
+<td>Socket.io lifecycle</td>
+</tr>
+<tr>
+<td>Auth</td>
+<td>authApi.ts</td>
+<td>Register, login</td>
+</tr>
+<tr>
+<td>Match</td>
+<td>matchApi.ts</td>
+<td>Queue, reconnect</td>
+</tr>
+<tr>
+<td>Coins</td>
+<td>coinsApi.ts</td>
+<td>Balance, purchases</td>
+</tr>
+<tr>
+<td>Chat History</td>
+<td>chatHistoryService.ts</td>
+<td>Local sessions</td>
+</tr>
+<tr>
+<td>Streak</td>
+<td>streakService.ts</td>
+<td>Daily streak (client-only)</td>
+</tr>
+</tbody></table>
+<h2>Local Storage</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Storage</th>
+<th>Library</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>JWT</td>
+<td>Secure</td>
+<td>expo-secure-store</td>
+</tr>
+<tr>
+<td>Chat history</td>
+<td>Persistent</td>
+<td>AsyncStorage</td>
+</tr>
+<tr>
+<td>Profile extras</td>
+<td>Persistent</td>
+<td>AsyncStorage</td>
+</tr>
+<tr>
+<td>Daily streak</td>
+<td>Persistent</td>
+<td>AsyncStorage</td>
+</tr>
+</tbody></table>
+<h2>Key Dependencies</h2>
+<p>expo ~57, expo-secure-store, expo-image-picker, socket.io-client, lucide-react-native, react-native-reanimated, react-native-svg, react-native-keyboard-controller</p>
+<hr>
+<h1>11. User Flows &amp; Features</h1>
+<h2>Registration</h2>
+<pre><code>Welcome → Sign Up (name, age, gender, interests, password, Talkie ID)
+       → Server validates → JWT → Explore Screen
+</code></pre>
+<ul>
+<li>Talkie ID: 3–32 chars, alphanumeric + - _</li>
+<li>Password: 8–12 chars, letters + digits</li>
+<li>Welcome bonus: 1,000 coins</li>
+</ul>
+<h2>Matching</h2>
+<pre><code>Connect → Searching → join_queue → match_found → Chat Screen
+</code></pre>
+<ul>
+<li>Queue timeout (~5s) → AI fallback</li>
+<li>Server unavailable → local mock match</li>
+</ul>
+<h2>Chat Session</h2>
+<pre><code>join_room → 90s timer → Agree or Skip
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Both Agree</td>
+<td>Safe Zone — timer pause, chat persists</td>
+</tr>
+<tr>
+<td>Skip</td>
+<td>Session wiped, cooldown applied</td>
+</tr>
+<tr>
+<td>Timeout</td>
+<td>Session wiped</td>
+</tr>
+</tbody></table>
+<h2>Messaging</h2>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Text</td>
+<td>Real-time via Socket.io</td>
+</tr>
+<tr>
+<td>Digit blocking</td>
+<td>Numbers rejected server-side</td>
+</tr>
+<tr>
+<td>Images</td>
+<td>50 coins per send</td>
+</tr>
+<tr>
+<td>View-once</td>
+<td>Deleted after viewing</td>
+</tr>
+<tr>
+<td>Gifts</td>
+<td>Min 50 coins, P2P only</td>
+</tr>
+<tr>
+<td>Chat themes</td>
+<td>Multiple backgrounds</td>
+</tr>
+</tbody></table>
+<h2>Coins Economy</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Cost/Amount</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Welcome bonus</td>
+<td>1,000 coins</td>
+</tr>
+<tr>
+<td>Send image</td>
+<td>50 coins</td>
+</tr>
+<tr>
+<td>Send gift</td>
+<td>Min 50 coins</td>
+</tr>
+<tr>
+<td>Purchase</td>
+<td>Simulated load</td>
+</tr>
+</tbody></table>
+<h2>Verification</h2>
+<p>Phone + ID card photo + selfie → <code>is_verified = true</code> → verified badge</p>
+<h2>Reporting</h2>
+<p>3 unique reporters in 24h → user flagged (<code>is_flagged = true</code>)</p>
+<h2>Privacy Features</h2>
+<ul>
+<li>Pseudonymous Talkie IDs</li>
+<li>Digit blocking in messages</li>
+<li>Ephemeral sessions (skip/timeout wipes)</li>
+<li>View-once media</li>
+<li>90-second decision window</li>
+<li>Report/flagging system</li>
+</ul>
+<hr>
+<h1>12. Deployment</h1>
+<h2>Production Build</h2>
+<pre><code class="language-bash">npm run build
+npm start    # node dist/server.cjs
+</code></pre>
+<p>Production <code>.env</code>:</p>
+<pre><code class="language-env">NODE_ENV=production
+JWT_SECRET=&lt;64+ char random string&gt;
+DATABASE_URL=postgresql://...
+REDIS_URL=redis://...
+APP_URL=https://your-domain.com
+</code></pre>
+<h2>Infrastructure</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Minimum</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node.js</td>
+<td>1 vCPU, 512MB RAM</td>
+</tr>
+<tr>
+<td>PostgreSQL 16</td>
+<td>Managed recommended</td>
+</tr>
+<tr>
+<td>Redis 7</td>
+<td>Managed recommended</td>
+</tr>
+</tbody></table>
+<h2>Nginx Reverse Proxy</h2>
+<pre><code class="language-nginx">location / {
+    proxy_pass http://localhost:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection &quot;upgrade&quot;;
+}
+</code></pre>
+<h2>Mobile Deployment</h2>
+<pre><code class="language-bash">cd mobile
+npx expo run:android
+npx eas build --platform android   # EAS (not yet configured)
+</code></pre>
+<h2>Security Checklist</h2>
+<ul>
+<li><input disabled="" type="checkbox"> Strong JWT_SECRET (64+ chars)</li>
+<li><input disabled="" type="checkbox"> HTTPS everywhere</li>
+<li><input disabled="" type="checkbox"> PostgreSQL strong password</li>
+<li><input disabled="" type="checkbox"> Redis authentication</li>
+<li><input disabled="" type="checkbox"> CORS restricted (currently *)</li>
+<li><input disabled="" type="checkbox"> usesCleartextTraffic: false on mobile</li>
+<li><input disabled="" type="checkbox"> Database backups</li>
+</ul>
+<hr>
+<h1>13. Scripts Reference</h1>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>npm run dev</code></td>
+<td>Backend + Vite web prototype</td>
+</tr>
+<tr>
+<td><code>npm run server</code></td>
+<td>Backend only</td>
+</tr>
+<tr>
+<td><code>npm run mobile</code></td>
+<td>Expo start</td>
+</tr>
+<tr>
+<td><code>npm run mobile:usb</code></td>
+<td>Expo USB mode</td>
+</tr>
+<tr>
+<td><code>npm run app</code></td>
+<td>Server + mobile together</td>
+</tr>
+<tr>
+<td><code>npm run phone</code></td>
+<td>Native Android build via USB</td>
+</tr>
+<tr>
+<td><code>npm run phone:app</code></td>
+<td>Server + USB Expo</td>
+</tr>
+<tr>
+<td><code>npm run phone:setup</code></td>
+<td>adb setup</td>
+</tr>
+<tr>
+<td><code>npm run build</code></td>
+<td>Production build</td>
+</tr>
+<tr>
+<td><code>npm run start</code></td>
+<td>Production server</td>
+</tr>
+<tr>
+<td><code>npm run db:migrate</code></td>
+<td>Run SQL migrations</td>
+</tr>
+<tr>
+<td><code>npm run docker:up</code></td>
+<td>Start Postgres + Redis</td>
+</tr>
+<tr>
+<td><code>npm run lint</code></td>
+<td>TypeScript check</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>14. Troubleshooting</h1>
+<h3>Mobile server se connect nahi ho rahi</h3>
+<ol>
+<li>PC aur phone same Wi-Fi par hon</li>
+<li><code>serverHost.json</code> mein sahi LAN IP set karein</li>
+<li>Windows Firewall port 3000 allow karein</li>
+<li>USB: <code>npm run phone:setup</code></li>
+</ol>
+<h3>Database connection fail</h3>
+<pre><code class="language-bash">docker compose ps
+npm run docker:up
+npm run db:migrate
+</code></pre>
+<p>Docker nahi hai to in-memory mode chalega.</p>
+<h3>Android build fail</h3>
+<ul>
+<li>SDK Platform 35+ install karein</li>
+<li>NDK 27.1.12297006 install karein</li>
+<li><code>npm run phone:finish</code> run karein</li>
+</ul>
+<h3>Gemini AI replies nahi</h3>
+<p><code>.env</code> mein <code>GEMINI_API_KEY</code> set karein.</p>
+<hr>
+<h1>15. Security</h1>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Implementation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Password hashing</td>
+<td>scrypt with per-user salt</td>
+</tr>
+<tr>
+<td>JWT auth</td>
+<td>Bearer token, configurable expiry</td>
+</tr>
+<tr>
+<td>Rate limiting</td>
+<td>60 req/min on auth routes</td>
+</tr>
+<tr>
+<td>Digit blocking</td>
+<td>Server rejects number messages</td>
+</tr>
+<tr>
+<td>Ephemeral sessions</td>
+<td>Skip/timeout wipes chat</td>
+</tr>
+<tr>
+<td>View-once media</td>
+<td>Server tracks open state</td>
+</tr>
+<tr>
+<td>Report flagging</td>
+<td>3 reporters in 24h → flagged</td>
+</tr>
+<tr>
+<td>Token storage</td>
+<td>expo-secure-store on mobile</td>
+</tr>
+</tbody></table>
+<hr>
+<p><strong>End of TalkieNest Complete Documentation</strong></p>
+<p><em>Generated for Talkie_Nest project — July 2026</em></p>
+
+</body>
+</html>

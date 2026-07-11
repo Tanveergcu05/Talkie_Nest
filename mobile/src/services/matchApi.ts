@@ -39,10 +39,10 @@ export async function reconnectToPeer(peerId: string): Promise<ReconnectResult |
 }
 
 
-export async function joinMatchQueue(): Promise<MatchResult | { status: string }> {
+export async function joinMatchQueue(socketId?: string): Promise<MatchResult | { status: string }> {
   return apiFetch<MatchResult | { status: string }>('/api/match/join', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(socketId ? { socketId } : {}),
   });
 }
 

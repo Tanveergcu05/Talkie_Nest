@@ -1,8 +1,9 @@
 import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { env } from '../config/env.js';
-import { generateAiPeer, generateRoomId, getGenderSuffix } from '../utils/ids.js';
+import { generateAiPeer, generateRoomId } from '../utils/ids.js';
 import { getUserRowById } from './authService.js';
+import { isBlockedEitherWay } from './chatService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
 export interface PeerProfile {
@@ -111,11 +112,18 @@ export async function joinQueue(userId: string, socketId: string): Promise<Match
   const redis = getRedis();
   await redis.del(`user:busy:${userId}`);
   await redis.sadd(KEYS.onlineUsers, userId);
-  await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
-  await redis.set(KEYS.queueWait(userId), Date.now().toString(), 'EX', 60);
+  if (socketId && socketId !== 'http-poll') {
+    await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
+  }
 
-  const queueEntry = JSON.stringify({ userId, joinedAt: Date.now() });
-  await redis.lpush(KEYS.matchQueue, queueEntry);
+  const alreadyWaiting = await redis.get(KEYS.queueWait(userId));
+  if (!alreadyWaiting) {
+    await redis.set(KEYS.queueWait(userId), Date.now().toString(), 'EX', 120);
+    const queueEntry = JSON.stringify({ userId, joinedAt: Date.now() });
+    await redis.lpush(KEYS.matchQueue, queueEntry);
+  } else {
+    await redis.expire(KEYS.queueWait(userId), 120);
+  }
 
   // Try to find a pair
   const entries: string[] = [];
@@ -123,22 +131,34 @@ export async function joinQueue(userId: string, socketId: string): Promise<Match
     const item = await redis.rpop(KEYS.matchQueue);
     if (!item) break;
     const parsed = JSON.parse(item) as { userId: string };
-    if (parsed.userId !== userId) entries.push(item);
-    else entries.unshift(item);
+    const duplicate = entries.some((e) => JSON.parse(e).userId === parsed.userId);
+    if (duplicate) continue;
+    entries.push(item);
   }
 
   if (entries.length >= 2) {
     const a = JSON.parse(entries[0]) as { userId: string };
     const b = JSON.parse(entries[1]) as { userId: string };
 
-    if (await isOnCooldown(a.userId, b.userId)) {
+    if (a.userId === b.userId) {
+      await redis.lpush(KEYS.matchQueue, entries[0]);
+      return null;
+    }
+
+    if (await isOnCooldown(a.userId, b.userId) || await isBlockedEitherWay(a.userId, b.userId)) {
       await redis.lpush(KEYS.matchQueue, entries[0], entries[1]);
       return null;
     }
 
     const userB = await getUserRowById(b.userId);
     const userA = await getUserRowById(a.userId);
-    if (!userA || !userB) return null;
+    if (!userA || !userB) {
+      for (const entry of entries) await redis.lpush(KEYS.matchQueue, entry);
+      return null;
+    }
+
+    await redis.del(KEYS.queueWait(a.userId));
+    await redis.del(KEYS.queueWait(b.userId));
 
     const { roomId, chatId, expiresAt } = await createChat(a.userId, b.userId, 'p2p');
     const peerForA = toPeerProfile(userB);
@@ -153,8 +173,8 @@ export async function joinQueue(userId: string, socketId: string): Promise<Match
   }
 
 
-  // Re-queue self
-  if (entries.length === 1) await redis.lpush(KEYS.matchQueue, entries[0]);
+  // Re-queue unmatched entries
+  for (const entry of entries) await redis.lpush(KEYS.matchQueue, entry);
 
   return null;
 }
@@ -168,7 +188,7 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
 
   const interests = Array.isArray(user.interests) ? user.interests : [];
   const aiPeer = generateAiPeer(interests);
-  aiPeer.displayId = `${aiPeer.name}${getGenderSuffix(aiPeer.gender)}`;
+  aiPeer.displayId = aiPeer.name;
 
   const { roomId, chatId, expiresAt } = await createChat(userId, null, 'ai_test');
   const result: MatchResult = {
@@ -230,7 +250,9 @@ export async function setUserOnline(userId: string, socketId: string): Promise<v
   }
   const redis = getRedis();
   await redis.sadd(KEYS.onlineUsers, userId);
-  await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
+  if (socketId && socketId !== 'http-poll') {
+    await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
+  }
 }
 
 export async function setUserBusy(userId: string): Promise<void> {
@@ -322,6 +344,7 @@ export async function openChatWithPeer(
   userId: string,
   peerId: string,
 ): Promise<{ roomId: string; chatId: string; created: boolean } | null> {
+  if (await isBlockedEitherWay(userId, peerId)) return null;
   if (useMemoryStore) return memoryStore.openChatWithPeer(userId, peerId);
   const peer = await getUserRowById(peerId);
   if (!peer) return null;

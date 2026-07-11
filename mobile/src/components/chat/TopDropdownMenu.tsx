@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
 import { ShieldAlert, Ban } from 'lucide-react-native';
+import { colors, shadows } from '../../theme';
 
 interface Props {
   visible: boolean;
@@ -48,12 +49,11 @@ const styles = StyleSheet.create({
   },
   menu: {
     position: 'absolute', top: 52, right: 12, width: 180,
-    backgroundColor: '#121926', borderRadius: 16,
-    borderWidth: 1, borderColor: '#374151', padding: 8, zIndex: 100,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3, shadowRadius: 16, elevation: 10,
+    backgroundColor: colors.white, borderRadius: 16,
+    borderWidth: 1, borderColor: colors.rose200, padding: 8, zIndex: 100,
+    ...shadows.card,
   },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12 },
-  itemText: { fontSize: 12, color: '#e5e7eb', fontWeight: '600' },
-  reportText: { color: '#f87171' },
+  itemText: { fontSize: 12, color: colors.textDark, fontWeight: '600' },
+  reportText: { color: colors.red400 },
 });

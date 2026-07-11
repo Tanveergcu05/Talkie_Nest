@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TalkieNest — Implementation Road Map</title>
+  <style>
+  @page { margin: 20mm 15mm; }
+  @media print {
+    body { font-size: 11pt; }
+    h1 { page-break-before: always; }
+    h1:first-of-type, .cover h1 { page-break-before: avoid; }
+    pre, table, .mermaid { page-break-inside: avoid; }
+  }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    color: #1a1a1a;
+    line-height: 1.6;
+  }
+  h1 { color: #e11d48; border-bottom: 3px solid #e11d48; padding-bottom: 8px; margin-top: 48px; }
+  h2 { color: #be123c; margin-top: 32px; border-bottom: 1px solid #fecdd3; padding-bottom: 4px; }
+  h3 { color: #9f1239; margin-top: 24px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.9em; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #fff1f2; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  code, pre { background: #f3f4f6; border-radius: 4px; font-family: Consolas, 'Courier New', monospace; font-size: 0.88em; }
+  pre { padding: 16px; overflow-x: auto; border: 1px solid #e5e7eb; white-space: pre-wrap; word-break: break-word; }
+  code { padding: 2px 6px; }
+  pre code { padding: 0; background: transparent; }
+  .cover { text-align: center; padding: 80px 0 60px; page-break-after: always; }
+  .cover h1 { border: none; font-size: 2.4em; color: #e11d48; margin-top: 0; }
+  .cover .meta { color: #6b7280; font-size: 1.1em; margin-top: 16px; }
+  blockquote { border-left: 4px solid #e11d48; margin: 16px 0; padding: 8px 16px; background: #fff1f2; color: #4b5563; }
+  hr { border: none; border-top: 2px solid #fecdd3; margin: 40px 0; }
+  ul, ol { padding-left: 24px; }
+  a { color: #be123c; }
+  .mermaid { margin: 24px 0; text-align: center; overflow-x: auto; }
+</style>
+  
+</head>
+<body>
+<div class="cover">
+  <h1>TalkieNest</h1>
+  <p style="font-size:1.3em;color:#4b5563;">Implementation Road Map</p>
+  <p style="font-size:1em;color:#6b7280;">Step-by-Step Launch Plan — Phases, Files & Timeline</p>
+  <p class="meta">Version 1.0.0 &nbsp;|&nbsp; July 2026 &nbsp;|&nbsp; com.talkienest.app</p>
+</div>
+<h1>TalkieNest — Step-by-Step Implementation Road Map</h1>
+<p><strong>Report date:</strong> July 10, 2026<br><strong>Project:</strong> TalkieNest (Ephemeral Social Chat App)<br><strong>Current status:</strong> MVP 83% · Production Launch 58%</p>
+<hr>
+<h2>Overall Flow</h2>
+<table>
+<thead>
+<tr>
+<th align="center">Step</th>
+<th>Phase</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="center">1</td>
+<td>Profile Sync</td>
+<td>Server par profile update API + mobile connect</td>
+</tr>
+<tr>
+<td align="center">2</td>
+<td>Server Deploy + HTTPS</td>
+<td>Cloud par backend live karna</td>
+</tr>
+<tr>
+<td align="center">3</td>
+<td>Mobile Production Build</td>
+<td>EAS build + Play Store AAB</td>
+</tr>
+<tr>
+<td align="center">4</td>
+<td>Real Payments</td>
+<td>Google Play Billing integrate karna</td>
+</tr>
+<tr>
+<td align="center">5</td>
+<td>Push Notifications</td>
+<td>Firebase FCM + expo-notifications</td>
+</tr>
+<tr>
+<td align="center">6</td>
+<td>Testing &amp; QA</td>
+<td>Automated tests + CI pipeline</td>
+</tr>
+<tr>
+<td align="center">7</td>
+<td>Admin Dashboard + Polish</td>
+<td>Admin UI, video fix, CI/CD</td>
+</tr>
+<tr>
+<td align="center">8</td>
+<td>Play Store Launch</td>
+<td>Public release</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>PHASE 1 — Profile Sync API (Pehla Kaam)</h2>
+<p><strong>Priority:</strong> P0 | <strong>Time:</strong> 1–2 days | <strong>Impact:</strong> +5%</p>
+<h3>Problem</h3>
+<p>Profile edit abhi sirf phone par save hoti hai (AsyncStorage). Server par sync nahi hoti — doosre users ko purana naam/interests dikhte hain.</p>
+<h3>Kahan kaam hoga</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Database</td>
+<td><code>server/db/migrations/</code> — naya migration (agar avatar column chahiye)</td>
+</tr>
+<tr>
+<td>Backend Service</td>
+<td><code>server/services/authService.ts</code></td>
+</tr>
+<tr>
+<td>Backend Route</td>
+<td><code>server/routes/auth.ts</code></td>
+</tr>
+<tr>
+<td>API Docs</td>
+<td><code>docs/API.md</code></td>
+</tr>
+<tr>
+<td>Mobile API</td>
+<td><code>mobile/src/services/authApi.ts</code></td>
+</tr>
+<tr>
+<td>Mobile UI</td>
+<td><code>mobile/src/components/ExploreScreen.tsx</code></td>
+</tr>
+<tr>
+<td>Local Storage</td>
+<td><code>mobile/src/services/profileStorage.ts</code></td>
+</tr>
+</tbody></table>
+<h3>Step-by-step</h3>
+<p><strong>Step 1.1 — Database check</strong></p>
+<ul>
+<li><code>server/db/migrations/001_initial.sql</code> dekho — <code>users</code> table mein <code>display_name</code>, <code>interests</code>, <code>gender</code>, <code>age</code> columns hain ya nahi</li>
+<li>Agar avatar server par chahiye to naya file: <code>server/db/migrations/005_profile_avatar.sql</code></li>
+</ul>
+<p><strong>Step 1.2 — Backend service</strong></p>
+<ul>
+<li><code>server/services/authService.ts</code> mein naya function: <code>updateUserProfile(userId, { displayName, interests, age, gender })</code></li>
+<li>Validation: interests max 5, displayName required</li>
+</ul>
+<p><strong>Step 1.3 — API route</strong></p>
+<ul>
+<li><code>server/routes/auth.ts</code> mein add karo: <code>PATCH /api/auth/me</code> ya <code>PUT /api/auth/profile</code></li>
+<li>JWT auth required (<code>authMiddleware</code> already hai)</li>
+</ul>
+<p><strong>Step 1.4 — Mobile service</strong></p>
+<ul>
+<li><code>mobile/src/services/authApi.ts</code> mein <code>updateProfile(data)</code> function jo <code>apiFetch(&#39;/api/auth/me&#39;, { method: &#39;PATCH&#39;, body })</code> call kare</li>
+</ul>
+<p><strong>Step 1.5 — Mobile UI connect</strong></p>
+<ul>
+<li><code>mobile/src/components/ExploreScreen.tsx</code> mein profile save handler ab sirf <code>saveLocalProfile()</code> nahi — pehle server API call, phir local cache update</li>
+</ul>
+<p><strong>Step 1.6 — Test</strong></p>
+<pre><code class="language-bash">npm run dev          # server
+cd mobile &amp;&amp; npm start
+</code></pre>
+<p>Profile tab → naam/interests change → app restart → changes server se load hon.</p>
+<hr>
+<h2>PHASE 2 — Production Server Deploy (Doosra Kaam)</h2>
+<p><strong>Priority:</strong> P0 | <strong>Time:</strong> 2–3 days | <strong>Impact:</strong> +12%</p>
+<h3>Problem</h3>
+<p>App abhi sirf local (<code>localhost:3000</code>) par chalti hai. Production ke liye server cloud par HTTPS ke saath chahiye.</p>
+<h3>Kahan kaam hoga</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Files / Location</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Docker</td>
+<td>Naya: <code>Dockerfile</code> (root)</td>
+</tr>
+<tr>
+<td>Compose</td>
+<td><code>docker-compose.yml</code> (already Postgres + Redis)</td>
+</tr>
+<tr>
+<td>Env</td>
+<td><code>.env</code> (production values)</td>
+</tr>
+<tr>
+<td>Server config</td>
+<td><code>server/config/env.ts</code></td>
+</tr>
+<tr>
+<td>Server entry</td>
+<td><code>server/index.ts</code>, <code>server.ts</code></td>
+</tr>
+<tr>
+<td>Build</td>
+<td><code>package.json</code> → <code>npm run build</code></td>
+</tr>
+<tr>
+<td>Docs</td>
+<td><code>docs/DEPLOYMENT.md</code></td>
+</tr>
+</tbody></table>
+<h3>Step-by-step</h3>
+<p><strong>Step 2.1 — Production <code>.env</code> setup</strong></p>
+<pre><code class="language-env">NODE_ENV=production
+PORT=3000
+APP_URL=https://api.talkienest.com
+DATABASE_URL=postgresql://...
+REDIS_URL=redis://...
+JWT_SECRET=&lt;64+ char random string&gt;
+GEMINI_API_KEY=...
+ADMIN_KEY=&lt;strong key&gt;
+</code></pre>
+<p><strong>Step 2.2 — Dockerfile banao (root folder)</strong></p>
+<pre><code class="language-dockerfile">FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --production
+COPY dist/ ./dist/
+EXPOSE 3000
+CMD [&quot;node&quot;, &quot;dist/server.cjs&quot;]
+</code></pre>
+<p><strong>Step 2.3 — Build locally</strong></p>
+<pre><code class="language-bash">npm run build        # dist/ folder banega
+npm run db:migrate   # PostgreSQL par tables
+</code></pre>
+<p><strong>Step 2.4 — Cloud server choose karo</strong></p>
+<ul>
+<li>Railway / Render / Fly.io — easy start</li>
+<li>VPS (DigitalOcean, Hetzner) — zyada control</li>
+<li>AWS / GCP — scale ke liye</li>
+</ul>
+<p><strong>Step 2.5 — Database + Redis deploy</strong></p>
+<pre><code class="language-bash">docker compose up -d postgres redis
+</code></pre>
+<p>Ya managed service: Supabase (Postgres), Upstash (Redis)</p>
+<p><strong>Step 2.6 — HTTPS setup (Nginx reverse proxy)</strong></p>
+<ul>
+<li>Domain point karo server IP par</li>
+<li>Let&#39;s Encrypt SSL certificate</li>
+<li>Nginx WebSocket support (Socket.io ke liye zaroori)</li>
+</ul>
+<p><strong>Step 2.7 — Server start</strong></p>
+<pre><code class="language-bash">npm start   # node dist/server.cjs
+</code></pre>
+<p><strong>Step 2.8 — Verify</strong></p>
+<ul>
+<li><code>https://your-domain.com/api/match/online-count</code> → JSON response</li>
+<li>Socket.io connect test karo mobile se</li>
+</ul>
+<hr>
+<h2>PHASE 3 — Mobile Production Build (EAS + Play Store)</h2>
+<p><strong>Priority:</strong> P0 | <strong>Time:</strong> 2–3 days | <strong>Impact:</strong> +10%</p>
+<h3>Problem</h3>
+<p>App dev mode mein chalti hai (<code>serverHost.json</code> LAN IP). Play Store ke liye signed AAB chahiye.</p>
+<h3>Kahan kaam hoga</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Expo config</td>
+<td><code>mobile/app.json</code></td>
+</tr>
+<tr>
+<td>API URL</td>
+<td><code>mobile/src/config.ts</code>, <code>mobile/src/serverHost.json</code></td>
+</tr>
+<tr>
+<td>EAS config</td>
+<td>Naya: <code>mobile/eas.json</code></td>
+</tr>
+<tr>
+<td>Android native</td>
+<td><code>mobile/android/</code></td>
+</tr>
+<tr>
+<td>Assets</td>
+<td><code>mobile/assets/</code> (icon, splash)</td>
+</tr>
+</tbody></table>
+<h3>Step-by-step</h3>
+<p><strong>Step 3.1 — Production API URL</strong></p>
+<p><code>mobile/src/serverHost.json</code> update:</p>
+<pre><code class="language-json">{
+  &quot;host&quot;: &quot;api.talkienest.com&quot;,
+  &quot;port&quot;: 443,
+  &quot;useHttps&quot;: true
+}
+</code></pre>
+<p><strong>Step 3.2 — Security fix</strong></p>
+<p><code>mobile/app.json</code> mein: <code>&quot;usesCleartextTraffic&quot;: false</code> (tab jab HTTPS live ho)</p>
+<p><strong>Step 3.3 — EAS setup</strong></p>
+<pre><code class="language-bash">cd mobile
+npm install -g eas-cli
+eas login
+eas init
+</code></pre>
+<p><strong>Step 3.4 — Android signing key</strong></p>
+<pre><code class="language-bash">eas credentials
+</code></pre>
+<p><strong>Step 3.5 — Production build</strong></p>
+<pre><code class="language-bash">eas build --platform android --profile production
+</code></pre>
+<p><strong>Step 3.6 — Play Store listing</strong></p>
+<p>Google Play Console par: app name, description, screenshots, privacy policy URL, content rating, <code>.aab</code> upload</p>
+<p><strong>Step 3.7 — Internal testing</strong></p>
+<p>Play Console → Internal testing track → testers add karo</p>
+<hr>
+<h2>PHASE 4 — Real Payments (Google Play Billing)</h2>
+<p><strong>Priority:</strong> P1 | <strong>Time:</strong> 3–5 days | <strong>Impact:</strong> +8%</p>
+<h3>Problem</h3>
+<p>Coins abhi simulated hain — <code>POST /api/coins/load</code> bina real payment ke coins add karta hai.</p>
+<h3>Kahan kaam hoga</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Backend route</td>
+<td><code>server/routes/coins.ts</code></td>
+</tr>
+<tr>
+<td>Backend service</td>
+<td><code>server/services/coinService.ts</code></td>
+</tr>
+<tr>
+<td>Database</td>
+<td><code>server/db/migrations/</code> — purchase receipts table</td>
+</tr>
+<tr>
+<td>Mobile UI</td>
+<td><code>mobile/src/components/CoinsScreen.tsx</code></td>
+</tr>
+<tr>
+<td>Mobile service</td>
+<td><code>mobile/src/services/coinsApi.ts</code></td>
+</tr>
+<tr>
+<td>New package</td>
+<td><code>react-native-iap</code> ya <code>expo-in-app-purchases</code></td>
+</tr>
+</tbody></table>
+<h3>Step-by-step</h3>
+<p><strong>Step 4.1</strong> — Google Play Console mein in-app products banao (<code>coins_500</code>, <code>coins_1000</code>, etc.)</p>
+<p><strong>Step 4.2</strong> — Mobile: <code>npx expo install react-native-iap</code></p>
+<p><strong>Step 4.3</strong> — <code>CoinsScreen.tsx</code> mein purchase flow → Google Play dialog → receipt server ko bhejo</p>
+<p><strong>Step 4.4</strong> — Backend: <code>POST /api/coins/verify-purchase</code> — Google receipt verify → coins add</p>
+<p><strong>Step 4.5</strong> — Production mein simulated <code>POST /api/coins/load</code> disable karo</p>
+<hr>
+<h2>PHASE 5 — Push Notifications</h2>
+<p><strong>Priority:</strong> P1 | <strong>Time:</strong> 2–3 days | <strong>Impact:</strong> +7%</p>
+<h3>Problem</h3>
+<p>Explore screen par notification toggle hai lekin real push nahi — <code>expo-notifications</code> use nahi ho raha.</p>
+<h3>Kahan kaam hoga</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mobile package</td>
+<td><code>expo-notifications</code>, <code>expo-device</code></td>
+</tr>
+<tr>
+<td>Mobile app entry</td>
+<td><code>mobile/src/App.tsx</code></td>
+</tr>
+<tr>
+<td>Explore UI</td>
+<td><code>mobile/src/components/ExploreScreen.tsx</code></td>
+</tr>
+<tr>
+<td>New service</td>
+<td><code>mobile/src/services/notificationService.ts</code></td>
+</tr>
+<tr>
+<td>Backend</td>
+<td><code>server/sockets/index.ts</code>, naya push service</td>
+</tr>
+<tr>
+<td>Database</td>
+<td><code>users</code> table — <code>push_token</code> column</td>
+</tr>
+</tbody></table>
+<h3>Step-by-step</h3>
+<p><strong>Step 5.1</strong> — <code>npx expo install expo-notifications expo-device</code></p>
+<p><strong>Step 5.2</strong> — Firebase project + <code>google-services.json</code> → <code>mobile/android/app/</code></p>
+<p><strong>Step 5.3</strong> — App start par push token lo → <code>POST /api/auth/push-token</code></p>
+<p><strong>Step 5.4</strong> — Backend push send karo on: <code>chat_invite</code>, <code>match_found</code>, gift received</p>
+<p><strong>Step 5.5</strong> — Explore notification toggle real permission se connect karo</p>
+<hr>
+<h2>PHASE 6 — Testing &amp; QA</h2>
+<p><strong>Priority:</strong> P1 | <strong>Time:</strong> 3–4 days | <strong>Impact:</strong> +10%</p>
+<h3>Problem</h3>
+<p>Project mein koi automated test nahi hai.</p>
+<h3>Kahan kaam hoga</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Files (naya)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Test runner</td>
+<td><code>vitest</code> + <code>supertest</code></td>
+</tr>
+<tr>
+<td>Backend tests</td>
+<td><code>server/__tests__/auth.test.ts</code>, <code>match.test.ts</code>, <code>chat.test.ts</code></td>
+</tr>
+<tr>
+<td>Mobile tests</td>
+<td><code>mobile/__tests__/</code></td>
+</tr>
+<tr>
+<td>CI</td>
+<td><code>.github/workflows/test.yml</code></td>
+</tr>
+</tbody></table>
+<h3>Critical flows to test</h3>
+<ol>
+<li>Register → JWT milta hai</li>
+<li>Login → token valid</li>
+<li>Join queue → match_found</li>
+<li>Send message → saved</li>
+<li>Agree both → session_locked</li>
+<li>Skip → session_wiped</li>
+<li>Coins deduct on image send</li>
+</ol>
+<hr>
+<h2>PHASE 7 — Admin Dashboard (P2)</h2>
+<p><strong>Priority:</strong> P2 | <strong>Time:</strong> 3–5 days | <strong>Impact:</strong> +5%</p>
+<p>Admin API ready hai (<code>server/routes/admin.ts</code>) lekin UI nahi.</p>
+<ul>
+<li>Simple React admin page: stats, users, reports, ban/unban</li>
+<li>Auth: <code>X-Admin-Key</code> header</li>
+<li>Internal use only</li>
+</ul>
+<hr>
+<h2>PHASE 8 — Video Playback Fix (P2)</h2>
+<p><strong>Priority:</strong> P2 | <strong>Time:</strong> 1–2 days | <strong>Impact:</strong> +3%</p>
+<p><code>mobile/src/components/chat/AvVideo.tsx</code> placeholder hai. Fix: <code>expo-video</code> try karo ya thumbnail + external player.</p>
+<hr>
+<h2>PHASE 9 — CI/CD Pipeline (P2)</h2>
+<p><strong>Priority:</strong> P2 | <strong>Time:</strong> 1–2 days | <strong>Impact:</strong> +5%</p>
+<ul>
+<li><code>.github/workflows/deploy.yml</code></li>
+<li><code>git push main</code> → tests → build → deploy</li>
+<li><code>git tag v1.0.1</code> → EAS build → Play Store submit</li>
+</ul>
+<hr>
+<h2>Recommended Timeline</h2>
+<table>
+<thead>
+<tr>
+<th>Week</th>
+<th>Kaam</th>
+<th>Completion Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Week 1</td>
+<td>Phase 1 (Profile) + Phase 2 start (Deploy)</td>
+<td>88%</td>
+</tr>
+<tr>
+<td>Week 2</td>
+<td>Phase 2 finish (HTTPS live) + Phase 3 (EAS build)</td>
+<td>95% launch infra</td>
+</tr>
+<tr>
+<td>Week 3</td>
+<td>Phase 4 (Payments) + Phase 5 (Push)</td>
+<td>Monetization ready</td>
+</tr>
+<tr>
+<td>Week 4</td>
+<td>Phase 6 (Tests) + Play Store submit</td>
+<td>Launch</td>
+</tr>
+<tr>
+<td>Week 5+</td>
+<td>Phase 7–9 (Admin, Video, CI/CD)</td>
+<td>Polish</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>Quick Reference — Kaunsa Kaam Kahan Se Shuru Karein</h2>
+<h3>1. Profile Sync</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>server/routes/auth.ts</code></td>
+<td><code>PATCH /api/auth/me</code> route add karo</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>server/services/authService.ts</code></td>
+<td><code>updateUserProfile()</code> function likho</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>mobile/src/services/authApi.ts</code></td>
+<td><code>updateProfile()</code> API call add karo</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>mobile/src/components/ExploreScreen.tsx</code></td>
+<td>Save button ko server se connect karo</td>
+</tr>
+</tbody></table>
+<h3>2. Server Deploy</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>Dockerfile</code> (new, root folder)</td>
+<td>Node app container image banao</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>.env</code> (production)</td>
+<td>JWT, DB, Redis, API keys set karo</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>docker-compose.yml</code></td>
+<td>Postgres + Redis containers start karo</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Cloud VPS + Nginx + SSL</td>
+<td>Domain, HTTPS, WebSocket proxy setup karo</td>
+</tr>
+</tbody></table>
+<h3>3. Mobile Production</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>mobile/eas.json</code> (new)</td>
+<td>EAS build profiles configure karo</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>mobile/app.json</code></td>
+<td><code>usesCleartextTraffic: false</code>, version bump</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>mobile/src/serverHost.json</code></td>
+<td>Production API URL set karo</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Google Play Console</td>
+<td>AAB upload, listing, internal testing</td>
+</tr>
+</tbody></table>
+<h3>4. Real Payments</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>mobile/src/components/CoinsScreen.tsx</code></td>
+<td>Google Play purchase UI + flow</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>server/routes/coins.ts</code></td>
+<td><code>POST /api/coins/verify-purchase</code> endpoint</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Google Play In-App Products</td>
+<td><code>coins_500</code>, <code>coins_1000</code> products banao</td>
+</tr>
+</tbody></table>
+<h3>5. Push Notifications</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>mobile/src/App.tsx</code></td>
+<td>Push token register on app start</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>mobile/src/services/notificationService.ts</code> (new)</td>
+<td>Permission + token + handler logic</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Firebase FCM</td>
+<td><code>google-services.json</code> + backend push send</td>
+</tr>
+</tbody></table>
+<h3>6. Testing</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>File / Location</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>server/__tests__/</code> (new folder)</td>
+<td>Auth, match, chat unit/integration tests</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>.github/workflows/test.yml</code> (new)</td>
+<td>CI pipeline — push par tests auto run</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>Summary — Pehle Kya, Baad Mein Kya</h2>
+<table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Task</th>
+<th>Kyun Pehle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Profile sync</td>
+<td>Chhota kaam, user experience fix</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Server deploy + HTTPS</td>
+<td>Bina iske app live nahi ho sakti</td>
+</tr>
+<tr>
+<td>3</td>
+<td>EAS build + Play Store</td>
+<td>Users ko app milni chahiye</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Real payments</td>
+<td>Revenue ke liye</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Push notifications</td>
+<td>User retention</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Automated tests</td>
+<td>Launch se pehle bugs pakadne ke liye</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Admin dashboard</td>
+<td>Internal moderation</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Video fix</td>
+<td>Nice-to-have</td>
+</tr>
+<tr>
+<td>9</td>
+<td>CI/CD</td>
+<td>Long-term maintenance</td>
+</tr>
+</tbody></table>
+<hr>
+<p><em>TalkieNest Implementation Road Map — July 2026</em></p>
+
+</body>
+</html>

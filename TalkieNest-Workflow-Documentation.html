@@ -1,0 +1,1921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TalkieNest — Complete Workflow Documentation</title>
+  <style>
+  @page { margin: 20mm 15mm; }
+  @media print {
+    body { font-size: 11pt; }
+    h1 { page-break-before: always; }
+    h1:first-of-type, .cover h1 { page-break-before: avoid; }
+    pre, table, .mermaid { page-break-inside: avoid; }
+  }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    color: #1a1a1a;
+    line-height: 1.6;
+  }
+  h1 { color: #e11d48; border-bottom: 3px solid #e11d48; padding-bottom: 8px; margin-top: 48px; }
+  h2 { color: #be123c; margin-top: 32px; border-bottom: 1px solid #fecdd3; padding-bottom: 4px; }
+  h3 { color: #9f1239; margin-top: 24px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.9em; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #fff1f2; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  code, pre { background: #f3f4f6; border-radius: 4px; font-family: Consolas, 'Courier New', monospace; font-size: 0.88em; }
+  pre { padding: 16px; overflow-x: auto; border: 1px solid #e5e7eb; white-space: pre-wrap; word-break: break-word; }
+  code { padding: 2px 6px; }
+  pre code { padding: 0; background: transparent; }
+  .cover { text-align: center; padding: 80px 0 60px; page-break-after: always; }
+  .cover h1 { border: none; font-size: 2.4em; color: #e11d48; margin-top: 0; }
+  .cover .meta { color: #6b7280; font-size: 1.1em; margin-top: 16px; }
+  blockquote { border-left: 4px solid #e11d48; margin: 16px 0; padding: 8px 16px; background: #fff1f2; color: #4b5563; }
+  hr { border: none; border-top: 2px solid #fecdd3; margin: 40px 0; }
+  ul, ol { padding-left: 24px; }
+  a { color: #be123c; }
+  .mermaid { margin: 24px 0; text-align: center; overflow-x: auto; }
+</style>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+       <script>mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });</script>
+</head>
+<body>
+<div class="cover">
+  <h1>TalkieNest</h1>
+  <p style="font-size:1.3em;color:#4b5563;">Complete Workflow Documentation</p>
+  <p style="font-size:1em;color:#6b7280;">A to Z — Screens, Buttons, Use Case Diagrams</p>
+  <p class="meta">Version 1.0.0 &nbsp;|&nbsp; July 2026 &nbsp;|&nbsp; com.talkienest.app</p>
+</div>
+<h1>TalkieNest — Complete Workflow Documentation (A to Z)</h1>
+<p><strong>Version:</strong> 1.0.0<br><strong>Last Updated:</strong> July 2026<br><strong>Scope:</strong> Mobile app — har screen, har button, har transition<br><strong>Package:</strong> com.talkienest.app</p>
+<hr>
+<h2>Table of Contents</h2>
+<ol>
+<li><a href="#1-app-overview">App Overview</a></li>
+<li><a href="#2-screen-map">Screen Map</a></li>
+<li><a href="#3-navigation-system">Navigation System</a></li>
+<li><a href="#4-phase-a--app-launch--auth">Phase A — App Launch &amp; Auth</a></li>
+<li><a href="#5-phase-b--explore-hub">Phase B — Explore Hub</a></li>
+<li><a href="#6-phase-c--matching--searching">Phase C — Matching &amp; Searching</a></li>
+<li><a href="#7-phase-d--live-chat-session">Phase D — Live Chat Session</a></li>
+<li><a href="#8-phase-e--safe-zone-continue">Phase E — Safe Zone (Continue)</a></li>
+<li><a href="#9-phase-f--coins--wallet">Phase F — Coins &amp; Wallet</a></li>
+<li><a href="#10-phase-g--profile--verification">Phase G — Profile &amp; Verification</a></li>
+<li><a href="#11-phase-h--chats-history-tab">Phase H — Chats History Tab</a></li>
+<li><a href="#12-phase-i--settings--sidebar">Phase I — Settings &amp; Sidebar</a></li>
+<li><a href="#13-phase-j--logout--exit">Phase J — Logout &amp; Exit</a></li>
+<li><a href="#14-complete-button--screen-reference">Complete Button → Screen Reference</a></li>
+<li><a href="#15-socket-events--screen-changes">Socket Events → Screen Changes</a></li>
+<li><a href="#16-hardware-back-button-behavior">Hardware Back Button Behavior</a></li>
+<li><a href="#17-use-case-diagrams">Use Case Diagrams</a></li>
+</ol>
+<hr>
+<h1>1. App Overview</h1>
+<p>TalkieNest ek <strong>ephemeral social chat app</strong> hai. User strangers se match hota hai, <strong>90 seconds</strong> ke andar chat karta hai, phir <strong>CONTINUE (Safe Zone)</strong> ya <strong>SKIP</strong> choose karta hai.</p>
+<h3>Main User Journey (One Line)</h3>
+<pre><code>Welcome → Sign Up / Login → Explore → Start Searching → Chat → Continue ya Skip → Explore / Searching
+</code></pre>
+<h3>Top-Level Screens (6)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Screen</th>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>Welcome</strong></td>
+<td><code>AuthScreens.tsx</code></td>
+<td>Landing page</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Login</strong></td>
+<td><code>AuthScreens.tsx</code></td>
+<td>Existing user login</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Signup</strong></td>
+<td><code>AuthScreens.tsx</code></td>
+<td>New account</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Explore</strong></td>
+<td><code>ExploreScreen.tsx</code></td>
+<td>Main hub (3 tabs)</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Searching</strong></td>
+<td><code>SearchingScreen.tsx</code></td>
+<td>Match queue</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Chat</strong></td>
+<td><code>ChatScreen.tsx</code></td>
+<td>Live conversation</td>
+</tr>
+</tbody></table>
+<h3>Explore Hub ke Andar (Overlays — alag screen nahi)</h3>
+<table>
+<thead>
+<tr>
+<th>Overlay</th>
+<th>Trigger</th>
+<th>Close</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Coins Wallet</td>
+<td>Coin pill / Upgrade</td>
+<td>Back</td>
+</tr>
+<tr>
+<td>Profile Verification</td>
+<td>Verify button</td>
+<td>Back</td>
+</tr>
+<tr>
+<td>Update Profile</td>
+<td>Update Profile button</td>
+<td>Save / Back</td>
+</tr>
+<tr>
+<td>Sidebar Menu</td>
+<td>☰ menu</td>
+<td>Tap outside</td>
+</tr>
+<tr>
+<td>How it Works</td>
+<td>Sidebar</td>
+<td>Got it</td>
+</tr>
+<tr>
+<td>Settings</td>
+<td>Sidebar</td>
+<td>Close</td>
+</tr>
+<tr>
+<td>About</td>
+<td>Sidebar</td>
+<td>Close</td>
+</tr>
+<tr>
+<td>Logout Confirm</td>
+<td>Sidebar → Logout</td>
+<td>Cancel / Logout</td>
+</tr>
+<tr>
+<td>Chat Invite Modal</td>
+<td>Socket event</td>
+<td>Connect / Later</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>2. Screen Map</h1>
+<pre><code>┌─────────────────────────────────────────────────────────────────┐
+│                        APP LAUNCH                                │
+└────────────────────────────┬────────────────────────────────────┘
+                             ▼
+                    ┌────────────────┐
+                    │    WELCOME     │
+                    └───────┬────────┘
+              ┌─────────────┴─────────────┐
+              ▼                           ▼
+       ┌────────────┐              ┌────────────┐
+       │   LOGIN    │◄────────────►│   SIGNUP   │
+       └─────┬──────┘              └─────┬──────┘
+             │                           │
+             └─────────────┬─────────────┘
+                           ▼
+              ┌────────────────────────────┐
+              │         EXPLORE            │
+              │  ┌──────┬──────┬──────┐   │
+              │  │Profile│ Nest │Chats │   │
+              │  └──────┴──────┴──────┘   │
+              └───────┬──────────┬─────────┘
+                      │          │
+         [Start Search]    [Chat row tap]
+                      │          │
+                      ▼          ▼
+              ┌────────────┐  ┌────────────┐
+              │ SEARCHING  │  │    CHAT    │◄──┐
+              └─────┬──────┘  └─────┬──────┘   │
+                    │               │          │
+              [match_found]   [Back]│    [Skip]│
+                    │               ▼          │
+                    └──────────► CHAT ────────┘
+</code></pre>
+<hr>
+<h1>3. Navigation System</h1>
+<p>App <strong>React Navigation use nahi karti</strong>. <code>App.tsx</code> mein <code>currentScreen</code> state hai jo decide karti hai kaunsi screen dikhe.</p>
+<table>
+<thead>
+<tr>
+<th>State Variable</th>
+<th>Kya store karta hai</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>currentScreen</code></td>
+<td>WELCOME / LOGIN / SIGNUP / EXPLORE / SEARCHING / CHAT</td>
+</tr>
+<tr>
+<td><code>userProfile</code></td>
+<td>Logged-in user data</td>
+</tr>
+<tr>
+<td><code>matchedFriend</code></td>
+<td>Current chat partner</td>
+</tr>
+<tr>
+<td><code>chatInitialMessages</code></td>
+<td>Resume chat ke liye purani messages</td>
+</tr>
+<tr>
+<td><code>savedSessionId</code></td>
+<td>Local history session ID</td>
+</tr>
+<tr>
+<td><code>inviteVisible</code></td>
+<td>Chat invite modal on/off</td>
+</tr>
+</tbody></table>
+<h3>Presence States (Server ko batata hai)</h3>
+<table>
+<thead>
+<tr>
+<th>User Location</th>
+<th>Server State</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Explore, Searching</td>
+<td><strong>Free</strong> — match ho sakta hai</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td><strong>Busy</strong> — match queue se exclude</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>4. Phase A — App Launch &amp; Auth</h1>
+<h2>A1. App Open Hone Par</h2>
+<pre><code>App Launch
+    │
+    ▼
+WELCOME Screen
+    ├── Logo + brand text
+    ├── &quot;Sign Up&quot; button
+    └── &quot;Login&quot; button
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Button / Action</th>
+<th>Kahan jata hai</th>
+<th>Kya hota hai</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Sign Up</strong></td>
+<td>→ SIGNUP</td>
+<td>Signup form khulta hai</td>
+</tr>
+<tr>
+<td><strong>Login</strong></td>
+<td>→ LOGIN</td>
+<td>Login form khulta hai</td>
+</tr>
+<tr>
+<td>Phone back button</td>
+<td>App exit</td>
+<td>Android default</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>A2. Sign Up Flow (Naya Account)</h2>
+<pre><code>WELCOME → [Sign Up] → SIGNUP
+</code></pre>
+<h3>Signup Form Fields</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Full Name</td>
+<td>Required</td>
+</tr>
+<tr>
+<td>Gender</td>
+<td>Male / Female / Other</td>
+</tr>
+<tr>
+<td>Talkie ID</td>
+<td>3–32 chars, unique (e.g. TN-48291X)</td>
+</tr>
+<tr>
+<td>Password</td>
+<td>8–12 chars, letters + digits</td>
+</tr>
+<tr>
+<td>Confirm Password</td>
+<td>Must match</td>
+</tr>
+<tr>
+<td>Age</td>
+<td>18–99</td>
+</tr>
+<tr>
+<td>Interests</td>
+<td>1–5 select (72 options)</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Button / Action</th>
+<th>Kahan jata hai</th>
+<th>Kya hota hai</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>← Back</strong></td>
+<td>→ WELCOME</td>
+<td>Form band</td>
+</tr>
+<tr>
+<td><strong>Create Account</strong></td>
+<td>→ EXPLORE</td>
+<td>API register → JWT save → socket connect</td>
+</tr>
+<tr>
+<td><strong>Login</strong> (link)</td>
+<td>→ LOGIN</td>
+<td>Login screen</td>
+</tr>
+<tr>
+<td>Create fail</td>
+<td>Stays SIGNUP</td>
+<td>Alert: error message</td>
+</tr>
+<tr>
+<td>Phone back</td>
+<td>→ WELCOME</td>
+<td></td>
+</tr>
+</tbody></table>
+<h3>Signup Success ke Baad</h3>
+<ol>
+<li>JWT token <code>expo-secure-store</code> mein save</li>
+<li>Socket.io connect</li>
+<li>User <strong>Explore → Nest tab</strong> par land karta hai</li>
+<li>Server par 1,000 coins credited (claim chat mein karna hota hai)</li>
+</ol>
+<hr>
+<h2>A3. Login Flow (Purana Account)</h2>
+<pre><code>WELCOME → [Login] → LOGIN
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Display Name</td>
+<td>Registration wala naam</td>
+</tr>
+<tr>
+<td>Password</td>
+<td>Account password</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Button / Action</th>
+<th>Kahan jata hai</th>
+<th>Kya hota hai</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>← Back</strong></td>
+<td>→ WELCOME</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Enter the Nest</strong></td>
+<td>→ EXPLORE</td>
+<td>API login → JWT → socket connect</td>
+</tr>
+<tr>
+<td><strong>Create account</strong> (link)</td>
+<td>→ SIGNUP</td>
+<td></td>
+</tr>
+<tr>
+<td>Wrong password</td>
+<td>Stays LOGIN</td>
+<td>Alert: &quot;Login failed&quot;</td>
+</tr>
+<tr>
+<td>Phone back</td>
+<td>→ WELCOME</td>
+<td></td>
+</tr>
+</tbody></table>
+<hr>
+<h1>5. Phase B — Explore Hub</h1>
+<p>Login/Signup ke baad user <strong>EXPLORE</strong> screen par aata hai. Ye app ka <strong>main home</strong> hai.</p>
+<h2>B1. Explore Screen Layout</h2>
+<pre><code>┌──────────────────────────────────────┐
+│ ☰ Menu          [Coins] [Upgrade]    │  ← Header
+├──────────────────────────────────────┤
+│                                      │
+│         (Active Tab Content)         │
+│                                      │
+├──────────────────────────────────────┤
+│  Profile  │   Nest   │    Chats     │  ← Bottom Tabs
+└──────────────────────────────────────┘
+</code></pre>
+<hr>
+<h2>B2. Nest Tab (Default — Matching Start)</h2>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Press karne par</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>☰ Menu</strong></td>
+<td>Sidebar khulta hai</td>
+<td>Overlay (screen same)</td>
+</tr>
+<tr>
+<td><strong>Coin pill</strong> (balance)</td>
+<td>Coins Wallet</td>
+<td>Full-screen Coins overlay</td>
+</tr>
+<tr>
+<td><strong>Upgrade</strong> button</td>
+<td>Coins Wallet</td>
+<td>Full-screen Coins overlay</td>
+</tr>
+<tr>
+<td><strong>Streak chip</strong> 🔥</td>
+<td>Streak info dialog</td>
+<td>Popup (AppDialog)</td>
+</tr>
+<tr>
+<td><strong>Online count</strong></td>
+<td>—</td>
+<td>Display only (real-time)</td>
+</tr>
+<tr>
+<td><strong>Start Searching</strong></td>
+<td>→ SEARCHING</td>
+<td>Match queue start</td>
+</tr>
+<tr>
+<td><strong>Profile tab</strong></td>
+<td>Nest → Profile tab</td>
+<td>Tab switch</td>
+</tr>
+<tr>
+<td><strong>Chats tab</strong></td>
+<td>Nest → Chats tab</td>
+<td>Tab switch</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>B3. Profile Tab</h2>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Press karne par</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Avatar</strong></td>
+<td>Image picker</td>
+<td>Local photo select</td>
+</tr>
+<tr>
+<td><strong>Streak pill</strong></td>
+<td>Streak dialog</td>
+<td>Popup</td>
+</tr>
+<tr>
+<td><strong>Coins</strong> action button</td>
+<td>Coins Wallet</td>
+<td>Overlay</td>
+</tr>
+<tr>
+<td><strong>Chats</strong> action button</td>
+<td>Chats tab</td>
+<td>Tab switch</td>
+</tr>
+<tr>
+<td><strong>Verify</strong> button</td>
+<td>Verification modal</td>
+<td>Full-screen slide modal</td>
+</tr>
+<tr>
+<td><strong>Update Profile</strong></td>
+<td>Edit Profile modal</td>
+<td>Full-screen slide modal</td>
+</tr>
+<tr>
+<td>Bottom tabs</td>
+<td>Tab switch</td>
+<td>Profile / Nest / Chats</td>
+</tr>
+</tbody></table>
+<h3>Update Profile Modal</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Editable</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Name</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Photo</td>
+<td>✅ (image picker)</td>
+</tr>
+<tr>
+<td>Interests</td>
+<td>✅ (max 5)</td>
+</tr>
+<tr>
+<td>Age, Gender</td>
+<td>❌ (signup par set)</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Save</strong></td>
+<td>Local storage save → modal close → Profile tab</td>
+</tr>
+<tr>
+<td><strong>← Back</strong></td>
+<td>Modal close (no save)</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>Note:</strong> Profile edits device par save hoti hain (<code>AsyncStorage</code>). Server par sirf signup fields jati hain.</p>
+</blockquote>
+<hr>
+<h2>B4. Chats Tab (Saved Sessions)</h2>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Press karne par</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Chat row</strong> (saved session)</td>
+<td>→ CHAT</td>
+<td>History load + reconnect try</td>
+</tr>
+<tr>
+<td><strong>Find someone now</strong> (empty)</td>
+<td>→ SEARCHING</td>
+<td>Match start</td>
+</tr>
+<tr>
+<td>Bottom tabs</td>
+<td>Tab switch</td>
+<td></td>
+</tr>
+</tbody></table>
+<h3>Resume Chat Flow</h3>
+<pre><code>Chats Tab → [Tap session]
+    │
+    ├── API: reconnectToPeer(friendId)
+    ├── Load messages from AsyncStorage
+    └── → CHAT screen
+         ├── Friend online → live chat
+         ├── Friend offline → history only (alert)
+         └── No live room → history only (alert)
+</code></pre>
+<hr>
+<h2>B5. Chat Invite Modal (Auto Popup)</h2>
+<p>Jab koi online user free ho aur server invite bheje:</p>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Modal dikhe?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>User EXPLORE par ho</td>
+<td>✅ Yes</td>
+</tr>
+<tr>
+<td>User CHAT ya SEARCHING mein ho</td>
+<td>❌ No</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Connect now</strong></td>
+<td>→ SEARCHING</td>
+</tr>
+<tr>
+<td><strong>Later</strong></td>
+<td>Modal band, EXPLORE par rahe</td>
+</tr>
+<tr>
+<td>Phone back</td>
+<td>Modal band</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>6. Phase C — Matching &amp; Searching</h1>
+<h2>C1. Searching Screen Par Jana</h2>
+<table>
+<thead>
+<tr>
+<th>Entry Point</th>
+<th>Screen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Nest tab → <strong>Start Searching</strong></td>
+<td>EXPLORE → SEARCHING</td>
+</tr>
+<tr>
+<td>Chats tab → <strong>Find someone now</strong></td>
+<td>EXPLORE → SEARCHING</td>
+</tr>
+<tr>
+<td>Chat invite → <strong>Connect now</strong></td>
+<td>EXPLORE → SEARCHING</td>
+</tr>
+<tr>
+<td>Chat → <strong>SKIP</strong></td>
+<td>CHAT → SEARCHING</td>
+</tr>
+<tr>
+<td>Chat → Report/Block</td>
+<td>CHAT → SEARCHING</td>
+</tr>
+<tr>
+<td>Chat → Timer extension &quot;Leave&quot;</td>
+<td>CHAT → SEARCHING</td>
+</tr>
+<tr>
+<td>Chat → session_wiped (socket)</td>
+<td>CHAT → SEARCHING</td>
+</tr>
+</tbody></table>
+<h2>C2. Searching Screen Par Kya Hota Hai</h2>
+<pre><code>SEARCHING Screen
+    │
+    ├── Socket: join_queue emit
+    ├── HTTP: joinMatchQueue() poll (har 2 sec)
+    ├── Radar animation dikhta hai
+    ├── Online count update (presence_update)
+    │
+    ├── ~6 sec wait...
+    │
+    └── Match mila?
+         ├── YES (real user) → CHAT (p2p mode)
+         ├── YES (AI fallback) → CHAT (ai_test mode)
+         └── NO + server down → local mock match → CHAT
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Cancel Search</strong></td>
+<td>→ EXPLORE</td>
+</tr>
+<tr>
+<td>Phone back</td>
+<td>→ EXPLORE</td>
+</tr>
+<tr>
+<td>Auto match_found</td>
+<td>→ CHAT</td>
+</tr>
+</tbody></table>
+<h3>Match Types</h3>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Partner</th>
+<th>Room ID</th>
+<th>Live Socket</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>p2p</strong></td>
+<td>Real user</td>
+<td>✅ Yes</td>
+<td>✅ Yes</td>
+</tr>
+<tr>
+<td><strong>ai_test</strong></td>
+<td>Talkie AI</td>
+<td>❌ No</td>
+<td>❌ HTTP replies</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>7. Phase D — Live Chat Session</h1>
+<h2>D1. Chat Screen Layout</h2>
+<pre><code>┌──────────────────────────────────────┐
+│ ← Back    Friend Name    ⋮ Menu      │  ← Header
+│            ⏱ 01:30                   │  ← Timer (90s)
+├──────────────────────────────────────┤
+│                                      │
+│         Message Bubbles              │
+│                                      │
+├──────────────────────────────────────┤
+│  [SKIP]              [CONTINUE]      │  ← Action Bar (pehle 90s)
+├──────────────────────────────────────┤
+│  [+]  [Type message...]  [📷] [➤]  │  ← Input Bar
+└──────────────────────────────────────┘
+</code></pre>
+<h2>D2. Chat Open Hone Par (Automatic)</h2>
+<pre><code>CHAT opens
+    │
+    ├── join_room (socket) — agar p2p
+    ├── 90-second timer start
+    ├── timer_tick har second
+    ├── AI chat: welcome &quot;Hey! 👋&quot; auto message
+    └── Chat history load (agar resume)
+</code></pre>
+<hr>
+<h2>D3. Header Actions</h2>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+<th>Screen Change?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>← Back</strong></td>
+<td>Session save (AsyncStorage) → exit</td>
+<td>→ EXPLORE</td>
+</tr>
+<tr>
+<td><strong>Friend name/avatar</strong></td>
+<td>Friend Profile modal</td>
+<td>No (overlay)</td>
+</tr>
+<tr>
+<td><strong>⋮ Menu</strong></td>
+<td>Report / Block dropdown</td>
+<td>No (overlay)</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>D4. Action Bar (Pehle 90 Seconds)</h2>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Press karne par</th>
+<th>Screen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>SKIP</strong></td>
+<td><code>sendDecision(&#39;skip&#39;)</code> → session wipe</td>
+<td>→ SEARCHING</td>
+</tr>
+<tr>
+<td><strong>CONTINUE</strong></td>
+<td><code>sendDecision(&#39;agree&#39;)</code> → wait for peer</td>
+<td>Stays CHAT</td>
+</tr>
+</tbody></table>
+<h3>CONTINUE States</h3>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>UI Dikhta Hai</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Normal</td>
+<td>CONTINUE button active</td>
+</tr>
+<tr>
+<td>Waiting for peer</td>
+<td>&quot;Waiting for them to agree...&quot;</td>
+</tr>
+<tr>
+<td>Both agreed</td>
+<td>Safe Zone activated (Section 8)</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>D5. Message Input Actions</h2>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>+</strong> (plus)</td>
+<td>Premium Tools menu toggle</td>
+<td>Free</td>
+</tr>
+<tr>
+<td><strong>Gift</strong> (plus menu)</td>
+<td>Gift modal</td>
+<td>Min 50 coins</td>
+</tr>
+<tr>
+<td><strong>Game</strong> (plus menu)</td>
+<td>Random Truth/Dare message</td>
+<td>Free</td>
+</tr>
+<tr>
+<td><strong>📷 Camera</strong></td>
+<td>Camera modal → preview → send</td>
+<td>50 coins</td>
+</tr>
+<tr>
+<td><strong>➤ Send</strong></td>
+<td>Text message bhejo</td>
+<td>Free</td>
+</tr>
+<tr>
+<td>Type phone number</td>
+<td>❌ Blocked</td>
+<td>Error banner</td>
+</tr>
+</tbody></table>
+<h3>Plus Menu Options</h3>
+<pre><code>[+] tap
+    ├── 🎁 Gift → GiftModal (50/100/200/500 presets)
+    └── 🎮 Game → Random &quot;[GAME] Truth/Dare&quot; message
+</code></pre>
+<hr>
+<h2>D6. Camera / Photo Flow</h2>
+<pre><code>[📷] tap
+    │
+    ├── Coins &lt; 50? → Alert &quot;Need coins&quot; + Get Coins option
+    │
+    └── CameraModal
+         ├── Take photo / video
+         ├── View-once toggle (optional)
+         └── Send
+              ├── PhotoPreviewModal (preview)
+              ├── API: sendImage (50 coins deduct)
+              └── Message chat mein dikhe
+</code></pre>
+<hr>
+<h2>D7. Gift Flow</h2>
+<pre><code>Gift button → GiftModal
+    │
+    ├── Select amount (50 / 100 / 200 / 500)
+    ├── Balance check
+    └── Send
+         ├── Socket: send_gift
+         ├── coins_updated event
+         └── Partner ko gift message dikhe
+</code></pre>
+<blockquote>
+<p>Gifts sirf <strong>real P2P chat</strong> mein — AI chat mein nahi.</p>
+</blockquote>
+<hr>
+<h2>D8. Message Interactions</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Long-press</strong> message</td>
+<td>Selection mode ON</td>
+</tr>
+<tr>
+<td><strong>Tap view-once</strong> bubble</td>
+<td>ViewOnceModal (full screen)</td>
+</tr>
+<tr>
+<td>Selection → <strong>Info</strong></td>
+<td>MessageInfoModal</td>
+</tr>
+<tr>
+<td>Selection → <strong>Delete</strong></td>
+<td>DeleteModal (for me / everyone)</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>D9. Chat Menu (⋮) Actions</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Result</th>
+<th>Screen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Report User</strong></td>
+<td>API report → dialog</td>
+<td>→ SEARCHING</td>
+</tr>
+<tr>
+<td><strong>Block User</strong></td>
+<td>Confirm dialog</td>
+<td>→ SEARCHING</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>D10. Timer &amp; Extension</h2>
+<h3>Normal Timer (90 seconds)</h3>
+<pre><code>Timer: 90 → 89 → ... → 0
+    │
+    ▼
+ExtensionPromptModal
+    ├── &quot;+5 minutes&quot; (max 2 times)
+    └── &quot;Leave chat&quot; → SEARCHING
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Extension Used</th>
+<th>Max Extensions</th>
+<th>After Max</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>2 allowed</td>
+<td>+5 min each</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0 left</td>
+<td>Timer 0 → auto SEARCHING</td>
+</tr>
+</tbody></table>
+<h3>Timer Events</h3>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Screen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>timer_tick</code></td>
+<td>Countdown update (stays CHAT)</td>
+</tr>
+<tr>
+<td><code>session_wiped</code> (timeout/skip)</td>
+<td>Dialog → SEARCHING</td>
+</tr>
+<tr>
+<td><code>room_unavailable</code></td>
+<td>Dialog → SEARCHING</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>8. Phase E — Safe Zone (Continue)</h1>
+<p>Jab <strong>dono users CONTINUE</strong> dabate hain:</p>
+<pre><code>User A: CONTINUE tap
+    │
+    ▼
+peer_continue_request → User B ko dikhe
+    │
+User B: CONTINUE tap
+    │
+    ▼
+session_locked (socket)
+    │
+    ├── Timer band (Safe Zone)
+    ├── Action bar hide
+    ├── System message: &quot;🔒 Safe Zone — you both agreed...&quot;
+    ├── Welcome bonus unlock (API)
+    └── Chat AsyncStorage mein isLocked: true save
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Safe Zone mein</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timer</td>
+<td>❌ Band</td>
+</tr>
+<tr>
+<td>Messages</td>
+<td>✅ Bhej sakte ho</td>
+</tr>
+<tr>
+<td>Skip button</td>
+<td>❌ Hide</td>
+</tr>
+<tr>
+<td>Back press</td>
+<td>→ EXPLORE (chat save, room open)</td>
+</tr>
+<tr>
+<td>Chats tab se resume</td>
+<td>✅ Possible</td>
+</tr>
+</tbody></table>
+<h3>Safe Zone se Bahar</h3>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>← Back</strong></td>
+<td>→ EXPLORE (session saved)</td>
+</tr>
+<tr>
+<td>Partner offline</td>
+<td>History read only</td>
+</tr>
+<tr>
+<td>Report/Block</td>
+<td>→ SEARCHING</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>9. Phase F — Coins &amp; Wallet</h1>
+<h2>F1. Coins Screen Kholna</h2>
+<table>
+<thead>
+<tr>
+<th>Entry Point</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Header coin pill</td>
+<td>Explore header</td>
+</tr>
+<tr>
+<td><strong>Upgrade</strong> button</td>
+<td>Explore header</td>
+</tr>
+<tr>
+<td>Profile → <strong>Coins</strong></td>
+<td>Profile tab</td>
+</tr>
+<tr>
+<td>Camera modal → <strong>Get Coins</strong></td>
+<td>Chat (leaves chat)</td>
+</tr>
+</tbody></table>
+<h2>F2. Coins Screen Actions</h2>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>← Back</strong></td>
+<td>→ Explore (wallet refresh)</td>
+</tr>
+<tr>
+<td><strong>Claim 1,000 Coins</strong></td>
+<td>API claim (agar unlocked)</td>
+</tr>
+<tr>
+<td>Buy package</td>
+<td>&quot;Deposit required&quot; dialog (IAP not wired)</td>
+</tr>
+</tbody></table>
+<h2>F3. Coins Economy</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Amount</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Welcome bonus (claim)</td>
+<td>+1,000</td>
+</tr>
+<tr>
+<td>Send photo/video</td>
+<td>-50</td>
+</tr>
+<tr>
+<td>Send gift</td>
+<td>-50 to -500</td>
+</tr>
+<tr>
+<td>Receive gift</td>
+<td>+amount</td>
+</tr>
+<tr>
+<td>Simulated purchase</td>
+<td>User-defined</td>
+</tr>
+</tbody></table>
+<h3>Welcome Bonus Unlock Flow</h3>
+<pre><code>New user registers
+    │
+    ▼
+Coins locked (can&#39;t claim yet)
+    │
+    ▼
+First chat → CONTINUE tap (agree)
+    │
+    ▼
+unlock-welcome API
+    │
+    ▼
+Coins Screen → Claim 1,000 Coins
+</code></pre>
+<hr>
+<h1>10. Phase G — Profile &amp; Verification</h1>
+<h2>G1. Verification Flow</h2>
+<pre><code>Profile Tab → [Verify]
+    │
+    ▼
+Verification Modal (full screen)
+    ├── Phone number (e.g. 03001234567)
+    ├── ID card photo (image picker)
+    └── Selfie (camera)
+    │
+    ▼
+[Submit] → POST /api/auth/verify
+    │
+    ▼
+is_verified = true
+avatar_uri = selfie
+    │
+    ▼
+✅ Verified badge profile + chat mein
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>← Back</strong></td>
+<td>→ Profile tab</td>
+</tr>
+<tr>
+<td><strong>Submit</strong></td>
+<td>API call → success → modal close</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>11. Phase H — Chats History Tab</h1>
+<pre><code>EXPLORE → Chats Tab
+    │
+    ├── AsyncStorage se sessions load
+    ├── Har session: naam, preview, date, online status
+    │
+    └── [Tap session]
+         ├── reconnectToPeer() API
+         ├── Messages load
+         └── → CHAT
+              ├── Live room + online → full chat
+              ├── Offline → history + alert
+              └── AI chat → local history
+</code></pre>
+<h3>Auto-Save (Background)</h3>
+<p>ChatScreen har 500ms debounce ke baad session save karta hai:</p>
+<ul>
+<li>Messages</li>
+<li>Friend info</li>
+<li><code>isLocked: true</code> agar Safe Zone</li>
+</ul>
+<hr>
+<h1>12. Phase I — Settings &amp; Sidebar</h1>
+<h2>I1. Sidebar Open Karna</h2>
+<pre><code>Explore → [☰ Menu] → Sidebar overlay
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Menu Item</th>
+<th>Press par</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>How it Works</strong></td>
+<td>How it Works modal</td>
+</tr>
+<tr>
+<td><strong>Settings</strong></td>
+<td>Settings modal</td>
+</tr>
+<tr>
+<td><strong>Invite Friends</strong></td>
+<td>Native Share sheet</td>
+</tr>
+<tr>
+<td><strong>About TalkieNest</strong></td>
+<td>About modal</td>
+</tr>
+<tr>
+<td><strong>Logout</strong></td>
+<td>Logout confirmation modal</td>
+</tr>
+</tbody></table>
+<h2>I2. Settings Modal</h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Storage</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Notifications toggle</td>
+<td>Local only</td>
+</tr>
+<tr>
+<td>Sound effects toggle</td>
+<td>Local only</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Close</strong></td>
+<td>Modal band</td>
+</tr>
+</tbody></table>
+<h2>I3. How it Works Modal</h2>
+<p>App rules explain karta hai (timer, Safe Zone, coins, etc.)</p>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Got it</strong></td>
+<td>Modal band</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>13. Phase J — Logout &amp; Exit</h1>
+<pre><code>Sidebar → Logout
+    │
+    ▼
+Logout Confirmation Modal
+    ├── Cancel → Sidebar/Explore
+    └── Logout
+         ├── JWT clear (secure store)
+         ├── Socket disconnect
+         ├── Profile clear
+         └── → WELCOME
+</code></pre>
+<hr>
+<h1>14. Complete Button → Screen Reference</h1>
+<h2>Auth Screens</h2>
+<table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>Button</th>
+<th>→ Goes To</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Welcome</td>
+<td>Sign Up</td>
+<td>SIGNUP</td>
+</tr>
+<tr>
+<td>Welcome</td>
+<td>Login</td>
+<td>LOGIN</td>
+</tr>
+<tr>
+<td>Login</td>
+<td>← Back</td>
+<td>WELCOME</td>
+</tr>
+<tr>
+<td>Login</td>
+<td>Enter the Nest</td>
+<td>EXPLORE</td>
+</tr>
+<tr>
+<td>Login</td>
+<td>Create account</td>
+<td>SIGNUP</td>
+</tr>
+<tr>
+<td>Signup</td>
+<td>← Back</td>
+<td>WELCOME</td>
+</tr>
+<tr>
+<td>Signup</td>
+<td>Create Account</td>
+<td>EXPLORE</td>
+</tr>
+<tr>
+<td>Signup</td>
+<td>Login</td>
+<td>LOGIN</td>
+</tr>
+</tbody></table>
+<h2>Explore Hub</h2>
+<table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>Button</th>
+<th>→ Goes To</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Explore (Nest)</td>
+<td>Start Searching</td>
+<td>SEARCHING</td>
+</tr>
+<tr>
+<td>Explore (Chats)</td>
+<td>Find someone now</td>
+<td>SEARCHING</td>
+</tr>
+<tr>
+<td>Explore (Chats)</td>
+<td>Chat row tap</td>
+<td>CHAT</td>
+</tr>
+<tr>
+<td>Explore</td>
+<td>Coin pill / Upgrade</td>
+<td>Coins overlay</td>
+</tr>
+<tr>
+<td>Explore</td>
+<td>Sidebar → Logout confirm</td>
+<td>WELCOME</td>
+</tr>
+<tr>
+<td>Coins</td>
+<td>← Back</td>
+<td>EXPLORE</td>
+</tr>
+<tr>
+<td>Chat Invite</td>
+<td>Connect now</td>
+<td>SEARCHING</td>
+</tr>
+<tr>
+<td>Chat Invite</td>
+<td>Later</td>
+<td>EXPLORE (same)</td>
+</tr>
+</tbody></table>
+<h2>Searching &amp; Chat</h2>
+<table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>Button</th>
+<th>→ Goes To</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Searching</td>
+<td>Cancel Search</td>
+<td>EXPLORE</td>
+</tr>
+<tr>
+<td>Searching</td>
+<td>match_found (auto)</td>
+<td>CHAT</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>← Back</td>
+<td>EXPLORE</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>SKIP</td>
+<td>SEARCHING</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>Report / Block</td>
+<td>SEARCHING</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>Extension: Leave</td>
+<td>SEARCHING</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>session_wiped (auto)</td>
+<td>SEARCHING</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>15. Socket Events → Screen Changes</h1>
+<table>
+<thead>
+<tr>
+<th>Socket Event</th>
+<th>Kab Fire Hota Hai</th>
+<th>Screen Change</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>chat_invite</code></td>
+<td>Friend online + free</td>
+<td>Modal on EXPLORE</td>
+</tr>
+<tr>
+<td><code>match_found</code></td>
+<td>Queue mein pair mila</td>
+<td>SEARCHING → CHAT</td>
+</tr>
+<tr>
+<td><code>session_wiped</code></td>
+<td>Skip/timeout</td>
+<td>CHAT → SEARCHING</td>
+</tr>
+<tr>
+<td><code>room_unavailable</code></td>
+<td>Room expire</td>
+<td>CHAT → SEARCHING</td>
+</tr>
+</tbody></table>
+<h3>Screen Change NAHI (sirf state update)</h3>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>presence_update</code></td>
+<td>Online count update</td>
+</tr>
+<tr>
+<td><code>timer_tick</code></td>
+<td>Timer countdown</td>
+</tr>
+<tr>
+<td><code>new_message</code></td>
+<td>Naya message dikhe</td>
+</tr>
+<tr>
+<td><code>session_locked</code></td>
+<td>Safe Zone ON</td>
+</tr>
+<tr>
+<td><code>peer_continue_request</code></td>
+<td>&quot;Peer wants to continue&quot;</td>
+</tr>
+<tr>
+<td><code>typing</code></td>
+<td>Typing indicator</td>
+</tr>
+<tr>
+<td><code>gift_sent</code> / <code>coins_updated</code></td>
+<td>Balance update</td>
+</tr>
+<tr>
+<td><code>error_message</code></td>
+<td>Error banner (e.g. digits blocked)</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>16. Hardware Back Button Behavior</h1>
+<table>
+<thead>
+<tr>
+<th>Current State</th>
+<th>Back Button</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Chat invite modal open</td>
+<td>Modal band</td>
+</tr>
+<tr>
+<td>SEARCHING</td>
+<td>→ EXPLORE</td>
+</tr>
+<tr>
+<td>LOGIN</td>
+<td>→ WELCOME</td>
+</tr>
+<tr>
+<td>SIGNUP</td>
+<td>→ WELCOME</td>
+</tr>
+<tr>
+<td>Explore overlays (coins, sidebar, modals)</td>
+<td>Overlay band (ExploreScreen handle)</td>
+</tr>
+<tr>
+<td>CHAT</td>
+<td>Android default (app minimize)</td>
+</tr>
+<tr>
+<td>EXPLORE (no overlay)</td>
+<td>Android default</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>17. Use Case Diagrams</h1>
+<h2>17.1 Overall App Use Case Diagram</h2>
+<pre><code class="language-mermaid">flowchart TB
+    subgraph Actor[&quot;👤 User&quot;]
+        U((User))
+    end
+
+    subgraph Auth[&quot;Authentication&quot;]
+        UC1[Register Account]
+        UC2[Login]
+        UC3[Logout]
+    end
+
+    subgraph Match[&quot;Matching&quot;]
+        UC4[Start Search]
+        UC5[Cancel Search]
+        UC6[Accept Chat Invite]
+    end
+
+    subgraph Chat[&quot;Chatting&quot;]
+        UC7[Send Message]
+        UC8[Send Photo]
+        UC9[Send Gift]
+        UC10[Play Truth/Dare]
+        UC11[Continue Chat]
+        UC12[Skip Chat]
+        UC13[Report User]
+        UC14[Block User]
+    end
+
+    subgraph Profile[&quot;Profile&quot;]
+        UC15[Edit Profile]
+        UC16[Verify Identity]
+        UC17[View Chat History]
+        UC18[Resume Chat]
+    end
+
+    subgraph Economy[&quot;Coins&quot;]
+        UC19[View Wallet]
+        UC20[Claim Welcome Bonus]
+        UC21[Buy Coins]
+    end
+
+    U --&gt; UC1 &amp; UC2 &amp; UC3
+    U --&gt; UC4 &amp; UC5 &amp; UC6
+    U --&gt; UC7 &amp; UC8 &amp; UC9 &amp; UC10 &amp; UC11 &amp; UC12 &amp; UC13 &amp; UC14
+    U --&gt; UC15 &amp; UC16 &amp; UC17 &amp; UC18
+    U --&gt; UC19 &amp; UC20 &amp; UC21
+</code></pre>
+<hr>
+<h2>17.2 Screen Transition Flow (Press → Screen)</h2>
+<pre><code class="language-mermaid">stateDiagram-v2
+    [*] --&gt; Welcome
+
+    Welcome --&gt; Signup: Sign Up
+    Welcome --&gt; Login: Login
+
+    Signup --&gt; Welcome: Back
+    Signup --&gt; Explore: Create Account
+    Signup --&gt; Login: Login link
+
+    Login --&gt; Welcome: Back
+    Login --&gt; Explore: Enter the Nest
+    Login --&gt; Signup: Create account
+
+    Explore --&gt; Searching: Start Searching
+    Explore --&gt; Searching: Find someone now
+    Explore --&gt; Searching: Chat invite Connect
+    Explore --&gt; Chat: Resume saved chat
+    Explore --&gt; Welcome: Logout
+
+    Searching --&gt; Explore: Cancel Search
+    Searching --&gt; Chat: match_found
+
+    Chat --&gt; Explore: Back
+    Chat --&gt; Searching: SKIP
+    Chat --&gt; Searching: Report/Block
+    Chat --&gt; Searching: Leave chat
+    Chat --&gt; Searching: session_wiped
+</code></pre>
+<hr>
+<h2>17.3 Authentication Flow Diagram</h2>
+<pre><code class="language-mermaid">sequenceDiagram
+    actor User
+    participant W as Welcome
+    participant S as Signup/Login
+    participant API as Backend API
+    participant E as Explore
+
+    User-&gt;&gt;W: App open
+    W-&gt;&gt;User: Show Sign Up / Login
+
+    alt Sign Up
+        User-&gt;&gt;S: Fill form + Create Account
+        S-&gt;&gt;API: POST /api/auth/register
+        API--&gt;&gt;S: JWT + user profile
+    else Login
+        User-&gt;&gt;S: Name + Password + Enter the Nest
+        S-&gt;&gt;API: POST /api/auth/login
+        API--&gt;&gt;S: JWT + user profile
+    end
+
+    S-&gt;&gt;S: Save JWT (secure store)
+    S-&gt;&gt;API: Socket connect
+    S-&gt;&gt;E: Navigate to Explore
+    E-&gt;&gt;User: Nest tab — Start Searching
+</code></pre>
+<hr>
+<h2>17.4 Matching Flow Diagram</h2>
+<pre><code class="language-mermaid">flowchart TD
+    A[Explore — Nest Tab] --&gt;|Start Searching| B[Searching Screen]
+    B --&gt;|Cancel Search| A
+    B --&gt;|join_queue socket| C{Match in ~6 sec?}
+
+    C --&gt;|Real user found| D[P2P Chat]
+    C --&gt;|No user online| E[AI Fallback]
+    C --&gt;|Server down| F[Local Mock Chat]
+
+    E --&gt; G[AI Chat]
+    F --&gt; G
+
+    D --&gt; H{90 sec timer}
+    G --&gt; H
+
+    H --&gt;|Both CONTINUE| I[Safe Zone]
+    H --&gt;|SKIP| B
+    H --&gt;|Timeout| B
+    H --&gt;|+5 min extension| H
+
+    I --&gt;|Back| A
+    I --&gt;|Saved in Chats tab| J[Resume later]
+    J --&gt;|Tap session| D
+</code></pre>
+<hr>
+<h2>17.5 Chat Session Use Case Diagram</h2>
+<pre><code class="language-mermaid">flowchart LR
+    subgraph ChatScreen[&quot;💬 Chat Screen&quot;]
+        direction TB
+        H1[Header: Back / Friend Profile / Menu]
+        H2[Timer: 90s countdown]
+        H3[Action Bar: SKIP | CONTINUE]
+        H4[Messages Area]
+        H5[Input: + Gift Game | Camera | Send]
+    end
+
+    H1 --&gt;|Back| EXPLORE[Explore Screen]
+    H1 --&gt;|Friend tap| MODAL1[Friend Profile Modal]
+    H1 --&gt;|⋮ Menu| MODAL2[Report / Block]
+
+    H3 --&gt;|SKIP| SEARCH[Searching Screen]
+    H3 --&gt;|CONTINUE| SAFE[Safe Zone]
+
+    H5 --&gt;|Gift| GIFT[Gift Modal → 50+ coins]
+    H5 --&gt;|Game| GAME[Truth/Dare message]
+    H5 --&gt;|Camera| CAM[Camera → Preview → 50 coins]
+    H5 --&gt;|Send| MSG[Text message]
+
+    H2 --&gt;|0 sec| EXT[Extension Modal]
+    EXT --&gt;|+5 min| H2
+    EXT --&gt;|Leave| SEARCH
+
+    MODAL2 --&gt;|Report/Block| SEARCH
+</code></pre>
+<hr>
+<h2>17.6 Explore Hub Tab Diagram</h2>
+<pre><code class="language-mermaid">flowchart TB
+    subgraph Explore[&quot;🏠 Explore Screen&quot;]
+        direction TB
+        HDR[Header: ☰ Menu | Coins | Upgrade]
+        TABS[Bottom Tabs]
+
+        subgraph NestTab[&quot;Nest Tab&quot;]
+            N1[Online Count]
+            N2[Streak 🔥]
+            N3[Start Searching →]
+        end
+
+        subgraph ProfileTab[&quot;Profile Tab&quot;]
+            P1[Avatar / Name / Talkie ID]
+            P2[Coins | Chats shortcuts]
+            P3[Verify →]
+            P4[Update Profile →]
+        end
+
+        subgraph ChatsTab[&quot;Chats Tab&quot;]
+            C1[Saved sessions list]
+            C2[Tap → Resume Chat]
+            C3[Empty: Find someone now →]
+        end
+    end
+
+    HDR --&gt;|☰| SIDEBAR[Sidebar Menu]
+    HDR --&gt;|Coins| COINS[Coins Wallet]
+    TABS --&gt; NestTab
+    TABS --&gt; ProfileTab
+    TABS --&gt; ChatsTab
+
+    N3 --&gt; SEARCHING[Searching Screen]
+    C2 --&gt; CHAT[Chat Screen]
+    C3 --&gt; SEARCHING
+    P3 --&gt; VERIFY[Verification Modal]
+    P4 --&gt; EDIT[Edit Profile Modal]
+
+    SIDEBAR --&gt; HOW[How it Works]
+    SIDEBAR --&gt; SET[Settings]
+    SIDEBAR --&gt; ABOUT[About]
+    SIDEBAR --&gt; LOGOUT[Logout → Welcome]
+</code></pre>
+<hr>
+<h2>17.7 Coins Use Case Diagram</h2>
+<pre><code class="language-mermaid">flowchart TD
+    subgraph Entry[&quot;Coins Screen Entry Points&quot;]
+        E1[Header Coin Pill]
+        E2[Upgrade Button]
+        E3[Profile → Coins]
+        E4[Chat Camera → Get Coins]
+    end
+
+    Entry --&gt; COINS[Coins Wallet Screen]
+
+    COINS --&gt; VIEW[View Balance + History]
+    COINS --&gt; CLAIM[Claim 1,000 Welcome Bonus]
+    COINS --&gt; BUY[Buy Package]
+
+    CLAIM --&gt;|Needs unlock| CHAT[First chat CONTINUE tap]
+    CHAT --&gt; UNLOCK[unlock-welcome API]
+    UNLOCK --&gt; CLAIM
+
+    BUY --&gt; DEPOSIT[Deposit Required Dialog]
+
+    subgraph Spend[&quot;Spending in Chat&quot;]
+        S1[Photo: -50 coins]
+        S2[Gift: -50 to -500]
+    end
+
+    COINS -.-&gt;|Back| EXPLORE[Explore Screen]
+</code></pre>
+<hr>
+<h2>17.8 Safe Zone Decision Diagram</h2>
+<pre><code class="language-mermaid">flowchart TD
+    START[Chat Opens — 90s Timer] --&gt; CHAT[Users Chat]
+    CHAT --&gt; DECISION{Decision Time}
+
+    DECISION --&gt;|User A: CONTINUE| WAIT[Waiting for User B]
+    DECISION --&gt;|Either: SKIP| WIPE[Session Wiped]
+    DECISION --&gt;|Timer = 0| EXT{Extensions left?}
+
+    WAIT --&gt;|User B: CONTINUE| SAFE[🔒 Safe Zone]
+    WAIT --&gt;|User B: SKIP| WIPE
+
+    EXT --&gt;|Yes: +5 min| CHAT
+    EXT --&gt;|No| WIPE
+
+    SAFE --&gt; PERSIST[Chat Saved Locally]
+    SAFE --&gt; UNLOCK[Welcome Bonus Unlock]
+    PERSIST --&gt; RESUME[Chats Tab → Resume Anytime]
+
+    WIPE --&gt; SEARCH[→ Searching Screen]
+</code></pre>
+<hr>
+<h2>17.9 Complete User Journey (End-to-End)</h2>
+<pre><code class="language-mermaid">journey
+    title TalkieNest — First Time User Journey
+    section Onboarding
+      Open app: 5: User
+      Sign Up form fill: 4: User
+      Create Account: 5: User
+    section First Match
+      See Explore hub: 5: User
+      Start Searching: 5: User
+      Wait for match: 3: User, System
+      Chat opens: 5: User, System
+    section First Chat
+      Send messages: 5: User
+      See 90s timer: 4: User
+      Tap CONTINUE: 5: User
+      Peer agrees: 5: User, System
+      Safe Zone unlocked: 5: User
+    section After Chat
+      Back to Explore: 5: User
+      See chat in Chats tab: 5: User
+      Claim welcome coins: 5: User
+</code></pre>
+<hr>
+<h2>17.10 Socket-Driven Screen Changes</h2>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant U as User (Mobile)
+    participant S as Socket Server
+    participant P as Peer / AI
+
+    Note over U: EXPLORE Screen
+    S-&gt;&gt;U: chat_invite
+    U-&gt;&gt;U: Show invite modal
+    U-&gt;&gt;U: Connect now → SEARCHING
+
+    U-&gt;&gt;S: join_queue
+    S-&gt;&gt;S: Pair users
+    S-&gt;&gt;U: match_found
+    U-&gt;&gt;U: → CHAT Screen
+
+    U-&gt;&gt;S: join_room
+    S-&gt;&gt;U: timer_tick (90...0)
+    U-&gt;&gt;S: send_message
+    S-&gt;&gt;P: new_message relay
+
+    U-&gt;&gt;S: decision(agree)
+    S-&gt;&gt;U: peer_continue_request
+    P-&gt;&gt;S: decision(agree)
+    S-&gt;&gt;U: session_locked
+    U-&gt;&gt;U: Safe Zone ON
+
+    alt Skip
+        U-&gt;&gt;S: decision(skip)
+        S-&gt;&gt;U: session_wiped
+        U-&gt;&gt;U: → SEARCHING
+    end
+</code></pre>
+<hr>
+<p><strong>End of TalkieNest Workflow Documentation</strong></p>
+<p><em>Har screen, har button, har transition — A to Z complete.</em><br><em>Generated for Talkie_Nest project — July 2026</em></p>
+
+</body>
+</html>

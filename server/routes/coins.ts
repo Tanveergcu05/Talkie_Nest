@@ -36,6 +36,19 @@ router.post('/claim-welcome', authMiddleware, async (req, res) => {
   res.json({ balance: result.balance, ...wallet });
 });
 
+router.get('/daily-reward', authMiddleware, async (req, res) => {
+  const status = await coinService.getDailyRewardStatus(req.user!.id);
+  res.json(status);
+});
+
+router.post('/daily-reward', authMiddleware, async (req, res) => {
+  const result = await coinService.claimDailyReward(req.user!.id);
+  if (!result.ok) {
+    return res.status(400).json({ error: result.error, balance: result.balance, streak: result.streak });
+  }
+  res.json(result);
+});
+
 router.post('/load', authMiddleware, async (req, res) => {
   const amount = req.body.amount || 500;
   const balance = await coinService.loadCoins(req.user!.id, amount);
