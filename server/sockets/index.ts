@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import { verifyToken, AuthUser } from '../middleware/auth.js';
 import { env } from '../config/env.js';
+import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
@@ -92,7 +93,10 @@ async function notifyOfflineUsersViaPush(onlineFreeIds: string[]) {
     await pushService.sendThrottledPush(userId, {
       title: 'TalkieNest',
       body: 'People are online and ready to chat. Jump back in!',
-      data: { type: 'chat_invite' },
+      data: {
+        type: 'chat_invite',
+        message: 'People are online and ready to chat. Jump back in!',
+      },
     });
   }
 }
@@ -153,11 +157,14 @@ async function deliverMatch(
 }
 
 export function setupSockets(io: Server): void {
-  io.use((socket: AuthedSocket, next) => {
+  io.use(async (socket: AuthedSocket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.toString().replace('Bearer ', '');
     if (!token) return next(new Error('Unauthorized'));
     const user = verifyToken(token);
     if (!user) return next(new Error('Invalid token'));
+    if (await isUserFlagged(user.id)) {
+      return next(new Error(ACCOUNT_RESTRICTED_MESSAGE));
+    }
     socket.user = user;
     next();
   });
@@ -182,10 +189,9 @@ export function setupSockets(io: Server): void {
     })();
 
     socket.on('join_queue', async () => {
-      if (await chatService.isUserFlagged(userId)) {
-        socket.emit('account_restricted', {
-          message: 'Your account is restricted due to reports from other users. Contact support if you think this is a mistake.',
-        });
+      if (await isUserFlagged(userId)) {
+        socket.emit('account_restricted', { message: ACCOUNT_RESTRICTED_MESSAGE });
+        socket.disconnect(true);
         return;
       }
       await matchService.setUserOnline(userId, socket.id);
@@ -236,14 +242,22 @@ export function setupSockets(io: Server): void {
     });
 
     socket.on('join_room', async ({ roomId }: { roomId: string }) => {
-      socket.join(roomId);
-      socket.roomId = roomId;
-      await matchService.setUserBusy(userId);
+      if (!roomId || typeof roomId !== 'string') {
+        socket.emit('error_message', { error: 'Invalid room' });
+        return;
+      }
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) {
         socket.emit('room_unavailable', { roomId });
         return;
       }
+      if (!chatService.isChatParticipant(chat, userId)) {
+        socket.emit('error_message', { error: 'Not authorized for this room' });
+        return;
+      }
+      socket.join(roomId);
+      socket.roomId = roomId;
+      await matchService.setUserBusy(userId);
       const messages = await chatService.getMessagesForChat(chat.id, userId);
       socket.emit('chat_history', { messages });
       if (chat.is_locked) {
@@ -275,6 +289,10 @@ export function setupSockets(io: Server): void {
       }
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) return;
+      if (!chatService.isChatParticipant(chat, userId)) {
+        socket.emit('error_message', { error: 'Not authorized for this room' });
+        return;
+      }
 
       const replySnippet = replyTo?.id
         ? {
@@ -316,6 +334,10 @@ export function setupSockets(io: Server): void {
     socket.on('decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) return;
+      if (!chatService.isChatParticipant(chat, userId)) {
+        socket.emit('error_message', { error: 'Not authorized for this room' });
+        return;
+      }
 
       if (decision === 'skip') {
         const peerId = chatService.peerIdFromChat(chat, userId);
@@ -350,6 +372,10 @@ export function setupSockets(io: Server): void {
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat || chat.mode !== 'p2p') {
         socket.emit('error_message', { error: 'Gifts only work with real people in chat' });
+        return;
+      }
+      if (!chatService.isChatParticipant(chat, userId)) {
+        socket.emit('error_message', { error: 'Not authorized for this room' });
         return;
       }
       const receiverId = chatService.peerIdFromChat(chat, userId);

@@ -29,14 +29,26 @@ export const env = {
   adminKey: process.env.ADMIN_KEY || 'talkienest-admin-dev',
   corsOrigin: process.env.CORS_ORIGIN || '',
   trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
+  /** Android app package name — must match Play Console (e.g. com.talkienest.app). */
+  googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.talkienest.app',
+  /** Path to Google Play service account JSON for receipt verification. */
+  googlePlayServiceAccountPath: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_PATH || '',
+  /** Inline service account JSON (alternative to PATH — useful in container secrets). */
+  googlePlayServiceAccountJson: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '',
 };
 
 requireProductionSecret('JWT_SECRET', env.jwtSecret, 32);
 requireProductionSecret('ADMIN_KEY', env.adminKey, 16);
 
+if (env.nodeEnv === 'production' && !env.corsOrigin.trim()) {
+  throw new Error('CORS_ORIGIN must be set to one or more allowed origins in production');
+}
+
 export function getCorsOrigins(): string[] | true {
-  if (env.nodeEnv !== 'production' || !env.corsOrigin.trim()) {
-    return true;
+  if (env.nodeEnv !== 'production') return true;
+  const origins = env.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+  if (origins.length === 0) {
+    throw new Error('CORS_ORIGIN must include at least one origin in production');
   }
-  return env.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+  return origins;
 }

@@ -2,10 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY_PREFIX = '@talkienest_profile_';
 
+/** Offline cache mirrors server profile fields — server is always the source of truth. */
 export interface LocalProfileExtras {
   avatarUri?: string;
   interests?: string[];
   isVerified?: boolean;
+  syncedAt?: string;
 }
 
 export async function getLocalProfile(userId: string): Promise<LocalProfileExtras> {
@@ -18,7 +20,21 @@ export async function getLocalProfile(userId: string): Promise<LocalProfileExtra
   }
 }
 
+/** Replace local cache with server snapshot (no stale merge). */
+export async function syncLocalProfileFromServer(
+  userId: string,
+  server: LocalProfileExtras,
+): Promise<void> {
+  const snapshot: LocalProfileExtras = {
+    avatarUri: server.avatarUri,
+    interests: server.interests,
+    isVerified: server.isVerified,
+    syncedAt: new Date().toISOString(),
+  };
+  await AsyncStorage.setItem(`${KEY_PREFIX}${userId}`, JSON.stringify(snapshot));
+}
+
+/** Persist after a successful server save — same shape as sync. */
 export async function saveLocalProfile(userId: string, data: LocalProfileExtras): Promise<void> {
-  const existing = await getLocalProfile(userId);
-  await AsyncStorage.setItem(`${KEY_PREFIX}${userId}`, JSON.stringify({ ...existing, ...data }));
+  await syncLocalProfileFromServer(userId, data);
 }

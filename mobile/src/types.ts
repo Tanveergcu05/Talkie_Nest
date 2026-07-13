@@ -53,7 +53,7 @@ export interface ChatMessage {
   sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
-  type?: 'text' | 'image' | 'view-once';
+  type?: 'text' | 'image' | 'video' | 'view-once';
   mediaType?: 'image' | 'video';
   viewOnceState?: 'unread' | 'viewed';
   readAt?: string;
@@ -76,4 +76,11 @@ export interface SavedChatSession {
   isAiChat?: boolean;
   /** True when both users agreed to Safe Zone (server room stays open). */
   isLocked?: boolean;
+}
+
+/** Deep-link style navigation into Explore tabs (push notifications, gifts, etc.). */
+export interface ExploreIntent {
+  tab?: 'explore' | 'profile' | 'chats';
+  openCoins?: boolean;
+  verificationMessage?: string;
 }

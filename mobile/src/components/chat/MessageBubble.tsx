@@ -5,6 +5,7 @@ import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck } from 'luci
 import { ChatMessage } from '../../types';
 import { colors } from '../../theme';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
+import AvVideo from './AvVideo';
 
 interface Props {
   message: ChatMessage;
@@ -45,6 +46,20 @@ function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['rep
   );
 }
 
+function ChatMedia({ uri, isVideo }: { uri: string; isVideo: boolean }) {
+  if (isVideo) {
+    return (
+      <AvVideo
+        uri={uri}
+        style={styles.chatImage}
+        resizeMode="cover"
+        useNativeControls
+      />
+    );
+  }
+  return <Image source={{ uri }} style={styles.chatImage} resizeMode="cover" />;
+}
+
 export default function MessageBubble({
   message, theme = DEFAULT_CHAT_THEME, isSelected,
   selectionMode, onOpenViewOnce, onLongPress, onPress,
@@ -60,19 +75,12 @@ export default function MessageBubble({
   const isUser = message.sender === 'user';
   const opened = isViewOnceOpened(message);
 
-  if (message.type === 'image') {
-    const isVideo = message.mediaType === 'video';
+  if (message.type === 'image' || message.type === 'video') {
+    const isVideo = message.type === 'video' || message.mediaType === 'video';
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress}>
         <View style={[styles.col, isUser ? styles.right : styles.left, isSelected && styles.selected]}>
-          {isVideo ? (
-            <View style={[styles.chatImage, styles.videoPlaceholder]}>
-              <Play size={32} color="#fff" fill="#fff" />
-              <Text style={styles.videoLabel}>Video</Text>
-            </View>
-          ) : (
-            <Image source={{ uri: message.text }} style={styles.chatImage} resizeMode="cover" />
-          )}
+          <ChatMedia uri={message.text} isVideo={isVideo} />
           {!selectionMode && <MessageMeta message={message} theme={theme} />}
         </View>
       </Pressable>
@@ -88,9 +96,7 @@ export default function MessageBubble({
           <View style={[styles.col, styles.right, isSelected && styles.selected]}>
             <View style={styles.viewOncePreviewWrap}>
               {isVideo ? (
-                <View style={[styles.chatImage, styles.videoPlaceholder]}>
-                  <Play size={28} color="#fff" fill="#fff" />
-                </View>
+                <AvVideo uri={message.text} style={styles.chatImage} resizeMode="cover" useNativeControls />
               ) : (
                 <Image source={{ uri: message.text }} style={styles.chatImage} resizeMode="cover" />
               )}
@@ -233,10 +239,6 @@ const styles = StyleSheet.create({
     width: 200, height: 200, borderRadius: 16,
     borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
   },
-  videoPlaceholder: {
-    backgroundColor: colors.rose50, alignItems: 'center', justifyContent: 'center', gap: 6,
-  },
-  videoLabel: { color: colors.textGray, fontSize: 11, fontWeight: '700' },
   viewOncePreviewWrap: { position: 'relative' },
   viewOnceBadge: {
     position: 'absolute', bottom: 8, left: 8,

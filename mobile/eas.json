@@ -36,7 +36,8 @@
       "env": {
         "APP_VARIANT": "preview",
         "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com",
-        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy"
+        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy",
+        "GOOGLE_SERVICES_JSON": "./google-services.json"
       }
     },
     "production": {
@@ -53,7 +54,8 @@
       "env": {
         "APP_VARIANT": "production",
         "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com",
-        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy"
+        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy",
+        "GOOGLE_SERVICES_JSON": "./google-services.json"
       }
     }
   },

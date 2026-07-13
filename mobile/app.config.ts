@@ -21,9 +21,13 @@ export default ({ config }: ConfigContext) => ({
     supportsTablet: true,
     bundleIdentifier: 'com.talkienest.app',
     buildNumber: process.env.IOS_BUILD_NUMBER ?? '1',
+    ...(process.env.GOOGLE_SERVICES_PLIST
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_PLIST }
+      : {}),
     infoPlist: {
-      NSCameraUsageDescription: 'TalkieNest uses the camera for profile photos and identity verification.',
+      NSCameraUsageDescription: 'TalkieNest uses the camera for profile photos, chat media, and identity verification.',
       NSPhotoLibraryUsageDescription: 'TalkieNest uses your photo library to set a profile picture.',
+      NSMicrophoneUsageDescription: 'TalkieNest uses the microphone when you record videos in chat.',
     },
     config: {
       usesNonExemptEncryption: false,
@@ -48,12 +52,15 @@ export default ({ config }: ConfigContext) => ({
       'CAMERA',
       'READ_MEDIA_IMAGES',
       'VIBRATE',
+      'POST_NOTIFICATIONS',
     ],
   },
   web: {
     favicon: './assets/favicon.png',
   },
   plugins: [
+    'react-native-iap',
+    'expo-video',
     'expo-secure-store',
     'expo-status-bar',
     [
@@ -82,6 +89,8 @@ export default ({ config }: ConfigContext) => ({
     appVariant: variant,
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     privacyPolicyUrl: process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? '',
+    billingTestMode: process.env.EXPO_PUBLIC_BILLING_TEST_MODE === 'true'
+      || process.env.EXPO_PUBLIC_BILLING_TEST_MODE === '1',
     eas: {
       projectId: process.env.EAS_PROJECT_ID ?? config.extra?.eas?.projectId,
     },

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { authRateLimiter } from '../middleware/rateLimit.js';
+import { authRateLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
+import { sendRouteError } from '../middleware/errors.js';
+import { ACCOUNT_RESTRICTED_MESSAGE } from '../services/accountService.js';
 import * as authService from '../services/authService.js';
 import * as verificationService from '../services/verificationService.js';
 import * as pushService from '../services/pushService.js';
@@ -39,6 +41,9 @@ router.post('/login', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Login failed';
     console.error('Login error:', err);
+    if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
+      return res.status(403).json({ error: msg, restricted: true });
+    }
     res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
   }
 });
@@ -79,16 +84,15 @@ router.post('/push-token', authMiddleware, async (req, res) => {
   }
 });
 
-router.post('/verify', authMiddleware, async (req, res) => {
+router.post('/verify', authMiddleware, verificationRateLimiter, async (req, res) => {
   try {
     const { phone, idCardBase64, selfieBase64 } = req.body;
     const result = await verificationService.submitVerification(req.user!.id, {
       phone, idCardBase64, selfieBase64,
     });
     res.json(result);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Verification failed';
-    res.status(400).json({ error: msg });
+  } catch (err) {
+    sendRouteError(res, err, 'Verification failed');
   }
 });
 

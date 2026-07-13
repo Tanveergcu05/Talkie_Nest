@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
+import { adminRateLimiter } from '../middleware/rateLimit.js';
 import * as adminService from '../services/adminService.js';
 
 const router = Router();
@@ -19,6 +20,7 @@ function parseBool(val: unknown): boolean | undefined {
 }
 
 router.use(adminGuard);
+router.use(adminRateLimiter);
 
 router.get('/stats', async (_req, res) => {
   res.json(await adminService.getStats());
@@ -101,6 +103,18 @@ router.post('/users/:userId/unverify', async (req, res) => {
   const ok = await adminService.setUserVerified(req.params.userId, false);
   if (!ok) return res.status(404).json({ error: 'User not found' });
   res.json({ ok: true });
+});
+
+router.post('/users/:userId/reject-verification', async (req, res) => {
+  const ok = await adminService.rejectVerification(req.params.userId);
+  if (!ok) return res.status(404).json({ error: 'User not found' });
+  res.json({ ok: true });
+});
+
+router.get('/users/:userId/verification-docs', async (req, res) => {
+  const docs = await adminService.getVerificationDocs(req.params.userId);
+  if (!docs) return res.status(404).json({ error: 'User not found' });
+  res.json({ docs });
 });
 
 export default router;

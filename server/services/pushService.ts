@@ -57,7 +57,11 @@ export async function getPushableUserIds(excludeIds: string[] = []): Promise<str
   return result.rows.map((r) => r.id).filter((id) => !excludeIds.includes(id));
 }
 
-async function sendExpoPush(token: string, message: PushMessage): Promise<boolean> {
+async function sendExpoPush(
+  token: string,
+  message: PushMessage,
+  options?: { userId?: string },
+): Promise<boolean> {
   try {
     const res = await fetch(EXPO_PUSH_URL, {
       method: 'POST',
@@ -75,8 +79,16 @@ async function sendExpoPush(token: string, message: PushMessage): Promise<boolea
       }),
     });
     if (!res.ok) return false;
-    const json = (await res.json()) as { data?: { status?: string } };
-    return json.data?.status !== 'error';
+    const json = (await res.json()) as {
+      data?: { status?: string; message?: string; details?: { error?: string } };
+    };
+    if (json.data?.status === 'error') {
+      if (options?.userId && json.data.details?.error === 'DeviceNotRegistered') {
+        await savePushToken(options.userId, null);
+      }
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -86,7 +98,7 @@ async function sendExpoPush(token: string, message: PushMessage): Promise<boolea
 export async function sendPushToUser(userId: string, message: PushMessage): Promise<boolean> {
   const token = await getPushToken(userId);
   if (!token) return false;
-  return sendExpoPush(token, message);
+  return sendExpoPush(token, message, { userId });
 }
 
 /** Invite-style push with per-user throttle so users are not spammed. */

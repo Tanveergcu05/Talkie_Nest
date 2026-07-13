@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
+import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
 
 export interface AuthUser {
   id: string;
@@ -28,7 +29,7 @@ export function verifyToken(token: string): AuthUser | null {
   }
 }
 
-export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Unauthorized' });
@@ -37,6 +38,10 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
   const user = verifyToken(header.slice(7));
   if (!user) {
     res.status(401).json({ error: 'Invalid token' });
+    return;
+  }
+  if (await isUserFlagged(user.id)) {
+    res.status(403).json({ error: ACCOUNT_RESTRICTED_MESSAGE, restricted: true });
     return;
   }
   req.user = user;

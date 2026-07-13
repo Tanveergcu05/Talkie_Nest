@@ -1,21 +1,77 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
+import { coinsRateLimiter } from '../middleware/rateLimit.js';
+import { env } from '../config/env.js';
+import { validateCoinLoadAmount } from '../utils/validation.js';
+import { validateMediaRef } from '../utils/mediaValidation.js';
 import * as coinService from '../services/coinService.js';
 import * as chatService from '../services/chatService.js';
 import * as matchService from '../services/matchService.js';
 import { getIo } from '../sockets/io.js';
 
-const PHOTO_COST = 50;
+const MEDIA_COST = 50;
 const router = Router();
 
+router.use(coinsRateLimiter);
+
+async function handleSendMedia(req: Request, res: Response) {
+  const { roomId, imageRef, mediaRef, viewOnce, mediaType } = req.body;
+  const ref = String(mediaRef || imageRef || '').trim();
+  if (!roomId || typeof roomId !== 'string') return res.status(400).json({ error: 'roomId required' });
+  if (!ref) return res.status(400).json({ error: 'media required' });
+
+  const kind = mediaType === 'video' ? 'video' : 'image';
+  try {
+    validateMediaRef(ref, kind);
+  } catch (e: unknown) {
+    return res.status(400).json({ error: e instanceof Error ? e.message : 'Invalid media' });
+  }
+
+  const isViewOnce = !!viewOnce;
+  const spendLabel = kind === 'video'
+    ? (isViewOnce ? 'Sent view-once video' : 'Sent video')
+    : (isViewOnce ? 'Sent view-once photo' : 'Sent photo');
+
+  const { ok, balance } = await coinService.deductCoins(req.user!.id, MEDIA_COST, spendLabel);
+  if (!ok) return res.status(402).json({ error: 'Insufficient coins', balance });
+
+  const chat = await chatService.getChatByRoom(roomId);
+  if (!chat) return res.status(404).json({ error: 'Chat not found' });
+  if (!chatService.isChatParticipant(chat, req.user!.id)) {
+    return res.status(403).json({ error: 'Not a participant in this chat' });
+  }
+
+  const contentType = kind === 'video' ? 'video' : 'image';
+  const msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
+  const payload = {
+    id: msg.id,
+    sender: 'user' as const,
+    text: msg.text,
+    type: msg.type,
+    mediaType: msg.mediaType,
+    timestamp: msg.timestamp,
+  };
+
+  const io = getIo();
+  if (io) {
+    const peerId = chatService.peerIdFromChat(chat, req.user!.id);
+    if (peerId) {
+      const peerSid = await matchService.getSocketId(peerId);
+      if (peerSid) {
+        io.to(peerSid).emit('new_message', { ...payload, sender: 'matched' as const });
+      }
+    }
+  }
+
+  res.json({ message: payload, balance });
+}
+
 router.get('/balance', authMiddleware, async (req, res) => {
-  const wallet = await coinService.getWalletInfo(req.user!.id);
-  res.json(wallet);
+  res.json(await coinService.getWalletInfo(req.user!.id));
 });
 
 router.get('/history', authMiddleware, async (req, res) => {
-  const history = await coinService.getCoinHistory(req.user!.id);
-  res.json({ history });
+  res.json({ history: await coinService.getCoinHistory(req.user!.id) });
 });
 
 router.post('/unlock-welcome', authMiddleware, async (req, res) => {
@@ -37,8 +93,7 @@ router.post('/claim-welcome', authMiddleware, async (req, res) => {
 });
 
 router.get('/daily-reward', authMiddleware, async (req, res) => {
-  const status = await coinService.getDailyRewardStatus(req.user!.id);
-  res.json(status);
+  res.json(await coinService.getDailyRewardStatus(req.user!.id));
 });
 
 router.post('/daily-reward', authMiddleware, async (req, res) => {
@@ -50,55 +105,43 @@ router.post('/daily-reward', authMiddleware, async (req, res) => {
 });
 
 router.post('/load', authMiddleware, async (req, res) => {
-  const amount = req.body.amount || 500;
-  const balance = await coinService.loadCoins(req.user!.id, amount);
+  if (env.nodeEnv === 'production') {
+    return res.status(403).json({
+      error: 'Coin purchases are not available on this server. Use the in-app store with verified payment.',
+    });
+  }
+  const parsed = validateCoinLoadAmount(req.body?.amount);
+  if (parsed.ok === false) return res.status(400).json({ error: parsed.error });
+  const balance = await coinService.loadCoins(req.user!.id, parsed.amount);
   res.json({ balance, hasPurchased: true });
 });
 
-router.post('/send-image', authMiddleware, async (req, res) => {
-  const { roomId, imageRef, viewOnce } = req.body;
-  if (!roomId) return res.status(400).json({ error: 'roomId required' });
+router.post('/verify-purchase', authMiddleware, async (req, res) => {
+  const productId = String(req.body?.productId ?? '').trim();
+  const purchaseToken = String(req.body?.purchaseToken ?? '').trim();
+  const platform = req.body?.platform === 'ios' ? 'ios' : 'android';
+  const orderId = req.body?.orderId ? String(req.body.orderId).trim() : undefined;
 
-  const isViewOnce = !!viewOnce;
-  const { ok, balance } = await coinService.deductCoins(
-    req.user!.id,
-    PHOTO_COST,
-    isViewOnce ? 'Sent view-once photo' : 'Sent photo',
-  );
-  if (!ok) return res.status(402).json({ error: 'Insufficient coins', balance });
+  if (!productId) return res.status(400).json({ error: 'productId required' });
+  if (!purchaseToken) return res.status(400).json({ error: 'purchaseToken required' });
 
-  const chat = await chatService.getChatByRoom(roomId);
-  if (!chat) return res.status(404).json({ error: 'Chat not found' });
-
-  const msg = await chatService.saveMessage(
-    chat.id,
-    req.user!.id,
-    imageRef || 'Photo',
-    'image',
-    isViewOnce,
-  );
-  const payload = {
-    id: msg.id,
-    sender: 'user' as const,
-    text: msg.text,
-    type: msg.type,
-    timestamp: msg.timestamp,
-  };
-
-  const io = getIo();
-  if (io) {
-    const peerId = chatService.peerIdFromChat(chat, req.user!.id);
-    if (peerId) {
-      const peerSid = await matchService.getSocketId(peerId);
-      if (peerSid) {
-        io.to(peerSid).emit('new_message', {
-          ...payload,
-          sender: 'matched' as const,
-        });
-      }
-    }
+  try {
+    const result = await coinService.verifyAndCreditPurchase({
+      userId: req.user!.id,
+      productId,
+      purchaseToken,
+      platform,
+      orderId,
+    });
+    res.json(result);
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : 'Purchase verification failed';
+    const status = message.includes('Unknown product') || message.includes('required') ? 400 : 402;
+    res.status(status).json({ error: message });
   }
-
-  res.json({ message: payload, balance });
 });
+
+router.post('/send-image', authMiddleware, handleSendMedia);
+router.post('/send-media', authMiddleware, handleSendMedia);
+
 export default router;

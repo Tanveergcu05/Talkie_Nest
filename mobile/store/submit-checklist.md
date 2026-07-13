@@ -30,6 +30,9 @@
 - [ ] Privacy page: `https://api.yourdomain.com/privacy-policy`
 
 ## Before Production Track
-- [ ] Real payments (Phase 4) if monetizing coins
+- [ ] Google Play products created: `coins_500`, `coins_1200`, `coins_3000`
+- [ ] Server `GOOGLE_PLAY_SERVICE_ACCOUNT_PATH` configured for receipt verification
+- [ ] License testers added in Play Console for sandbox payment test
+- [ ] Real payments verified: one receipt credits coins only once
 - [ ] Push notifications (Phase 5) if using invites
 - [ ] Support email monitored

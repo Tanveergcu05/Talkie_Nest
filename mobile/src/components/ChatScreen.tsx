@@ -13,7 +13,8 @@ import {
   onSocket, offSocket, reportUser, blockUser, connectSocket, sendGift, emitSocket,
   emitTyping, markMessagesSeen,
 } from '../services/socketService';
-import { sendImage, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
+import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
+import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
 import { colors } from '../theme';
 import { CHAT_THEMES, DEFAULT_CHAT_THEME } from '../theme/chatThemes';
 import ChatHeader from './chat/ChatHeader';
@@ -596,6 +597,18 @@ export default function ChatScreen({
     const isVideo = asset.type === 'video';
     const uri = !isVideo && asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
 
+    try {
+      if (isVideo) {
+        await validateChatVideo(uri, asset.duration ?? undefined);
+      } else {
+        await validateChatImage(uri);
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'This media cannot be sent.';
+      showDialog('Invalid media', msg, 'error');
+      return;
+    }
+
     setPendingMediaUri(uri);
     setPendingMediaType(isVideo ? 'video' : 'image');
     setPendingViewOnce(false);
@@ -616,15 +629,25 @@ export default function ChatScreen({
         return;
       }
 
-      const { balance: newBalance, message } = await sendImage(roomId, pendingMediaUri, pendingViewOnce);
+      let mediaRef = pendingMediaUri;
+      if (pendingMediaType === 'video') {
+        await validateChatVideo(pendingMediaUri);
+        mediaRef = await videoUriToDataUri(pendingMediaUri);
+      } else {
+        await validateChatImage(pendingMediaUri);
+      }
+
+      const { balance: newBalance, message } = await sendMedia(
+        roomId, mediaRef, pendingMediaType, pendingViewOnce,
+      );
       setCoinBalance(newBalance);
       const timeStr = message?.timestamp
         || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const msgType = pendingViewOnce ? 'view-once' : 'image';
+      const msgType = pendingViewOnce ? 'view-once' : pendingMediaType;
       setMessages((prev) => [...prev, {
-        id: message?.id || `img-${Date.now()}`,
+        id: message?.id || `media-${Date.now()}`,
         sender: 'user',
-        text: message?.text || pendingMediaUri,
+        text: message?.text || mediaRef,
         type: (message?.type as ChatMessage['type']) || msgType,
         mediaType: pendingMediaType,
         timestamp: timeStr,

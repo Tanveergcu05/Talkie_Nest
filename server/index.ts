@@ -31,6 +31,8 @@ import adminRoutes from './routes/admin.js';
 import healthRoutes from './routes/health.js';
 import legalRoutes from './routes/legal.js';
 
+import { globalErrorHandler } from './middleware/errors.js';
+
 import { setupSockets } from './sockets/index.js';
 
 import { registerIo } from './sockets/io.js';
@@ -77,7 +79,12 @@ export async function createAppServer() {
 
     ? { origin: true }
 
-    : { origin: corsOrigins, credentials: true };
+    : {
+        origin: corsOrigins,
+        credentials: true,
+        methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key'],
+      };
 
 
 
@@ -88,6 +95,8 @@ export async function createAppServer() {
       origin: corsOrigins === true ? '*' : corsOrigins,
 
       methods: ['GET', 'POST'],
+
+      allowedHeaders: ['Content-Type', 'Authorization'],
 
     },
 
@@ -124,7 +133,7 @@ export async function createAppServer() {
 
   setupSockets(io);
 
-
+  app.use(globalErrorHandler);
 
   if (env.nodeEnv !== 'production') {
 

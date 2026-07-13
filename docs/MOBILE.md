@@ -261,31 +261,51 @@ See `mobile/store/submit-checklist.md` for full Play Store checklist.
 
 ---
 
-## Push Notifications — Phase 5
+## Push Notifications — Phase 6
 
 ### How it works
 
 1. Login / session restore par `notificationService.registerForPushNotifications()` chalta hai:
    - Permission maangta hai (Android 13+ runtime prompt)
-   - Android par `default` notification channel banata hai
+   - Android par per-type notification channels banate hain (`chat_invite`, `match_found`, `gift_received`, `verification_result`)
    - Expo push token leta hai aur `POST /api/auth/push-token` se server par save karta hai
 2. Logout ya Settings toggle OFF par token server se remove ho jata hai (`token: null`).
-3. Server offline users ko Expo Push API (`exp.host`) se notify karta hai jab log chat ke liye free hon — per-user 30 minute throttle ke saath.
+3. App foreground par wapas aane par token refresh hota hai (OS token rotate kar sakta hai).
+4. Notification tap par `App.tsx` screen navigate karta hai (`chat_invite` → invite modal, `match_found` → Searching, `gift_received` → Coins, `verification_result` → Profile).
+5. Server offline users ko Expo Push API (`exp.host`) se notify karta hai:
+   - **chat_invite** — free users online (30 min throttle)
+   - **match_found** — peer offline jab match deliver ho
+   - **gift_received** — receiver offline jab gift bheja jaye
+   - **verification_result** — admin approve/reject ke baad
+6. Invalid/stale Expo tokens (`DeviceNotRegistered`) automatically server se disable ho jate hain.
 
 ### Files
 
 | File | Purpose |
 |------|---------|
-| `mobile/src/services/notificationService.ts` | Permission, token register/unregister, enabled pref (AsyncStorage) |
-| `server/services/pushService.ts` | Token storage + Expo Push API send (throttled) |
-| `server/db/migrations/005_push_token.sql` | `users.push_token`, `users.push_enabled` |
+| `mobile/src/services/notificationService.ts` | Permission, token register/unregister, tap listeners, cold-start |
+| `mobile/src/App.tsx` | Notification tap → screen navigation |
+| `server/services/pushService.ts` | Token storage + Expo Push API + stale token cleanup |
+| `server/sockets/index.ts` | chat_invite, match_found, gift_received push triggers |
+| `server/services/adminService.ts` | verification_result push on approve/reject |
+| `server/db/migrations/006_push_token.sql` | `users.push_token`, `users.push_enabled` |
+| `mobile/google-services.json.example` | Firebase config template |
+| `mobile/.env.example` | EAS_PROJECT_ID, GOOGLE_SERVICES_JSON |
+
+### Production setup (required before device test)
+
+1. Firebase Console → new project → add Android app `com.talkienest.app` → download `google-services.json` → `mobile/google-services.json`
+2. `eas init` → copy project ID → `eas secret:create --name EAS_PROJECT_ID`
+3. `eas credentials` → upload FCM V1 service account key (Firebase → Project settings → Service accounts)
+4. `eas build --profile preview` → install on physical Android device
+5. Test: user A online on Explore → user B offline with push token → B ko chat invite notification aani chahiye
 
 ### Requirements
 
 - **Physical device required** — emulators push token nahi dete.
 - **Dev builds**: Expo Go (Android SDK 53+) push support nahi karta — development build (`eas build --profile development`) use karein.
-- **Production (Play Store)**: Firebase project banayen, `google-services.json` download karein, aur build ke waqt `GOOGLE_SERVICES_JSON` env var set karein (file `.gitignore` mein hai). EAS par: `eas credentials` se FCM V1 service account key upload karein.
-- EAS project (`eas init`) zaroori hai — `projectId` ke baghair Expo push token generate nahi hota (service gracefully skip karta hai).
+- **Production (Play Store)**: Firebase project + `google-services.json` + EAS FCM V1 credentials (see `mobile/.env.example`).
+- EAS project (`eas init`) zaroori hai — `projectId` ke baghair Expo push token generate nahi hota.
 
 ---
 

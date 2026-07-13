@@ -24,7 +24,7 @@ import {
 
 } from 'lucide-react-native';
 
-import { AppScreen, UserProfile, SavedChatSession } from '../types';
+import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
 
 import { colors, spacing, radius, typography, shadows } from '../theme';
 
@@ -43,12 +43,13 @@ import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatu
 
 import { getChatHistory } from '../services/chatHistoryService';
 import { getUserOnlineStatus } from '../services/matchApi';
-import { getLocalProfile, saveLocalProfile } from '../services/profileStorage';
+import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile } from '../services/authApi';
 import { getNotificationsEnabled, setNotificationsEnabled } from '../services/notificationService';
 import { PRIVACY_POLICY_URL, APP_VERSION } from '../constants/links';
-import { recordDailyStreak, streakMessage } from '../services/streakService';
+import { streakMessage } from '../services/streakService';
 import { INTEREST_OPTIONS } from '../utils/chatConstants';
+import { validateProfileImage } from '../utils/mediaValidation';
 import VerificationSection from './VerificationSection';
 
 
@@ -65,6 +66,12 @@ interface Props {
 
   onResumeChat: (session: SavedChatSession) => void;
 
+  onProfileUpdate?: (profile: UserProfile) => void;
+
+  intent?: ExploreIntent | null;
+
+  onIntentConsumed?: () => void;
+
 }
 
 
@@ -77,7 +84,10 @@ const SIDEBAR_WIDTH = 300;
 
 
 
-export default function ExploreScreen({ userProfile, onlineCount = 0, onStartSearching, onNavigate, onResumeChat }: Props) {
+export default function ExploreScreen({
+  userProfile, onlineCount = 0, onStartSearching, onNavigate, onResumeChat,
+  onProfileUpdate, intent, onIntentConsumed,
+}: Props) {
 
   const insets = useSafeAreaInsets();
 
@@ -144,8 +154,6 @@ export default function ExploreScreen({ userProfile, onlineCount = 0, onStartSea
     }
   };
 
-  const [soundOn, setSoundOn] = useState(true);
-
   const [streak, setStreak] = useState(0);
 
   const [chatHistory, setChatHistory] = useState<SavedChatSession[]>([]);
@@ -207,39 +215,64 @@ export default function ExploreScreen({ userProfile, onlineCount = 0, onStartSea
 
 
 
+  useEffect(() => {
+    if (!intent) return;
+    if (intent.tab) setActiveTab(intent.tab);
+    if (intent.openCoins) setShowCoinsScreen(true);
+    if (intent.verificationMessage) {
+      setActiveTab('profile');
+      setProfileNotice({
+        message: intent.verificationMessage,
+        variant: intent.verificationMessage.includes('not approved') ? 'error' : 'success',
+      });
+    }
+    onIntentConsumed?.();
+  }, [intent, onIntentConsumed]);
+
   useEffect(() => { refreshWallet(); }, [refreshWallet]);
 
   useEffect(() => { refreshChats(); }, [refreshChats]);
 
   useEffect(() => {
+    let cancelled = false;
     const uid = userProfile.id || userProfile.userId || userProfile.fullName;
-    getLocalProfile(uid).then((local) => {
-      if (local.avatarUri) setAvatarUri(local.avatarUri);
-      if (local.isVerified) {
-        setIsVerified(true);
-        userProfile.isVerified = true;
-      }
-      if (local.interests?.length) {
-        setEditInterests(local.interests);
-        userProfile.interests = local.interests;
-      }
-    });
-    fetchMe().then((serverProfile) => {
-      if (!serverProfile) return;
-      userProfile.fullName = serverProfile.fullName;
-      userProfile.interests = serverProfile.interests;
-      userProfile.age = serverProfile.age;
-      userProfile.gender = serverProfile.gender;
-      userProfile.isVerified = serverProfile.isVerified;
-      if (serverProfile.avatarUri) {
-        userProfile.avatarUri = serverProfile.avatarUri;
+
+    (async () => {
+      try {
+        const serverProfile = await fetchMe();
+        if (cancelled) return;
+
+        if (!serverProfile) {
+          const local = await getLocalProfile(uid);
+          if (cancelled) return;
+          if (local.avatarUri) setAvatarUri(local.avatarUri);
+          if (local.isVerified) setIsVerified(true);
+          if (local.interests?.length) setEditInterests(local.interests);
+          return;
+        }
+
+        setEditName(serverProfile.fullName);
+        setEditInterests(serverProfile.interests);
         setAvatarUri(serverProfile.avatarUri);
+        setIsVerified(serverProfile.isVerified ?? false);
+        onProfileUpdate?.(serverProfile);
+
+        await syncLocalProfileFromServer(uid, {
+          avatarUri: serverProfile.avatarUri,
+          interests: serverProfile.interests,
+          isVerified: serverProfile.isVerified,
+        });
+      } catch {
+        if (cancelled) return;
+        const local = await getLocalProfile(uid);
+        if (local.avatarUri) setAvatarUri(local.avatarUri);
+        if (local.isVerified) setIsVerified(true);
+        if (local.interests?.length) setEditInterests(local.interests);
       }
-      setEditName(serverProfile.fullName);
-      setEditInterests(serverProfile.interests);
-      if (serverProfile.isVerified) setIsVerified(true);
-    }).catch(() => {});
-  }, [userProfile]);
+    })();
+
+    return () => { cancelled = true; };
+  }, [userProfile.id, userProfile.userId, onProfileUpdate]);
 
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
 
@@ -414,6 +447,7 @@ export default function ExploreScreen({ userProfile, onlineCount = 0, onStartSea
       userProfile.gender = updated.gender;
       userProfile.avatarUri = updated.avatarUri;
       userProfile.isVerified = updated.isVerified;
+      onProfileUpdate?.(updated);
       const uid = userProfile.id || userProfile.userId || userProfile.fullName;
       await saveLocalProfile(uid, {
         avatarUri: updated.avatarUri,
@@ -453,7 +487,13 @@ export default function ExploreScreen({ userProfile, onlineCount = 0, onStartSea
     if (!result.canceled && result.assets[0]) {
       const asset = result.assets[0];
       const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-      setAvatarUri(uri);
+      try {
+        await validateProfileImage(uri);
+        setAvatarUri(uri);
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : 'Could not use this photo.';
+        showDialog('Invalid photo', msg, 'error');
+      }
     }
   };
 

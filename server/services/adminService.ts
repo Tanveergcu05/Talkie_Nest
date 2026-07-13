@@ -359,12 +359,72 @@ export async function setUserVerified(userId: string, verified: boolean): Promis
     return ok;
   }
   const result = await query<{ user_id: string }>(
-    'UPDATE users SET is_verified = $2 WHERE id = $1 RETURNING user_id',
+    `UPDATE users
+     SET is_verified = $2,
+         verification_status = CASE WHEN $2 THEN 'approved' ELSE NULL END,
+         avatar_uri = CASE WHEN $2 THEN COALESCE(avatar_uri, verification_selfie) ELSE avatar_uri END
+     WHERE id = $1
+     RETURNING user_id`,
     [userId, verified],
   );
   if (result.rows.length === 0) return false;
   logAdminAction(verified ? 'verify' : 'unverify', userId, result.rows[0].user_id);
   return true;
+}
+
+export async function rejectVerification(userId: string): Promise<boolean> {
+  if (useMemoryStore) {
+    const ok = memoryStore.adminRejectVerification(userId);
+    if (ok) {
+      const u = memoryStore.adminGetUser(userId);
+      logAdminAction('reject_verification', userId, u?.userId ?? null);
+    }
+    return ok;
+  }
+  const result = await query<{ user_id: string }>(
+    `UPDATE users
+     SET is_verified = FALSE, verification_status = 'rejected'
+     WHERE id = $1
+     RETURNING user_id`,
+    [userId],
+  );
+  if (result.rows.length === 0) return false;
+  logAdminAction('reject_verification', userId, result.rows[0].user_id);
+  return true;
+}
+
+export interface VerificationDocs {
+  phone: string | null;
+  idCardDataUrl: string | null;
+  selfieDataUrl: string | null;
+}
+
+export async function getVerificationDocs(userId: string): Promise<VerificationDocs | null> {
+  if (useMemoryStore) {
+    const u = memoryStore.getUser(userId);
+    if (!u) return null;
+    return {
+      phone: u.verification_phone ?? null,
+      idCardDataUrl: u.verification_id_card ?? null,
+      selfieDataUrl: u.verification_selfie ?? null,
+    };
+  }
+  const result = await query<{
+    verification_phone: string | null;
+    verification_id_card: string | null;
+    verification_selfie: string | null;
+  }>(
+    `SELECT verification_phone, verification_id_card, verification_selfie
+     FROM users WHERE id = $1`,
+    [userId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    phone: row.verification_phone,
+    idCardDataUrl: row.verification_id_card,
+    selfieDataUrl: row.verification_selfie,
+  };
 }
 
 export async function listVerifications(): Promise<AdminUser[]> {

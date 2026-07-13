@@ -44,6 +44,33 @@ export async function loadCoins(amount = 500): Promise<CoinWalletInfo> {
   return { ...wallet, balance: res.balance, hasPurchased: true };
 }
 
+export interface VerifyPurchasePayload {
+  productId: string;
+  purchaseToken: string;
+  platform: 'android' | 'ios';
+  orderId?: string;
+}
+
+export interface VerifyPurchaseResult extends CoinWalletInfo {
+  coinsGranted?: number;
+  duplicate?: boolean;
+}
+
+export async function verifyPurchase(payload: VerifyPurchasePayload): Promise<VerifyPurchaseResult> {
+  const res = await apiFetch<VerifyPurchaseResult>('/api/coins/verify-purchase', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return {
+    balance: res.balance ?? 0,
+    hasPurchased: res.hasPurchased ?? true,
+    welcomeBonusClaimed: res.welcomeBonusClaimed ?? false,
+    welcomeBonusUnlocked: res.welcomeBonusUnlocked ?? false,
+    coinsGranted: res.coinsGranted,
+    duplicate: res.duplicate,
+  };
+}
+
 export async function unlockWelcomeBonus(): Promise<CoinWalletInfo> {
   await apiFetch('/api/coins/unlock-welcome', { method: 'POST', body: '{}' });
   return getCoinWallet();
@@ -75,6 +102,37 @@ export async function claimDailyReward(): Promise<{
   });
 }
 
+export async function sendMedia(
+  roomId: string,
+  mediaRef: string,
+  mediaType: 'image' | 'video' = 'image',
+  viewOnce = false,
+): Promise<{
+  balance: number;
+  message?: {
+    id: string;
+    text: string;
+    type?: string;
+    mediaType?: string;
+    timestamp: string;
+  };
+}> {
+  const res = await apiFetch<{
+    balance: number;
+    message?: {
+      id: string;
+      text: string;
+      type?: string;
+      mediaType?: string;
+      timestamp: string;
+    };
+  }>('/api/coins/send-media', {
+    method: 'POST',
+    body: JSON.stringify({ roomId, mediaRef, mediaType, viewOnce }),
+  });
+  return { balance: res.balance, message: res.message };
+}
+
 export async function sendImage(
   roomId: string,
   imageRef?: string,
@@ -83,12 +141,25 @@ export async function sendImage(
   balance: number;
   message?: { id: string; text: string; type?: string; timestamp: string };
 }> {
+  const res = await sendMedia(roomId, imageRef || '', 'image', viewOnce);
+  return { balance: res.balance, message: res.message };
+}
+
+export async function verifyPurchaseOnServer(body: {
+  productId: string;
+  purchaseToken: string;
+  platform: 'ios' | 'android';
+  orderId?: string;
+}): Promise<CoinWalletInfo> {
   const res = await apiFetch<{
     balance: number;
-    message?: { id: string; text: string; type?: string; timestamp: string };
-  }>('/api/coins/send-image', {
+    hasPurchased?: boolean;
+    coinsGranted?: number;
+    duplicate?: boolean;
+  }>('/api/coins/verify-purchase', {
     method: 'POST',
-    body: JSON.stringify({ roomId, imageRef, viewOnce }),
+    body: JSON.stringify(body),
   });
-  return { balance: res.balance, message: res.message };
+  const wallet = await getCoinWallet();
+  return { ...wallet, balance: res.balance, hasPurchased: true };
 }

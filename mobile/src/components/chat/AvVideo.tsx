@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { useVideoPlayer, VideoView, VideoContentFit } from 'expo-video';
 import { Play } from 'lucide-react-native';
 
 interface Props {
@@ -11,18 +12,49 @@ interface Props {
   shouldPlay?: boolean;
 }
 
-/** Video preview placeholder — native expo-av removed due to JSI crash on device. */
-export default function AvVideo(props: Props) {
+export default function AvVideo({
+  uri,
+  style,
+  resizeMode = 'cover',
+  useNativeControls = true,
+  isLooping = false,
+  shouldPlay = false,
+}: Props) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = isLooping;
+    if (shouldPlay) p.play();
+  });
+
+  useEffect(() => {
+    if (shouldPlay) player.play();
+    else player.pause();
+  }, [shouldPlay, player]);
+
+  if (!uri) {
+    return (
+      <View style={[style, styles.fallback]}>
+        <Play size={40} color="#fff" fill="#fff" />
+        <Text style={styles.label}>Video unavailable</Text>
+      </View>
+    );
+  }
+
+  const contentFit: VideoContentFit = resizeMode === 'contain' ? 'contain' : 'cover';
+
   return (
-    <View style={[props.style, styles.placeholder]}>
-      <Play size={40} color="#fff" fill="#fff" />
-      <Text style={styles.label}>Video ready</Text>
-    </View>
+    <VideoView
+      style={style}
+      player={player}
+      allowsFullscreen
+      allowsPictureInPicture
+      nativeControls={useNativeControls}
+      contentFit={contentFit}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  placeholder: {
+  fallback: {
     backgroundColor: '#1e293b',
     alignItems: 'center',
     justifyContent: 'center',

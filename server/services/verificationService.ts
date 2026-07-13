@@ -1,6 +1,8 @@
 import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
-import { getUserRowById } from './authService.js';
+import { validateVerificationSubmission } from '../utils/validation.js';
+
+export type VerificationStatus = 'pending' | 'approved' | 'rejected' | null;
 
 export interface PublicProfile {
   id: string;
@@ -10,6 +12,7 @@ export interface PublicProfile {
   age: number;
   interests: string[];
   isVerified: boolean;
+  verificationStatus?: VerificationStatus;
   avatarUri?: string;
 }
 
@@ -21,6 +24,7 @@ function toPublicProfile(row: {
   age: number | null;
   interests: string[];
   is_verified?: boolean;
+  verification_status?: string | null;
   avatar_uri?: string | null;
 }): PublicProfile {
   return {
@@ -31,44 +35,58 @@ function toPublicProfile(row: {
     age: row.age || 24,
     interests: Array.isArray(row.interests) ? row.interests : [],
     isVerified: !!row.is_verified,
+    verificationStatus: (row.verification_status as VerificationStatus) ?? null,
     avatarUri: row.avatar_uri || undefined,
   };
 }
 
 export async function submitVerification(
   userId: string,
-  data: {
-    phone: string;
-    idCardBase64: string;
-    selfieBase64: string;
-  },
+  data: { phone: string; idCardBase64: string; selfieBase64: string },
 ) {
-  const phone = data.phone?.trim();
-  const idCardBase64 = data.idCardBase64?.trim();
-  const selfieBase64 = data.selfieBase64?.trim();
-
-  if (!phone || phone.length < 10) throw new Error('Enter a valid phone number.');
-  if (!idCardBase64) throw new Error('Upload a photo of your ID card.');
-  if (!selfieBase64) throw new Error('Please upload a selfie.');
+  const validated = validateVerificationSubmission(data);
 
   if (useMemoryStore) {
-    const user = memoryStore.submitVerification(userId, {
-      phone, idCardBase64, selfieBase64,
-    });
-    return { isVerified: user.is_verified };
+    const user = memoryStore.submitVerification(userId, validated);
+    return { isVerified: false, verificationStatus: user.verification_status as VerificationStatus };
+  }
+
+  const existing = await query<{ verification_status: string | null; is_verified: boolean }>(
+    'SELECT verification_status, is_verified FROM users WHERE id = $1',
+    [userId],
+  );
+  const row = existing.rows[0];
+  if (!row) throw new Error('User not found');
+  if (row.is_verified || row.verification_status === 'pending') {
+    throw new Error(
+      row.verification_status === 'pending'
+        ? 'Your verification is already under review.'
+        : 'Your account is already verified.',
+    );
+  }
+
+  const phoneTaken = await query<{ id: string }>(
+    `SELECT id FROM users
+     WHERE verification_phone = $1 AND id != $2 AND verification_status IN ('pending', 'approved')`,
+    [validated.phone, userId],
+  );
+  if (phoneTaken.rows.length > 0) {
+    throw new Error('This phone number is already linked to another account.');
   }
 
   await query(
     `UPDATE users
-     SET is_verified = TRUE,
+     SET is_verified = FALSE,
+         verification_status = 'pending',
          verification_phone = $2,
-         verification_selfie = $3,
-         avatar_uri = COALESCE(avatar_uri, $3)
+         verification_id_card = $3,
+         verification_selfie = $4,
+         avatar_uri = COALESCE(avatar_uri, $4)
      WHERE id = $1`,
-    [userId, phone, selfieBase64],
+    [userId, validated.phone, validated.idCardBase64, validated.selfieBase64],
   );
 
-  return { isVerified: true };
+  return { isVerified: false, verificationStatus: 'pending' as const };
 }
 
 export async function getPublicProfile(userId: string): Promise<PublicProfile | null> {
@@ -77,12 +95,15 @@ export async function getPublicProfile(userId: string): Promise<PublicProfile | 
     return u ? toPublicProfile(u) : null;
   }
 
-  const row = await getUserRowById(userId);
-  if (!row) return null;
-  const extra = row as typeof row & { is_verified?: boolean; avatar_uri?: string | null };
-  return toPublicProfile({
-    ...row,
-    is_verified: extra.is_verified,
-    avatar_uri: extra.avatar_uri,
-  });
+  const result = await query<{
+    id: string; user_id: string; display_name: string; gender: string | null;
+    age: number | null; interests: string[]; is_verified: boolean;
+    verification_status: string | null; avatar_uri: string | null;
+  }>(
+    `SELECT id, user_id, display_name, gender, age, interests, is_verified, verification_status, avatar_uri
+     FROM users WHERE id = $1`,
+    [userId],
+  );
+  const user = result.rows[0];
+  return user ? toPublicProfile(user) : null;
 }

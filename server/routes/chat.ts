@@ -1,51 +1,72 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
+import { chatRespondRateLimiter, reportRateLimiter } from '../middleware/rateLimit.js';
+import { env } from '../config/env.js';
+import { sendRouteError } from '../middleware/errors.js';
+import { validateReportReason } from '../utils/validation.js';
 import * as chatService from '../services/chatService.js';
 
 const router = Router();
 
-router.post('/report', authMiddleware, async (req, res) => {
+router.post('/report', authMiddleware, reportRateLimiter, async (req, res) => {
   try {
-    const { reportedUserId, chatId, reason } = req.body;
-    if (!reportedUserId) return res.status(400).json({ error: 'reportedUserId required' });
+    const { reportedUserId, chatId } = req.body;
+    if (!reportedUserId || typeof reportedUserId !== 'string') {
+      return res.status(400).json({ error: 'reportedUserId required' });
+    }
+    if (reportedUserId === req.user!.id) {
+      return res.status(400).json({ error: 'You cannot report yourself' });
+    }
+    const reason = validateReportReason(req.body.reason);
     await chatService.submitReport(
       req.user!.id,
       reportedUserId,
-      chatId || null,
-      reason || 'User reported from chat',
+      typeof chatId === 'string' ? chatId : null,
+      reason,
     );
     res.json({ ok: true });
   } catch (err) {
-    console.error('Report error:', err);
-    res.status(500).json({ error: 'Report failed' });
+    sendRouteError(res, err, 'Report failed');
   }
 });
 
-router.post('/block', authMiddleware, async (req, res) => {
+router.post('/block', authMiddleware, reportRateLimiter, async (req, res) => {
   try {
     const { blockedUserId } = req.body;
-    if (!blockedUserId) return res.status(400).json({ error: 'blockedUserId required' });
+    if (!blockedUserId || typeof blockedUserId !== 'string') {
+      return res.status(400).json({ error: 'blockedUserId required' });
+    }
+    if (blockedUserId === req.user!.id) {
+      return res.status(400).json({ error: 'You cannot block yourself' });
+    }
     await chatService.blockUser(req.user!.id, blockedUserId);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Block error:', err);
-    res.status(500).json({ error: 'Block failed' });
+    sendRouteError(res, err, 'Block failed');
   }
 });
 
-// Legacy Gemini endpoint for backward compatibility
-router.post('/respond', async (req, res) => {
+router.post('/respond', authMiddleware, chatRespondRateLimiter, async (req, res) => {
+  if (env.nodeEnv === 'production') {
+    return res.status(404).json({ error: 'Not found' });
+  }
   try {
     const { generateAiReply } = await import('../services/aiFallbackService.js');
     const { messages, matchedName, matchedTags } = req.body;
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: 'Messages array is required.' });
     }
-    const text = await generateAiReply(messages, matchedName || 'TN-48291X', matchedTags || []);
+    if (messages.length > 50) {
+      return res.status(400).json({ error: 'Too many messages in context.' });
+    }
+    const text = await generateAiReply(
+      messages,
+      typeof matchedName === 'string' ? matchedName : 'TN-48291X',
+      Array.isArray(matchedTags) ? matchedTags : [],
+    );
     res.json({ text });
-  } catch (err: any) {
-    console.error('Chat respond error:', err);
-    res.status(500).json({ error: 'Failed to generate response.' });
+  } catch (err) {
+    sendRouteError(res, err, 'Failed to generate response.');
   }
 });
 

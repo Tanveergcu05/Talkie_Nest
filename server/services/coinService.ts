@@ -1,10 +1,14 @@
 import { query } from '../db/pool.js';
+import { pool } from '../db/pool.js';
 import {
   WELCOME_COINS,
   DAILY_REWARD_BASE,
   DAILY_REWARD_STREAK_BONUS,
   DAILY_REWARD_MAX_BONUS_DAYS,
 } from '../constants/coins.js';
+import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
+import { env } from '../config/env.js';
+import { isDevSimulatedToken, verifyGooglePlayPurchase } from './playBillingService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
 export interface CoinTransaction {
@@ -135,6 +139,119 @@ export async function loadCoins(userId: string, amount: number): Promise<number>
     [userId, amount],
   );
   return result.rows[0]?.coins_balance ?? 0;
+}
+
+export interface VerifyPurchaseInput {
+  userId: string;
+  productId: string;
+  purchaseToken: string;
+  platform: 'android' | 'ios';
+  orderId?: string;
+}
+
+export interface VerifyPurchaseOutput {
+  balance: number;
+  coinsGranted: number;
+  duplicate: boolean;
+  hasPurchased: boolean;
+  welcomeBonusClaimed: boolean;
+  welcomeBonusUnlocked: boolean;
+}
+
+export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promise<VerifyPurchaseOutput> {
+  if (useMemoryStore) return memoryStore.verifyAndCreditPurchase(input);
+
+  if (!isValidProductId(input.productId)) {
+    throw new Error('Unknown product');
+  }
+
+  const coinsToGrant = getCoinsForProduct(input.productId);
+  const token = input.purchaseToken.trim();
+  if (!token) throw new Error('purchaseToken required');
+
+  if (isDevSimulatedToken(token)) {
+    if (env.nodeEnv === 'production') {
+      throw new Error('Simulated purchases are disabled in production');
+    }
+  } else if (input.platform === 'android') {
+    await verifyGooglePlayPurchase(input.productId, token);
+  } else {
+    throw new Error('App Store purchase verification is not configured yet');
+  }
+
+  const existing = await query<{ id: string; coins_granted: number }>(
+    `SELECT id, coins_granted FROM purchase_receipts
+     WHERE platform = $1 AND transaction_id = $2`,
+    [input.platform, token],
+  );
+  if (existing.rows[0]) {
+    const wallet = await getWalletInfo(input.userId);
+    return {
+      ...wallet,
+      coinsGranted: 0,
+      duplicate: true,
+    };
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const dupCheck = await client.query<{ id: string }>(
+      `SELECT id FROM purchase_receipts
+       WHERE platform = $1 AND transaction_id = $2
+       FOR UPDATE`,
+      [input.platform, token],
+    );
+    if (dupCheck.rows[0]) {
+      await client.query('ROLLBACK');
+      const wallet = await getWalletInfo(input.userId);
+      return { ...wallet, coinsGranted: 0, duplicate: true };
+    }
+
+    await client.query(
+      `INSERT INTO purchase_receipts
+         (user_id, platform, product_id, transaction_id, receipt_data, coins_granted, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'verified')`,
+      [
+        input.userId,
+        input.platform,
+        input.productId,
+        token,
+        input.orderId ?? null,
+        coinsToGrant,
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description)
+       VALUES ($1, $2, 'purchase', $3)`,
+      [input.userId, coinsToGrant, `Purchased ${coinsToGrant} coins (${input.productId})`],
+    );
+
+    const balanceResult = await client.query<{ coins_balance: number }>(
+      `UPDATE users
+       SET coins_balance = coins_balance + $2, has_purchased_coins = TRUE
+       WHERE id = $1
+       RETURNING coins_balance`,
+      [input.userId, coinsToGrant],
+    );
+
+    await client.query('COMMIT');
+
+    const wallet = await getWalletInfo(input.userId);
+    return {
+      ...wallet,
+      balance: balanceResult.rows[0]?.coins_balance ?? wallet.balance,
+      coinsGranted: coinsToGrant,
+      duplicate: false,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function deductCoins(

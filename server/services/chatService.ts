@@ -4,6 +4,7 @@ import { generateAiReply } from './aiFallbackService.js';
 import { getUserRowById } from './authService.js';
 import { getGenderSuffix } from '../utils/ids.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { kickRestrictedUser } from './accountService.js';
 
 export interface MessageReplySnippet {
   id: string;
@@ -17,12 +18,20 @@ export interface MessagePayload {
   sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
-  type?: 'text' | 'image' | 'view-once';
+  type?: 'text' | 'image' | 'video' | 'view-once';
+  mediaType?: 'image' | 'video';
   replyTo?: MessageReplySnippet;
 }
 
 function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
   if (isViewOnce) return 'view-once';
+  if (contentType === 'video') return 'video';
+  if (contentType === 'image') return 'image';
+  return undefined;
+}
+
+function mediaTypeFromRow(contentType: string): MessagePayload['mediaType'] {
+  if (contentType === 'video') return 'video';
   if (contentType === 'image') return 'image';
   return undefined;
 }
@@ -60,6 +69,7 @@ export async function saveMessage(
       id: m.id, sender: 'user', text: m.body,
       timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       type: messageTypeFromRow(contentType, isViewOnce),
+      mediaType: mediaTypeFromRow(contentType),
       replyTo: replyTo ?? undefined,
     };
   }
@@ -76,6 +86,7 @@ export async function saveMessage(
     text: body,
     timestamp: time,
     type: messageTypeFromRow(contentType, isViewOnce),
+    mediaType: mediaTypeFromRow(contentType),
     replyTo: replyTo ?? undefined,
   };
 }
@@ -115,6 +126,7 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
         text: m.is_view_once && m.deleted_for ? 'VIEW ONCE' : m.body,
         timestamp: time,
         type: messageTypeFromRow(m.content_type, m.is_view_once),
+        mediaType: mediaTypeFromRow(m.content_type),
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
         replyTo: m.reply_to
           ? {
@@ -248,7 +260,11 @@ export async function submitReport(
   reason: string,
 ): Promise<void> {
   if (useMemoryStore) {
+    const wasFlagged = memoryStore.isFlagged(reportedUserId);
     memoryStore.addReport(reporterId, reportedUserId, reason);
+    if (!wasFlagged && memoryStore.isFlagged(reportedUserId)) {
+      await kickRestrictedUser(reportedUserId);
+    }
     return;
   }
   await query(
@@ -262,7 +278,14 @@ export async function submitReport(
     [reportedUserId],
   );
   if (parseInt(count.rows[0]?.cnt || '0', 10) >= 3) {
-    await query('UPDATE users SET is_flagged = true WHERE id = $1', [reportedUserId]);
+    const flagged = await query<{ is_flagged: boolean }>(
+      'SELECT is_flagged FROM users WHERE id = $1',
+      [reportedUserId],
+    );
+    if (!flagged.rows[0]?.is_flagged) {
+      await query('UPDATE users SET is_flagged = true WHERE id = $1', [reportedUserId]);
+      await kickRestrictedUser(reportedUserId);
+    }
   }
 }
 
@@ -301,6 +324,13 @@ export async function isUserFlagged(userId: string): Promise<boolean> {
 export function peerIdFromChat(chat: { user_a_id: string; user_b_id: string | null }, userId: string): string | null {
   if (chat.user_a_id === userId) return chat.user_b_id;
   return chat.user_a_id;
+}
+
+export function isChatParticipant(
+  chat: { user_a_id: string; user_b_id: string | null },
+  userId: string,
+): boolean {
+  return chat.user_a_id === userId || chat.user_b_id === userId;
 }
 
 export async function buildPeerProfile(peerId: string) {

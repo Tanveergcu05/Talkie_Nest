@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { MessageCircle } from 'lucide-react-native';
-import { AppScreen, UserProfile, MatchedFriend, SavedChatSession } from './types';
+import { AppScreen, UserProfile, MatchedFriend, SavedChatSession, ExploreIntent } from './types';
 import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
@@ -22,9 +22,13 @@ import { matchResultToFriend, reconnectToPeer } from './services/matchApi';
 import { clearToken } from './services/apiClient';
 import {
   registerForPushNotifications, unregisterPushNotifications, getNotificationsEnabled,
+  setupNotificationListeners, consumeInitialNotificationTap, watchPushTokenRefresh,
+  PushNotificationPayload,
 } from './services/notificationService';
 import { MatchResult } from './services/matchApi';
 import GradientButton from './components/ui/GradientButton';
+import { initIapService, shutdownIapService } from './services/iapService';
+import { initIapService, shutdownIapService } from './services/iapService';
 
 export default function TalkieNestApp() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.WELCOME);
@@ -35,12 +39,98 @@ export default function TalkieNestApp() {
   const [inviteVisible, setInviteVisible] = useState(false);
   const [inviteMessage, setInviteMessage] = useState('');
   const [onlineCount, setOnlineCount] = useState(0);
+  const [exploreIntent, setExploreIntent] = useState<ExploreIntent | null>(null);
+  const pendingNotificationRef = useRef<PushNotificationPayload | null>(null);
   const screenRef = useRef(currentScreen);
   screenRef.current = currentScreen;
 
+  const handleNotificationTap = useCallback(async (data: PushNotificationPayload) => {
+    if (!userProfile) {
+      pendingNotificationRef.current = data;
+      return;
+    }
+
+    switch (data.type) {
+      case 'chat_invite': {
+        const screen = screenRef.current;
+        if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
+        if (screen !== AppScreen.EXPLORE) setCurrentScreen(AppScreen.EXPLORE);
+        setInviteMessage(data.message || 'A user is online and wants to chat');
+        setInviteVisible(true);
+        break;
+      }
+      case 'match_found': {
+        setInviteVisible(false);
+        setExploreIntent(null);
+        setCurrentScreen(AppScreen.SEARCHING);
+        try {
+          await connectSocket();
+        } catch {
+          // SearchingScreen will retry queue join
+        }
+        break;
+      }
+      case 'gift_received': {
+        setExploreIntent({
+          tab: 'profile',
+          openCoins: true,
+        });
+        setCurrentScreen(AppScreen.EXPLORE);
+        break;
+      }
+      case 'verification_result': {
+        if (data.status === 'approved') {
+          try {
+            const profile = await fetchMe();
+            if (profile) setUserProfile(profile);
+          } catch {
+            // profile refresh is best-effort
+          }
+        }
+        setExploreIntent({
+          tab: 'profile',
+          verificationMessage: data.status === 'approved'
+            ? 'Your identity is verified!'
+            : 'Verification was not approved. You can resubmit below.',
+        });
+        setCurrentScreen(AppScreen.EXPLORE);
+        break;
+      }
+      default:
+        break;
+    }
+  }, [userProfile]);
+
+  // Push notification tap navigation + token refresh
+  useEffect(() => {
+    const removeTap = setupNotificationListeners((data) => {
+      handleNotificationTap(data).catch(() => {});
+    });
+    const removeRefresh = watchPushTokenRefresh();
+    consumeInitialNotificationTap((data) => {
+      handleNotificationTap(data).catch(() => {});
+    }).catch(() => {});
+    return () => {
+      removeTap();
+      removeRefresh();
+    };
+  }, [handleNotificationTap]);
+
+  // Replay notification tap after login / session restore
+  useEffect(() => {
+    if (!userProfile || !pendingNotificationRef.current) return;
+    const pending = pendingNotificationRef.current;
+    pendingNotificationRef.current = null;
+    handleNotificationTap(pending).catch(() => {});
+  }, [userProfile, handleNotificationTap]);
+
   useEffect(() => {
     resolveApiBaseUrl().catch(() => {});
-    return () => { disconnectSocket(); };
+    initIapService().catch(() => {});
+    return () => {
+      disconnectSocket();
+      void shutdownIapService();
+    };
   }, []);
 
   // Restore session from saved JWT on app launch
@@ -61,6 +151,7 @@ export default function TalkieNestApp() {
         getNotificationsEnabled().then((enabled) => {
           if (enabled) registerForPushNotifications().catch(() => {});
         });
+        initIapService().catch(() => {});
       } catch {
         // no saved session or server unreachable
       }
@@ -127,6 +218,7 @@ export default function TalkieNestApp() {
       setInviteVisible(false);
       // Remove push token while the auth token is still valid
       await unregisterPushNotifications().catch(() => {});
+      await shutdownIapService().catch(() => {});
       disconnectSocket();
       await clearToken();
     }
@@ -144,6 +236,7 @@ export default function TalkieNestApp() {
     getNotificationsEnabled().then((enabled) => {
       if (enabled) registerForPushNotifications().catch(() => {});
     });
+    initIapService().catch(() => {});
   }, []);
 
   const handleLogin = useCallback(async (name: string, password: string) => {
@@ -324,6 +417,9 @@ export default function TalkieNestApp() {
             }}
             onNavigate={handleNavigate}
             onResumeChat={handleResumeChat}
+            onProfileUpdate={setUserProfile}
+            intent={exploreIntent}
+            onIntentConsumed={() => setExploreIntent(null)}
           />
         )}
         {currentScreen === AppScreen.SEARCHING && (

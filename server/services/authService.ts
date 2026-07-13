@@ -4,6 +4,7 @@ import { validateTalkieId, normalizeUserId, userIdKey, formatSequentialUserId } 
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
 
 export interface UserRow {
   id: string;
@@ -22,6 +23,7 @@ function toPublicUser(row: UserRow) {
     welcome_bonus_claimed?: boolean;
     welcome_bonus_unlocked?: boolean;
     is_verified?: boolean;
+    verification_status?: string | null;
     avatar_uri?: string | null;
   };
   return {
@@ -36,6 +38,7 @@ function toPublicUser(row: UserRow) {
     welcomeBonusClaimed: extra.welcome_bonus_claimed ?? false,
     welcomeBonusUnlocked: extra.welcome_bonus_unlocked ?? false,
     isVerified: extra.is_verified ?? false,
+    verificationStatus: extra.verification_status ?? null,
     avatarUri: extra.avatar_uri || undefined,
   };
 }
@@ -122,19 +125,21 @@ export async function loginUser(displayName: string, password: string) {
 
   if (useMemoryStore) {
     const user = memoryStore.login(displayName, password);
+    if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
     const publicUser = toPublicUser(user as UserRow);
     const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
     return { token, user: publicUser };
   }
 
-  const result = await query<UserRow>(
-    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash
+  const result = await query<UserRow & { is_flagged?: boolean }>(
+    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
      FROM users WHERE display_name = $1 ORDER BY created_at DESC LIMIT 1`,
     [displayName],
   );
 
   const user = result.rows[0];
   if (!user) throw new Error('User not found');
+  if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
   if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
     throw new Error('Invalid password');
   }

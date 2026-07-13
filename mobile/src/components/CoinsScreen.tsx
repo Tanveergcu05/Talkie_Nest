@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator,
+  View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star } from 'lucide-react-native';
 import { colors, spacing, radius, shadows } from '../theme';
-import GradientButton from './ui/GradientButton';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import {
   getCoinWallet, getCoinHistory, claimWelcomeBonus,
   getDailyRewardStatus, claimDailyReward, DailyRewardStatus,
   CoinTransaction, CoinWalletInfo,
 } from '../services/coinsApi';
+import { COIN_PACKAGES, COIN_PRODUCTS, type CoinProductId } from '../constants/products';
+import {
+  initIapService, purchaseCoinProduct, getLocalizedPrice, refreshStoreProducts,
+} from '../services/iapService';
 
 interface Props {
   onClose: () => void;
@@ -40,7 +43,8 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
   });
   const [history, setHistory] = useState<CoinTransaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [buying, setBuying] = useState(false);
+  const [buying, setBuying] = useState<CoinProductId | null>(null);
+  const [storeReady, setStoreReady] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
   const [claimingDaily, setClaimingDaily] = useState(false);
@@ -81,12 +85,42 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
 
   useEffect(() => { refresh(); }, []);
 
-  const handlePurchase = () => {
-    showDialog(
-      'Deposit required',
-      'Kindly make a deposit first to buy coins. Only the free welcome bonus can be claimed without payment.',
-      'info',
-    );
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const ready = await initIapService();
+      if (!cancelled) setStoreReady(ready);
+      if (ready) await refreshStoreProducts();
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handlePurchase = async (productId: CoinProductId) => {
+    if (buying) return;
+    setBuying(productId);
+    try {
+      const result = await purchaseCoinProduct(productId);
+      applyWallet(result);
+      const h = await getCoinHistory();
+      setHistory(h);
+      const granted = result.coinsGranted ?? COIN_PRODUCTS[productId].coins;
+      if (result.duplicate) {
+        showDialog('Already processed', 'This purchase was already credited to your wallet.', 'info');
+      } else {
+        showDialog('Purchase complete', `${granted.toLocaleString()} coins added to your wallet.`, 'success');
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Purchase could not be completed.';
+      if (msg.toLowerCase().includes('cancel')) {
+        return;
+      }
+      const hint = Platform.OS === 'ios' && !storeReady
+        ? ' App Store billing requires a store build with products configured.'
+        : '';
+      showDialog('Purchase failed', `${msg}${hint}`, 'error');
+    } finally {
+      setBuying(null);
+    }
   };
 
   const handleClaimWelcome = async () => {
@@ -210,22 +244,24 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
 
         <Text style={styles.sectionTitle}>Buy Coins</Text>
         <View style={styles.packagesRow}>
-          {[
-            { amount: 500, price: '$4.99', popular: false },
-            { amount: 1200, price: '$9.99', popular: true },
-            { amount: 3000, price: '$19.99', popular: false },
-          ].map((pkg) => (
+          {COIN_PACKAGES.map((pkg) => (
             <TouchableOpacity
-              key={pkg.amount}
+              key={pkg.productId}
               style={[styles.packageCard, pkg.popular && styles.packagePopular, shadows.card]}
-              onPress={handlePurchase}
-              disabled={buying}
+              onPress={() => { void handlePurchase(pkg.productId); }}
+              disabled={buying !== null}
               activeOpacity={0.85}
             >
               {pkg.popular && <Text style={styles.popularBadge}>BEST VALUE</Text>}
-              <Coins size={22} color={colors.primary} />
+              {buying === pkg.productId ? (
+                <ActivityIndicator color={colors.primary} size="small" />
+              ) : (
+                <Coins size={22} color={colors.primary} />
+              )}
               <Text style={styles.packageAmount}>{pkg.amount}</Text>
-              <Text style={styles.packagePrice}>{pkg.price}</Text>
+              <Text style={styles.packagePrice}>
+                {getLocalizedPrice(pkg.productId, pkg.price)}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>

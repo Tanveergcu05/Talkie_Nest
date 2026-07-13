@@ -10,6 +10,9 @@ import {
   DAILY_REWARD_STREAK_BONUS,
   DAILY_REWARD_MAX_BONUS_DAYS,
 } from '../constants/coins.js';
+import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
+import { isDevSimulatedToken } from '../services/playBillingService.js';
+import { env } from '../config/env.js';
 
 export interface MemUser {
   id: string;
@@ -25,6 +28,7 @@ export interface MemUser {
   password_hash: string | null;
   is_flagged: boolean;
   is_verified: boolean;
+  verification_status?: string | null;
   verification_phone?: string | null;
   verification_id_card?: string | null;
   verification_selfie?: string | null;
@@ -48,6 +52,18 @@ export interface MemCoinTransaction {
   amount: number;
   type: 'welcome' | 'purchase' | 'spend' | 'bonus';
   description: string;
+  created_at: string;
+}
+
+export interface MemPurchaseReceipt {
+  id: string;
+  user_id: string;
+  platform: 'ios' | 'android';
+  product_id: string;
+  transaction_id: string;
+  receipt_data: string | null;
+  coins_granted: number;
+  status: 'verified';
   created_at: string;
 }
 
@@ -89,6 +105,7 @@ const matchResults = new Map<string, string>();
 const cooldowns = new Set<string>();
 const reports: { id: string; reporter_id: string; reported_user_id: string; reason?: string; created_at: string }[] = [];
 const coinTransactions: MemCoinTransaction[] = [];
+const purchaseReceipts: MemPurchaseReceipt[] = [];
 /** "blockerId:blockedId" pairs */
 const blocks = new Set<string>();
 function todayKey(): string {
@@ -208,10 +225,24 @@ export const memoryStore = {
   }) {
     const u = users.get(userId);
     if (!u) throw new Error('User not found');
+    if (u.is_verified || u.verification_status === 'pending') {
+      throw new Error(
+        u.verification_status === 'pending'
+          ? 'Your verification is already under review.'
+          : 'Your account is already verified.',
+      );
+    }
+    for (const other of users.values()) {
+      if (other.id !== userId && other.verification_phone === data.phone
+        && (other.verification_status === 'pending' || other.is_verified)) {
+        throw new Error('This phone number is already linked to another account.');
+      }
+    }
     u.verification_phone = data.phone;
+    u.verification_id_card = data.idCardBase64;
     u.verification_selfie = data.selfieBase64;
-    u.avatar_uri = data.selfieBase64;
-    u.is_verified = true;
+    u.verification_status = 'pending';
+    u.is_verified = false;
     return u;
   },
 
@@ -266,6 +297,76 @@ export const memoryStore = {
       description: `Purchased ${amount} coins`, created_at: new Date().toISOString(),
     });
     return u.coins_balance;
+  },
+
+  verifyAndCreditPurchase(input: {
+    userId: string;
+    productId: string;
+    purchaseToken: string;
+    platform: 'ios' | 'android';
+    orderId?: string;
+  }) {
+    if (!isValidProductId(input.productId)) {
+      throw new Error('Unknown product');
+    }
+
+    const token = input.purchaseToken.trim();
+    if (!token) throw new Error('purchaseToken required');
+
+    if (isDevSimulatedToken(token) && env.nodeEnv === 'production') {
+      throw new Error('Simulated purchases are disabled in production');
+    }
+
+    const existing = purchaseReceipts.find(
+      (r) => r.platform === input.platform && r.transaction_id === token,
+    );
+    if (existing) {
+      const u = users.get(input.userId);
+      return {
+        balance: u?.coins_balance ?? 0,
+        coinsGranted: 0,
+        duplicate: true,
+        hasPurchased: u?.has_purchased_coins ?? false,
+        welcomeBonusClaimed: u?.welcome_bonus_claimed ?? false,
+        welcomeBonusUnlocked: u?.welcome_bonus_unlocked ?? false,
+      };
+    }
+
+    const coinsToGrant = getCoinsForProduct(input.productId);
+    const u = users.get(input.userId);
+    if (!u) throw new Error('User not found');
+
+    purchaseReceipts.push({
+      id: randomUUID(),
+      user_id: input.userId,
+      platform: input.platform,
+      product_id: input.productId,
+      transaction_id: token,
+      receipt_data: input.orderId ?? null,
+      coins_granted: coinsToGrant,
+      status: 'verified',
+      created_at: new Date().toISOString(),
+    });
+
+    u.coins_balance += coinsToGrant;
+    u.has_purchased_coins = true;
+    coinTransactions.push({
+      id: randomUUID(),
+      user_id: input.userId,
+      amount: coinsToGrant,
+      type: 'purchase',
+      description: `Purchased ${coinsToGrant} coins (${input.productId})`,
+      created_at: new Date().toISOString(),
+    });
+
+    return {
+      balance: u.coins_balance,
+      coinsGranted: coinsToGrant,
+      duplicate: false,
+      hasPurchased: true,
+      welcomeBonusClaimed: u.welcome_bonus_claimed,
+      welcomeBonusUnlocked: u.welcome_bonus_unlocked,
+    };
   },
 
   deductCoins(id: string, amount: number, description = 'Coins spent') {
@@ -508,7 +609,18 @@ export const memoryStore = {
         sender: m.sender_id === userId ? 'user' as const : 'matched' as const,
         text: m.is_view_once && m.deleted_for ? 'VIEW ONCE' : m.body,
         timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        type: m.is_view_once ? 'view-once' as const : m.content_type === 'image' ? 'image' as const : undefined,
+        type: m.is_view_once
+          ? 'view-once' as const
+          : m.content_type === 'video'
+            ? 'video' as const
+            : m.content_type === 'image'
+              ? 'image' as const
+              : undefined,
+        mediaType: m.content_type === 'video'
+          ? 'video' as const
+          : m.content_type === 'image'
+            ? 'image' as const
+            : undefined,
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
         replyTo: m.reply_to
           ? {
@@ -688,6 +800,7 @@ export const memoryStore = {
       id: u.id, userId: u.user_id, displayName: u.display_name,
       gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
       isFlagged: u.is_flagged, isVerified: u.is_verified,
+      verificationStatus: u.verification_status ?? null,
       hasPurchasedCoins: u.has_purchased_coins,
       verificationPhone: u.verification_phone ?? null,
       online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
@@ -698,6 +811,18 @@ export const memoryStore = {
     const u = users.get(userId);
     if (!u) return false;
     u.is_verified = verified;
+    u.verification_status = verified ? 'approved' : null;
+    if (verified && u.verification_selfie) {
+      u.avatar_uri = u.verification_selfie;
+    }
+    return true;
+  },
+
+  adminRejectVerification(userId: string) {
+    const u = users.get(userId);
+    if (!u) return false;
+    u.is_verified = false;
+    u.verification_status = 'rejected';
     return true;
   },
 
@@ -708,11 +833,12 @@ export const memoryStore = {
 
   adminListVerifications() {
     return [...users.values()]
-      .filter((u) => u.verification_phone || u.verification_selfie)
+      .filter((u) => u.verification_status || u.verification_phone || u.verification_selfie)
       .map((u) => ({
         id: u.id, userId: u.user_id, displayName: u.display_name,
         gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
         isFlagged: u.is_flagged, isVerified: u.is_verified,
+        verificationStatus: u.verification_status ?? null,
         verificationPhone: u.verification_phone ?? null,
         online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
       }));
@@ -760,6 +886,7 @@ export function resetMemoryStoreForTests(): void {
   cooldowns.clear();
   reports.length = 0;
   coinTransactions.length = 0;
+  purchaseReceipts.length = 0;
   blocks.clear();
   nextUserSeq = 1;
 }
