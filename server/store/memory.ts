@@ -4,6 +4,12 @@ import {
   formatSequentialUserId, validateTalkieId, normalizeUserId, userIdKey,
 } from '../utils/ids.js';
 import { verifyPassword } from '../utils/password.js';
+import {
+  WELCOME_COINS,
+  DAILY_REWARD_BASE,
+  DAILY_REWARD_STREAK_BONUS,
+  DAILY_REWARD_MAX_BONUS_DAYS,
+} from '../constants/coins.js';
 
 export interface MemUser {
   id: string;
@@ -81,16 +87,10 @@ const busyUsers = new Set<string>();
 const socketMap = new Map<string, string>();
 const matchResults = new Map<string, string>();
 const cooldowns = new Set<string>();
-const reports: { reporter_id: string; reported_user_id: string; reason?: string; created_at: string }[] = [];
+const reports: { id: string; reporter_id: string; reported_user_id: string; reason?: string; created_at: string }[] = [];
 const coinTransactions: MemCoinTransaction[] = [];
 /** "blockerId:blockedId" pairs */
 const blocks = new Set<string>();
-
-const WELCOME_COINS = 1000;
-const DAILY_REWARD_BASE = 50;
-const DAILY_REWARD_STREAK_BONUS = 10;
-const DAILY_REWARD_MAX_BONUS_DAYS = 7;
-
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -574,6 +574,7 @@ export const memoryStore = {
 
   addReport(reporterId: string, reportedId: string, reason?: string) {
     reports.push({
+      id: randomUUID(),
       reporter_id: reporterId, reported_user_id: reportedId,
       reason, created_at: new Date().toISOString(),
     });
@@ -663,6 +664,7 @@ export const memoryStore = {
 
   adminListReports() {
     return reports.map((r) => ({
+      id: r.id,
       reporterId: r.reporter_id,
       reporterDisplayId: users.get(r.reporter_id)?.user_id ?? null,
       reportedUserId: r.reported_user_id,
@@ -670,6 +672,50 @@ export const memoryStore = {
       reason: r.reason ?? null,
       createdAt: r.created_at,
     }));
+  },
+
+  adminDismissReport(reportId: string) {
+    const idx = reports.findIndex((r) => r.id === reportId);
+    if (idx < 0) return false;
+    reports.splice(idx, 1);
+    return true;
+  },
+
+  adminGetUser(userId: string) {
+    const u = users.get(userId);
+    if (!u) return null;
+    return {
+      id: u.id, userId: u.user_id, displayName: u.display_name,
+      gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
+      isFlagged: u.is_flagged, isVerified: u.is_verified,
+      hasPurchasedCoins: u.has_purchased_coins,
+      verificationPhone: u.verification_phone ?? null,
+      online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
+    };
+  },
+
+  adminSetVerified(userId: string, verified: boolean) {
+    const u = users.get(userId);
+    if (!u) return false;
+    u.is_verified = verified;
+    return true;
+  },
+
+  adminAdjustCoins(userId: string, amount: number, description: string) {
+    if (amount > 0) return { ok: true as const, balance: memoryStore.loadCoins(userId, amount) };
+    return memoryStore.deductCoins(userId, Math.abs(amount), description);
+  },
+
+  adminListVerifications() {
+    return [...users.values()]
+      .filter((u) => u.verification_phone || u.verification_selfie)
+      .map((u) => ({
+        id: u.id, userId: u.user_id, displayName: u.display_name,
+        gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
+        isFlagged: u.is_flagged, isVerified: u.is_verified,
+        verificationPhone: u.verification_phone ?? null,
+        online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
+      }));
   },
 
   adminListTransactions(limit = 100) {
@@ -695,6 +741,28 @@ export const memoryStore = {
 };
 
 export let useMemoryStore = false;
+
+/** Toggle storage backend — for automated tests only. */
+export function setUseMemoryStoreForTests(value: boolean): void {
+  useMemoryStore = value;
+}
+
+/** Clears in-memory state — for automated tests only. */
+export function resetMemoryStoreForTests(): void {
+  users.clear();
+  chats.clear();
+  messages.length = 0;
+  matchQueue.length = 0;
+  onlineUsers.clear();
+  busyUsers.clear();
+  socketMap.clear();
+  matchResults.clear();
+  cooldowns.clear();
+  reports.length = 0;
+  coinTransactions.length = 0;
+  blocks.clear();
+  nextUserSeq = 1;
+}
 
 export async function initStorage(): Promise<void> {
   const { env } = await import('../config/env.js');

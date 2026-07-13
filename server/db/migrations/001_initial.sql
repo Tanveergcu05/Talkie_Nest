@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   age INTEGER,
   interests JSONB DEFAULT '[]'::jsonb,
   password_hash VARCHAR(255),
-  coins_balance INTEGER DEFAULT 420,
+  coins_balance INTEGER DEFAULT 0,
   is_flagged BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

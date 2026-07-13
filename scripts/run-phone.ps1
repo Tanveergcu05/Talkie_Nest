@@ -20,15 +20,21 @@ if (-not (Test-Path "$javaHome\bin\java.exe")) {
     exit 1
 }
 
-# Prefer full Android Studio SDK (has NDK); fall back to AppData SDK
+# Prefer SDK with a complete NDK (clang present); fall back to partial installs
+function Test-CompleteNdk($sdkRoot) {
+    $ndk = Join-Path $sdkRoot "ndk\27.1.12297006"
+    return (Test-Path (Join-Path $ndk "source.properties")) -and
+      (Test-Path (Join-Path $ndk "toolchains\llvm\prebuilt\windows-x86_64\bin\clang.exe"))
+}
+
 $sdkCandidates = @(
-    "C:\Android\Sdk",
-    (Join-Path $env:LOCALAPPDATA "Android\Sdk")
+    (Join-Path $env:LOCALAPPDATA "Android\Sdk"),
+    "C:\Android\Sdk"
 )
 $sdk = $sdkCandidates | Where-Object {
     (Test-Path "$_\platform-tools\adb.exe") -and
     (Test-Path "$_\build-tools") -and
-    (Test-Path "$_\ndk\27.1.12297006\source.properties")
+    (Test-CompleteNdk $_)
 } | Select-Object -First 1
 if (-not $sdk) {
     $sdk = $sdkCandidates | Where-Object {
@@ -39,10 +45,28 @@ if (-not $sdk) {
     Write-Host "Android SDK incomplete. Install SDK + NDK 27.1.12297006 in Android Studio." -ForegroundColor Red
     exit 1
 }
-if (-not (Test-Path "$sdk\ndk\27.1.12297006\source.properties")) {
-    Write-Host "NDK 27.1.12297006 missing at $sdk\ndk" -ForegroundColor Red
+if (-not (Test-CompleteNdk $sdk)) {
+    Write-Host "NDK 27.1.12297006 is incomplete at $sdk\ndk" -ForegroundColor Red
+    Write-Host "Run: npm run phone:finish" -ForegroundColor Yellow
     exit 1
 }
+
+# NDK/CMake break when ANDROID_SDK path contains spaces (e.g. C:\Users\Geo Computer\...)
+function Resolve-SdkPathNoSpaces([string]$sdkPath) {
+    if ($sdkPath -notmatch '\s') { return $sdkPath }
+    $junction = Join-Path $root "android-sdk-link"
+    if (-not (Test-Path $junction)) {
+        Write-Host "SDK path has spaces - creating junction: $junction" -ForegroundColor Yellow
+        New-Item -ItemType Junction -Path $junction -Target $sdkPath | Out-Null
+    }
+    if (Test-Path (Join-Path $junction "platform-tools\adb.exe")) {
+        Write-Host "Using SDK via junction (no spaces): $junction" -ForegroundColor Green
+        return $junction
+    }
+    Write-Host "SDK junction failed. Copy Android SDK to C:\Android\Sdk without spaces in the path." -ForegroundColor Red
+    exit 1
+}
+$sdk = Resolve-SdkPathNoSpaces $sdk
 
 $env:JAVA_HOME = $javaHome
 $env:ANDROID_HOME = $sdk
@@ -73,14 +97,43 @@ $deviceLine = (& $adb devices -l | Select-String "device product:" | Select-Obje
 $deviceName = $null
 if ($deviceLine -match "model:(\S+)") { $deviceName = $Matches[1] }
 
+# Generate native Android project if missing (android/ is gitignored)
+$mobileAndroid = Join-Path $root "mobile\android"
+if (-not (Test-Path (Join-Path $mobileAndroid "gradlew.bat"))) {
+    Write-Host "Android project missing - running expo prebuild..." -ForegroundColor Cyan
+    $prevJavaHome = $env:JAVA_HOME
+    $prevAndroidHome = $env:ANDROID_HOME
+    $prevAndroidSdkRoot = $env:ANDROID_SDK_ROOT
+    $env:JAVA_HOME = $javaHome
+    $env:ANDROID_HOME = $sdk
+    $env:ANDROID_SDK_ROOT = $sdk
+    Push-Location (Join-Path $root "mobile")
+    if (-not (Test-Path "node_modules")) {
+        Write-Host "Installing mobile dependencies..." -ForegroundColor Cyan
+        & npm.cmd install
+        if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+    }
+    & npx.cmd expo prebuild --platform android --no-install
+    $prebuildCode = $LASTEXITCODE
+    Pop-Location
+    $env:JAVA_HOME = $prevJavaHome
+    $env:ANDROID_HOME = $prevAndroidHome
+    $env:ANDROID_SDK_ROOT = $prevAndroidSdkRoot
+    if ($prebuildCode -ne 0 -or -not (Test-Path (Join-Path $mobileAndroid "gradlew.bat"))) {
+        Write-Host "expo prebuild failed. Run manually: cd mobile; npx expo prebuild --platform android" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "Android project ready." -ForegroundColor Green
+}
+
 # local.properties for Gradle
-$localProps = Join-Path $root "mobile\android\local.properties"
+$localProps = Join-Path $mobileAndroid "local.properties"
+New-Item -ItemType Directory -Force -Path $mobileAndroid | Out-Null
 Set-Content -Path $localProps -Value ("sdk.dir=" + $sdk.Replace('\', '\\')) -Encoding ASCII
 
 Write-Host ""
 Write-Host "Cleaning ports..." -ForegroundColor Cyan
 # Stop Gradle first so Android builds are not left half-written
-$mobileAndroid = Join-Path $root "mobile\android"
 if (Test-Path (Join-Path $mobileAndroid "gradlew.bat")) {
     $prevJavaHome = $env:JAVA_HOME
     $prevAndroidHome = $env:ANDROID_HOME

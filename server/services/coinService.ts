@@ -1,4 +1,10 @@
 import { query } from '../db/pool.js';
+import {
+  WELCOME_COINS,
+  DAILY_REWARD_BASE,
+  DAILY_REWARD_STREAK_BONUS,
+  DAILY_REWARD_MAX_BONUS_DAYS,
+} from '../constants/coins.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
 export interface CoinTransaction {
@@ -29,28 +35,73 @@ export async function hasPurchasedCoins(userId: string): Promise<boolean> {
 
 export async function hasClaimedWelcome(userId: string): Promise<boolean> {
   if (useMemoryStore) return memoryStore.hasClaimedWelcome(userId);
-  const result = await query<{ n: number }>(
-    `SELECT COUNT(*)::int AS n FROM coin_transactions WHERE user_id = $1 AND type = 'welcome'`,
+  const result = await query<{ welcome_bonus_claimed: boolean }>(
+    'SELECT welcome_bonus_claimed FROM users WHERE id = $1',
     [userId],
   );
-  return (result.rows[0]?.n ?? 0) > 0;
+  return result.rows[0]?.welcome_bonus_claimed ?? false;
 }
 
 export async function hasUnlockedWelcome(userId: string): Promise<boolean> {
   if (useMemoryStore) return memoryStore.hasUnlockedWelcome(userId);
-  return false;
+  const result = await query<{ welcome_bonus_unlocked: boolean }>(
+    'SELECT welcome_bonus_unlocked FROM users WHERE id = $1',
+    [userId],
+  );
+  return result.rows[0]?.welcome_bonus_unlocked ?? false;
 }
 
 export async function unlockWelcomeBonus(userId: string): Promise<boolean> {
   if (useMemoryStore) return memoryStore.unlockWelcomeBonus(userId);
-  return false;
+  const result = await query<{ welcome_bonus_unlocked: boolean }>(
+    `UPDATE users
+     SET welcome_bonus_unlocked = TRUE
+     WHERE id = $1 AND welcome_bonus_unlocked = FALSE
+     RETURNING welcome_bonus_unlocked`,
+    [userId],
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
 export async function claimWelcomeBonus(userId: string): Promise<{ ok: boolean; balance: number; error?: string }> {
   if (useMemoryStore) return memoryStore.claimWelcomeBonus(userId);
-  const claimed = await hasClaimedWelcome(userId);
-  if (claimed) return { ok: false, balance: await getBalance(userId), error: 'Already claimed' };
-  return { ok: false, balance: await getBalance(userId), error: 'Welcome bonus not available yet' };
+
+  const row = await query<{
+    welcome_bonus_claimed: boolean;
+    welcome_bonus_unlocked: boolean;
+    coins_balance: number;
+  }>(
+    `SELECT welcome_bonus_claimed, welcome_bonus_unlocked, coins_balance
+     FROM users WHERE id = $1`,
+    [userId],
+  );
+  const u = row.rows[0];
+  if (!u) return { ok: false, balance: 0, error: 'User not found' };
+  if (u.welcome_bonus_claimed) {
+    return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
+  }
+  if (!u.welcome_bonus_unlocked) {
+    return {
+      ok: false,
+      balance: u.coins_balance,
+      error: 'Tap Continue in a chat first to unlock your bonus',
+    };
+  }
+
+  await query(
+    `INSERT INTO coin_transactions (user_id, amount, type, description)
+     VALUES ($1, $2, 'welcome', $3)`,
+    [userId, WELCOME_COINS, 'Welcome bonus — 1,000 coins'],
+  );
+  const updated = await query<{ coins_balance: number }>(
+    `UPDATE users
+     SET coins_balance = coins_balance + $2,
+         welcome_bonus_claimed = TRUE
+     WHERE id = $1
+     RETURNING coins_balance`,
+    [userId, WELCOME_COINS],
+  );
+  return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0 };
 }
 
 export async function getWalletInfo(userId: string) {
@@ -109,10 +160,6 @@ export async function deductCoins(
 export async function grantWelcomeBonus(_userId: string): Promise<void> {
   /* Welcome bonus is claimed manually after Continue in chat */
 }
-
-const DAILY_REWARD_BASE = 50;
-const DAILY_REWARD_STREAK_BONUS = 10;
-const DAILY_REWARD_MAX_BONUS_DAYS = 7;
 
 function dateOnly(d: Date): string {
   return d.toISOString().slice(0, 10);

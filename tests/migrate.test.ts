@@ -1,0 +1,227 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { runMigrations, resetDatabaseForTests } from '../server/db/migrate.js';
+import { setUseMemoryStoreForTests } from '../server/store/memory.js';
+import {
+  claimDailyReward,
+  claimWelcomeBonus,
+  getBalance,
+  getWalletInfo,
+  hasClaimedWelcome,
+  hasUnlockedWelcome,
+  unlockWelcomeBonus,
+} from '../server/services/coinService.js';
+import { WELCOME_COINS } from '../server/constants/coins.js';
+
+const TEST_DB_URL = process.env.TEST_DATABASE_URL
+  || 'postgresql://talkienest:talkienest@localhost:5432/talkienest_test';
+
+let pool: pg.Pool | null = null;
+let postgresAvailable = false;
+
+async function canConnect(): Promise<boolean> {
+  const probe = new pg.Pool({ connectionString: TEST_DB_URL });
+  try {
+    await probe.query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await probe.end();
+  }
+}
+
+async function ensureTestDatabase(): Promise<void> {
+  const adminUrl = TEST_DB_URL.replace(/\/[^/]+$/, '/postgres');
+  const admin = new pg.Pool({ connectionString: adminUrl });
+  try {
+    const dbName = new URL(TEST_DB_URL).pathname.replace(/^\//, '');
+    const exists = await admin.query(
+      'SELECT 1 FROM pg_database WHERE datname = $1',
+      [dbName],
+    );
+    if (exists.rowCount === 0) {
+      await admin.query(`CREATE DATABASE ${dbName}`);
+    }
+  } finally {
+    await admin.end();
+  }
+}
+
+async function createTestUser(): Promise<string> {
+  const result = await pool!.query<{ id: string }>(
+    `INSERT INTO users (user_id, display_name, gender, age, interests, coins_balance)
+     VALUES ($1, $2, $3, $4, $5::jsonb, 0)
+     RETURNING id`,
+    [`TN-TEST-${Date.now()}`, `Test User ${Date.now()}`, 'Male', 25, JSON.stringify(['Music'])],
+  );
+  return result.rows[0].id;
+}
+
+describe('database migrations', () => {
+  beforeAll(async () => {
+    postgresAvailable = await canConnect();
+    if (!postgresAvailable) {
+      try {
+        await ensureTestDatabase();
+        postgresAvailable = await canConnect();
+      } catch {
+        postgresAvailable = false;
+      }
+    }
+    if (!postgresAvailable) return;
+
+    pool = new pg.Pool({ connectionString: TEST_DB_URL });
+    setUseMemoryStoreForTests(false);
+  });
+
+  afterAll(async () => {
+    if (pool) await pool.end();
+  });
+
+  it.skipIf(!postgresAvailable)('applies all migrations on a fresh database', async () => {
+    await resetDatabaseForTests(pool!);
+    const applied = await runMigrations(pool!);
+
+    expect(applied.length).toBeGreaterThan(0);
+    expect(applied).toContain('007_welcome_bonus_receipts.sql');
+
+    const tables = await pool!.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public'
+       ORDER BY table_name`,
+    );
+    const names = tables.rows.map((r) => r.table_name);
+    expect(names).toContain('schema_migrations');
+    expect(names).toContain('users');
+    expect(names).toContain('coin_transactions');
+    expect(names).toContain('purchase_receipts');
+
+    const migrations = await pool!.query<{ filename: string }>(
+      'SELECT filename FROM schema_migrations ORDER BY filename',
+    );
+    expect(migrations.rowCount).toBe(7);
+  });
+
+  it.skipIf(!postgresAvailable)('is idempotent on an already-migrated database', async () => {
+    const first = await runMigrations(pool!);
+    const second = await runMigrations(pool!);
+    expect(first.length).toBe(0);
+    expect(second.length).toBe(0);
+  });
+
+  it.skipIf(!postgresAvailable)('bootstraps legacy databases without re-running old migrations', async () => {
+    await resetDatabaseForTests(pool!);
+    await pool!.query(`
+      CREATE TABLE users (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id VARCHAR(32) UNIQUE NOT NULL,
+        display_name VARCHAR(100) NOT NULL,
+        gender VARCHAR(32),
+        age INTEGER,
+        interests JSONB DEFAULT '[]'::jsonb,
+        password_hash VARCHAR(255),
+        coins_balance INTEGER DEFAULT 0,
+        is_flagged BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await pool!.query(`
+      CREATE TABLE coin_transactions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+        amount INTEGER NOT NULL,
+        type VARCHAR(32) NOT NULL,
+        description TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await pool!.query(`ALTER TABLE users ADD COLUMN has_purchased_coins BOOLEAN DEFAULT FALSE`);
+    await pool!.query(`ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT FALSE`);
+    await pool!.query(`
+      CREATE TABLE blocked_users (
+        user_id UUID NOT NULL,
+        blocked_user_id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, blocked_user_id)
+      )
+    `);
+    await pool!.query(`ALTER TABLE users ADD COLUMN push_token TEXT`);
+
+    const applied = await runMigrations(pool!);
+    expect(applied).toContain('007_welcome_bonus_receipts.sql');
+    expect(applied).not.toContain('001_initial.sql');
+    expect(applied).not.toContain('006_push_token.sql');
+
+    const recorded = await pool!.query<{ filename: string }>(
+      'SELECT filename FROM schema_migrations ORDER BY filename',
+    );
+    expect(recorded.rowCount).toBe(7);
+  });
+
+  it.skipIf(!postgresAvailable)('sets coins_balance default to 0 for new users', async () => {
+    const result = await pool!.query<{ column_default: string | null }>(
+      `SELECT column_default FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'coins_balance'`,
+    );
+    expect(result.rows[0]?.column_default).toContain('0');
+
+    const user = await pool!.query<{ coins_balance: number }>(
+      `INSERT INTO users (user_id, display_name) VALUES ($1, $2) RETURNING coins_balance`,
+      [`TN-DEF-${Date.now()}`, 'Default User'],
+    );
+    expect(user.rows[0].coins_balance).toBe(0);
+  });
+});
+
+describe('coinService (PostgreSQL)', () => {
+  beforeAll(async () => {
+    if (!postgresAvailable) return;
+    await runMigrations(pool!);
+    setUseMemoryStoreForTests(false);
+  });
+
+  it.skipIf(!postgresAvailable)('unlocks and claims welcome bonus', async () => {
+    const userId = await createTestUser();
+
+    expect(await hasUnlockedWelcome(userId)).toBe(false);
+    expect(await unlockWelcomeBonus(userId)).toBe(true);
+    expect(await hasUnlockedWelcome(userId)).toBe(true);
+    expect(await unlockWelcomeBonus(userId)).toBe(false);
+
+    const claimed = await claimWelcomeBonus(userId);
+    expect(claimed.ok).toBe(true);
+    expect(claimed.balance).toBe(WELCOME_COINS);
+    expect(await hasClaimedWelcome(userId)).toBe(true);
+    expect(await getBalance(userId)).toBe(WELCOME_COINS);
+
+    const denied = await claimWelcomeBonus(userId);
+    expect(denied.ok).toBe(false);
+    expect(denied.error).toContain('Already claimed');
+
+    const wallet = await getWalletInfo(userId);
+    expect(wallet.welcomeBonusClaimed).toBe(true);
+    expect(wallet.welcomeBonusUnlocked).toBe(true);
+    expect(wallet.balance).toBe(WELCOME_COINS);
+  });
+
+  it.skipIf(!postgresAvailable)('prevents welcome bonus claim before unlock', async () => {
+    const userId = await createTestUser();
+    const result = await claimWelcomeBonus(userId);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('Continue');
+  });
+
+  it.skipIf(!postgresAvailable)('claims daily reward once per day', async () => {
+    const userId = await createTestUser();
+    const first = await claimDailyReward(userId);
+    expect(first.ok).toBe(true);
+    expect(first.reward).toBe(50);
+    expect(first.streak).toBe(1);
+    expect(first.balance).toBe(50);
+
+    const second = await claimDailyReward(userId);
+    expect(second.ok).toBe(false);
+    expect(second.error).toContain('Already claimed today');
+  });
+});

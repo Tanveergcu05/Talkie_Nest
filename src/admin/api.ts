@@ -1,0 +1,79 @@
+const STORAGE_KEY = 'talkienest_admin_key';
+
+export function getStoredAdminKey(): string | null {
+  return sessionStorage.getItem(STORAGE_KEY);
+}
+
+export function setStoredAdminKey(key: string): void {
+  sessionStorage.setItem(STORAGE_KEY, key);
+}
+
+export function clearStoredAdminKey(): void {
+  sessionStorage.removeItem(STORAGE_KEY);
+}
+
+async function adminFetch<T>(path: string, key: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api/admin${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Admin-Key': key,
+      ...(init?.headers || {}),
+    },
+  });
+  if (res.status === 401) throw new Error('Invalid admin key');
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data as T;
+}
+
+export async function verifyAdminKey(key: string): Promise<boolean> {
+  try {
+    await adminFetch('/stats', key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const adminApi = {
+  getStats: (key: string) => adminFetch<import('./types').AdminStats>('/stats', key),
+
+  getUsers: (key: string, params?: Record<string, string>) => {
+    const qs = params ? `?${new URLSearchParams(params)}` : '';
+    return adminFetch<{ users: import('./types').AdminUser[]; total: number }>(`/users${qs}`, key);
+  },
+
+  banUser: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/ban/${userId}`, key, { method: 'POST' }),
+
+  unbanUser: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/unban/${userId}`, key, { method: 'POST' }),
+
+  adjustCoins: (key: string, userId: string, amount: number, description: string) =>
+    adminFetch<{ ok: boolean; balance: number }>(`/users/${userId}/coins`, key, {
+      method: 'POST',
+      body: JSON.stringify({ amount, description }),
+    }),
+
+  verifyUser: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/users/${userId}/verify`, key, { method: 'POST' }),
+
+  unverifyUser: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/users/${userId}/unverify`, key, { method: 'POST' }),
+
+  getReports: (key: string) =>
+    adminFetch<{ reports: import('./types').AdminReport[] }>('/reports', key),
+
+  dismissReport: (key: string, reportId: string) =>
+    adminFetch<{ ok: boolean }>(`/reports/${reportId}`, key, { method: 'DELETE' }),
+
+  getTransactions: (key: string) =>
+    adminFetch<{ transactions: import('./types').AdminTransaction[] }>('/transactions', key),
+
+  getVerifications: (key: string) =>
+    adminFetch<{ users: import('./types').AdminUser[] }>('/verifications', key),
+
+  getAuditLog: (key: string) =>
+    adminFetch<{ entries: import('./types').AdminAuditEntry[] }>('/audit-log', key),
+};

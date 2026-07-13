@@ -1,5 +1,10 @@
 node_modules/
 tools/
+android-sdk-link/
+.tmp/
+temp/
+tmp/
+*.tmp
 mobile/android/app/build/
 mobile/android/build/
 mobile/android/.gradle/

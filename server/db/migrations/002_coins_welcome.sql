@@ -1,4 +1,4 @@
-ALTER TABLE users ALTER COLUMN coins_balance SET DEFAULT 1000;
+ALTER TABLE users ALTER COLUMN coins_balance SET DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS coin_transactions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
