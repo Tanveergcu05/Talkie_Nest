@@ -1,0 +1,66 @@
+# Phase 10 — CI/CD Quality Gate (validation only; no deployment)
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    name: Lint, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: talkienest
+          POSTGRES_PASSWORD: talkienest
+          POSTGRES_DB: talkienest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U talkienest -d talkienest"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      CI: true
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgresql://talkienest:talkienest@localhost:5432/talkienest_test
+      JWT_SECRET: ci-jwt-secret-minimum-32-characters-long
+      ADMIN_KEY: ci-admin-key-min-16-chars
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript lint
+        run: npm run lint
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build

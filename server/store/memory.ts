@@ -13,6 +13,7 @@ import {
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
 import { isDevSimulatedToken } from '../services/playBillingService.js';
 import { env } from '../config/env.js';
+import { logger } from '../logging/logger.js';
 
 export interface MemUser {
   id: string;
@@ -854,6 +855,72 @@ export const memoryStore = {
       }));
   },
 
+  anonymizeUserContent(userId: string) {
+    for (const msg of messages) {
+      if (msg.sender_id === userId) {
+        msg.sender_id = null;
+        msg.body = '[Message removed]';
+        msg.content_type = 'text';
+        msg.is_deleted = true;
+      }
+    }
+  },
+
+  deleteUser(userId: string) {
+    if (!users.has(userId)) throw new Error('User not found');
+
+    memoryStore.anonymizeUserContent(userId);
+
+    const roomsToDelete: string[] = [];
+    for (const [roomId, chat] of chats.entries()) {
+      if (chat.user_a_id === userId) {
+        roomsToDelete.push(roomId);
+        continue;
+      }
+      if (chat.user_b_id === userId) {
+        chat.user_b_id = null;
+      }
+    }
+    for (const roomId of roomsToDelete) {
+      const chat = chats.get(roomId);
+      if (chat) {
+        for (let i = messages.length - 1; i >= 0; i -= 1) {
+          if (messages[i].chat_id === chat.id) messages.splice(i, 1);
+        }
+      }
+      chats.delete(roomId);
+    }
+
+    for (let i = reports.length - 1; i >= 0; i -= 1) {
+      if (reports[i].reporter_id === userId || reports[i].reported_user_id === userId) {
+        reports.splice(i, 1);
+      }
+    }
+
+    for (let i = coinTransactions.length - 1; i >= 0; i -= 1) {
+      if (coinTransactions[i].user_id === userId) coinTransactions.splice(i, 1);
+    }
+    for (let i = purchaseReceipts.length - 1; i >= 0; i -= 1) {
+      if (purchaseReceipts[i].user_id === userId) purchaseReceipts.splice(i, 1);
+    }
+
+    for (const key of [...blocks]) {
+      const [blocker, blocked] = key.split(':');
+      if (blocker === userId || blocked === userId) blocks.delete(key);
+    }
+    for (const key of [...cooldowns]) {
+      if (key.includes(userId)) cooldowns.delete(key);
+    }
+
+    onlineUsers.delete(userId);
+    busyUsers.delete(userId);
+    socketMap.delete(userId);
+    matchResults.delete(userId);
+    memoryStore.leaveQueue(userId);
+
+    users.delete(userId);
+  },
+
   adminStats() {
     return {
       totalUsers: users.size,
@@ -899,13 +966,13 @@ export async function initStorage(): Promise<void> {
     const { connectRedis } = await import('../redis/client.js');
     await connectRedis();
     useMemoryStore = false;
-    console.log('Using PostgreSQL + Redis');
+    logger.info('Using PostgreSQL + Redis');
   } catch (err) {
     if (env.nodeEnv === 'production') {
-      console.error('Production requires PostgreSQL and Redis:', err);
+      logger.fatal({ err }, 'Production requires PostgreSQL and Redis');
       process.exit(1);
     }
     useMemoryStore = true;
-    console.warn('PostgreSQL/Redis unavailable — using in-memory store for development');
+    logger.warn('PostgreSQL/Redis unavailable — using in-memory store for development');
   }
 }

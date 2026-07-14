@@ -52,12 +52,21 @@ async function getExpoPushToken(): Promise<string | null> {
   if (status !== 'granted') return null;
 
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'General',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#e11d48',
-    });
+    const channels: Array<{ id: string; name: string }> = [
+      { id: 'default', name: 'General' },
+      { id: 'chat_invite', name: 'Chat invites' },
+      { id: 'match_found', name: 'Match found' },
+      { id: 'gift_received', name: 'Gifts' },
+      { id: 'verification_result', name: 'Verification' },
+    ];
+    for (const ch of channels) {
+      await Notifications.setNotificationChannelAsync(ch.id, {
+        name: ch.name,
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#e11d48',
+      });
+    }
   }
 
   const projectId =

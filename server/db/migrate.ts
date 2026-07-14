@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
 import { pool } from './pool.js';
+import { logger } from '../logging/logger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -82,6 +83,19 @@ async function detectLegacyApplied(client: pg.PoolClient, filename: string): Pro
       return columnExists(client, 'users', 'push_token');
     case '007_welcome_bonus_receipts.sql':
       return columnExists(client, 'users', 'welcome_bonus_unlocked');
+    case '008_verification_status.sql':
+      return columnExists(client, 'users', 'verification_status');
+    case '009_video_content_type.sql': {
+      const result = await client.query<{ def: string | null }>(
+        `SELECT pg_get_constraintdef(oid) AS def
+         FROM pg_constraint
+         WHERE conname = 'messages_content_type_check'`,
+      );
+      const def = result.rows[0]?.def ?? '';
+      return def.includes('video');
+    }
+    case '010_admin_audit_log.sql':
+      return tableExists(client, 'admin_audit_log');
     default:
       return false;
   }
@@ -103,7 +117,7 @@ async function bootstrapLegacyMigrations(
         `INSERT INTO ${MIGRATIONS_TABLE} (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING`,
         [file],
       );
-      console.log(`Legacy migration recorded: ${file}`);
+      logger.info({ filename: file }, 'Legacy migration recorded');
     }
   }
 }
@@ -122,7 +136,7 @@ async function applyMigration(
       [filename],
     );
     await client.query('COMMIT');
-    console.log(`Migration applied: ${filename}`);
+    logger.info({ filename }, 'Migration applied');
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -148,7 +162,7 @@ export async function runMigrations(dbPool: pg.Pool = pool): Promise<string[]> {
     }
 
     if (pending.length === 0) {
-      console.log('Migrations up to date');
+      logger.info('Migrations up to date');
     }
   } finally {
     client.release();
@@ -165,6 +179,6 @@ export async function resetDatabaseForTests(dbPool: pg.Pool): Promise<void> {
 
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
   runMigrations()
-    .then(() => { console.log('Migrations complete'); process.exit(0); })
-    .catch((err) => { console.error(err); process.exit(1); });
+    .then(() => { logger.info('Migrations complete'); process.exit(0); })
+    .catch((err) => { logger.error({ err }, 'Migration failed'); process.exit(1); });
 }

@@ -34,7 +34,16 @@ if (-not $healthy) {
   exit 1
 }
 
-Write-Host '[4/4] Optional Nginx + HTTPS:'
-Write-Host '  docker compose -f docker-compose.prod.yml --profile with-nginx up -d'
+Write-Host '[4/4] Running smoke tests...'
+node scripts/smoke-test-production.mjs --url "http://localhost:$port"
+if ($LASTEXITCODE -ne 0) {
+  Write-Host 'Smoke tests failed.' -ForegroundColor Red
+  exit 1
+}
+
+Write-Host ''
+Write-Host 'Optional Nginx + HTTPS:'
+Write-Host '  npm run ssl:setup:sh api.yourdomain.com'
+Write-Host '  npm run docker:prod:nginx'
 Write-Host ''
 Write-Host "Deploy complete. Health: http://localhost:$port/health" -ForegroundColor Green

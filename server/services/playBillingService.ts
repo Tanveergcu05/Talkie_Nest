@@ -100,6 +100,32 @@ export async function verifyGooglePlayPurchase(
   };
 }
 
+/**
+ * Mark a consumable Google Play purchase as consumed so the user can buy again.
+ * Safe to call when already consumed — Google returns success.
+ */
+export async function consumeGooglePlayPurchase(
+  productId: string,
+  purchaseToken: string,
+): Promise<void> {
+  const packageName = env.googlePlayPackageName.trim();
+  if (!packageName) {
+    throw new Error('Google Play package name is not configured on the server');
+  }
+
+  const auth = getAuthClient();
+  if (!auth) {
+    throw new Error('Google Play service account is not configured on the server');
+  }
+
+  const androidpublisher = google.androidpublisher({ version: 'v3', auth });
+  await androidpublisher.purchases.products.consume({
+    packageName,
+    productId,
+    token: purchaseToken,
+  });
+}
+
 /** Reset cached auth between tests. */
 export function resetPlayBillingAuthForTests(): void {
   authClient = undefined;

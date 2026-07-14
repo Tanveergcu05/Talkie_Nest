@@ -1,107 +1,218 @@
-import React, { useState } from 'react';
-import { CheckCircle, XCircle } from 'lucide-react';
-import { adminApi } from '../api';
-import { Badge, TableWrap, EmptyState, ConfirmDialog } from '../components/AdminLayout';
-import type { AdminUser } from '../types';
-
-interface VerificationsPageProps {
-  adminKey: string;
-  users: AdminUser[];
-  onRefresh: () => void;
-}
-
-export default function VerificationsPage({ adminKey, users, onRefresh }: VerificationsPageProps) {
-  const [confirm, setConfirm] = useState<{ action: 'verify' | 'unverify'; user: AdminUser } | null>(null);
-  const [message, setMessage] = useState('');
-
-  const runAction = async () => {
-    if (!confirm) return;
-    const { action, user } = confirm;
-    setConfirm(null);
-    try {
-      if (action === 'verify') await adminApi.verifyUser(adminKey, user.id);
-      else await adminApi.unverifyUser(adminKey, user.id);
-      setMessage(`${action === 'verify' ? 'Verified' : 'Unverified'} ${user.displayName}`);
-      onRefresh();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Action failed');
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {message}
-          <button onClick={() => setMessage('')} className="text-emerald-600">×</button>
-        </div>
-      )}
-
-      <p className="text-sm text-gray-500">
-        Users who submitted verification documents ({users.length})
-      </p>
-
-      <TableWrap>
-        {users.length === 0 ? (
-          <EmptyState message="No verification submissions yet" />
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-white/5 text-gray-500 text-left">
-                <th className="px-4 py-3 font-medium">User</th>
-                <th className="px-4 py-3 font-medium">Talkie ID</th>
-                <th className="px-4 py-3 font-medium">Phone</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-b border-white/5 hover:bg-white/[0.02]">
-                  <td className="px-4 py-3 font-medium">{u.displayName}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{u.userId}</td>
-                  <td className="px-4 py-3 text-gray-400">{u.verificationPhone || '—'}</td>
-                  <td className="px-4 py-3">
-                    {u.isVerified
-                      ? <Badge variant="green">Verified</Badge>
-                      : <Badge variant="yellow">Pending</Badge>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-1">
-                      {!u.isVerified && (
-                        <button
-                          onClick={() => setConfirm({ action: 'verify', user: u })}
-                          className="p-1.5 rounded hover:bg-emerald-500/10 text-emerald-400"
-                          title="Approve"
-                        >
-                          <CheckCircle size={16} />
-                        </button>
-                      )}
-                      {u.isVerified && (
-                        <button
-                          onClick={() => setConfirm({ action: 'unverify', user: u })}
-                          className="p-1.5 rounded hover:bg-red-500/10 text-red-400"
-                          title="Revoke"
-                        >
-                          <XCircle size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </TableWrap>
-
-      <ConfirmDialog
-        open={!!confirm}
-        title={confirm?.action === 'verify' ? 'Approve verification?' : 'Revoke verification?'}
-        message={`${confirm?.action === 'verify' ? 'Verify' : 'Unverify'} ${confirm?.user.displayName}?`}
-        onConfirm={runAction}
-        onCancel={() => setConfirm(null)}
-      />
-    </div>
-  );
-}
+import React, { useState } from 'react';
+import { CheckCircle, XCircle, Eye, Ban } from 'lucide-react';
+import { adminApi } from '../api';
+import { Badge, TableWrap, EmptyState, ConfirmDialog } from '../components/AdminLayout';
+import type { AdminUser } from '../types';
+
+interface VerificationsPageProps {
+  adminKey: string;
+  users: AdminUser[];
+  onRefresh: () => void;
+}
+
+type ConfirmAction = 'verify' | 'unverify' | 'reject';
+
+function statusBadge(user: AdminUser) {
+  if (user.isVerified || user.verificationStatus === 'approved') {
+    return <Badge variant="green">Approved</Badge>;
+  }
+  if (user.verificationStatus === 'rejected') {
+    return <Badge variant="red">Rejected</Badge>;
+  }
+  return <Badge variant="yellow">Pending</Badge>;
+}
+
+export default function VerificationsPage({ adminKey, users, onRefresh }: VerificationsPageProps) {
+  const [confirm, setConfirm] = useState<{ action: ConfirmAction; user: AdminUser } | null>(null);
+  const [message, setMessage] = useState('');
+  const [docsUser, setDocsUser] = useState<AdminUser | null>(null);
+  const [docs, setDocs] = useState<{
+    phone: string | null;
+    idCardDataUrl: string | null;
+    selfieDataUrl: string | null;
+  } | null>(null);
+  const [docsLoading, setDocsLoading] = useState(false);
+
+  const runAction = async () => {
+    if (!confirm) return;
+    const { action, user } = confirm;
+    setConfirm(null);
+    try {
+      if (action === 'verify') await adminApi.verifyUser(adminKey, user.id);
+      else if (action === 'unverify') await adminApi.unverifyUser(adminKey, user.id);
+      else await adminApi.rejectVerification(adminKey, user.id);
+      const labels: Record<ConfirmAction, string> = {
+        verify: 'Approved',
+        unverify: 'Revoked',
+        reject: 'Rejected',
+      };
+      setMessage(`${labels[action]} ${user.displayName}`);
+      onRefresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Action failed');
+    }
+  };
+
+  const openDocs = async (user: AdminUser) => {
+    setDocsUser(user);
+    setDocs(null);
+    setDocsLoading(true);
+    try {
+      const result = await adminApi.getVerificationDocs(adminKey, user.id);
+      setDocs(result.docs);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not load documents');
+      setDocsUser(null);
+    } finally {
+      setDocsLoading(false);
+    }
+  };
+
+  const confirmTitle = confirm?.action === 'verify'
+    ? 'Approve verification?'
+    : confirm?.action === 'reject'
+      ? 'Reject verification?'
+      : 'Revoke verification?';
+
+  const confirmMessage = confirm
+    ? `${confirm.action === 'verify' ? 'Approve' : confirm.action === 'reject' ? 'Reject' : 'Revoke'} ${confirm.user.displayName}?`
+    : '';
+
+  return (
+    <div className="space-y-4">
+      {message && (
+        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
+          {message}
+          <button onClick={() => setMessage('')} className="text-emerald-600">×</button>
+        </div>
+      )}
+
+      <p className="text-sm text-gray-500">
+        Users who submitted verification documents ({users.length})
+      </p>
+
+      <TableWrap>
+        {users.length === 0 ? (
+          <EmptyState message="No verification submissions yet" />
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-white/5 text-gray-500 text-left">
+                <th className="px-4 py-3 font-medium">User</th>
+                <th className="px-4 py-3 font-medium">Talkie ID</th>
+                <th className="px-4 py-3 font-medium">Phone</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} className="border-b border-white/5 hover:bg-white/[0.02]">
+                  <td className="px-4 py-3 font-medium">{u.displayName}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{u.userId}</td>
+                  <td className="px-4 py-3 text-gray-400">{u.verificationPhone || '—'}</td>
+                  <td className="px-4 py-3">{statusBadge(u)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => openDocs(u)}
+                        className="p-1.5 rounded hover:bg-blue-500/10 text-blue-400"
+                        title="View documents"
+                      >
+                        <Eye size={16} />
+                      </button>
+                      {!u.isVerified && u.verificationStatus !== 'rejected' && (
+                        <button
+                          onClick={() => setConfirm({ action: 'verify', user: u })}
+                          className="p-1.5 rounded hover:bg-emerald-500/10 text-emerald-400"
+                          title="Approve"
+                        >
+                          <CheckCircle size={16} />
+                        </button>
+                      )}
+                      {!u.isVerified && u.verificationStatus !== 'rejected' && (
+                        <button
+                          onClick={() => setConfirm({ action: 'reject', user: u })}
+                          className="p-1.5 rounded hover:bg-orange-500/10 text-orange-400"
+                          title="Reject"
+                        >
+                          <Ban size={16} />
+                        </button>
+                      )}
+                      {u.isVerified && (
+                        <button
+                          onClick={() => setConfirm({ action: 'unverify', user: u })}
+                          className="p-1.5 rounded hover:bg-red-500/10 text-red-400"
+                          title="Revoke"
+                        >
+                          <XCircle size={16} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </TableWrap>
+
+      <ConfirmDialog
+        open={!!confirm}
+        title={confirmTitle}
+        message={confirmMessage}
+        onConfirm={runAction}
+        onCancel={() => setConfirm(null)}
+      />
+
+      {docsUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-gray-900 border border-white/10 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-lg font-semibold text-white">
+                Verification docs — {docsUser.displayName}
+              </h3>
+              <button
+                onClick={() => { setDocsUser(null); setDocs(null); }}
+                className="text-gray-400 hover:text-white text-xl"
+              >
+                ×
+              </button>
+            </div>
+            {docsLoading && <p className="text-gray-400 text-sm">Loading documents…</p>}
+            {docs && (
+              <div className="space-y-4">
+                <p className="text-sm text-gray-400">
+                  Phone: <span className="text-white">{docs.phone || '—'}</span>
+                </p>
+                {docs.idCardDataUrl && (
+                  <div>
+                    <p className="text-xs text-gray-500 mb-2">ID Card</p>
+                    <img
+                      src={docs.idCardDataUrl}
+                      alt="ID card"
+                      className="max-h-64 rounded-lg border border-white/10"
+                    />
+                  </div>
+                )}
+                {docs.selfieDataUrl && (
+                  <div>
+                    <p className="text-xs text-gray-500 mb-2">Selfie</p>
+                    <img
+                      src={docs.selfieDataUrl}
+                      alt="Selfie"
+                      className="max-h-64 rounded-lg border border-white/10"
+                    />
+                  </div>
+                )}
+                {!docs.idCardDataUrl && !docs.selfieDataUrl && (
+                  <p className="text-gray-500 text-sm">No images submitted.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

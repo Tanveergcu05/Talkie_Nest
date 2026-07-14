@@ -16,7 +16,9 @@ coverage/
 *.log
 .env*
 !.env.example
+!.env.production.example
+!mobile/.env.production.example
 *.docx
 temp_doc.zip
-.docx_extract/
+backups/
 .docx_text.txt

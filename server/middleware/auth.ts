@@ -45,6 +45,9 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     return;
   }
   req.user = user;
+  if (req.log) {
+    req.log = req.log.child({ userId: user.id });
+  }
   next();
 }
 

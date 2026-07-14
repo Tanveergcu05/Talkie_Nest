@@ -8,7 +8,11 @@ import {
 } from '../constants/coins.js';
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
 import { env } from '../config/env.js';
-import { isDevSimulatedToken, verifyGooglePlayPurchase } from './playBillingService.js';
+import {
+  consumeGooglePlayPurchase,
+  isDevSimulatedToken,
+  verifyGooglePlayPurchase,
+} from './playBillingService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
 export interface CoinTransaction {
@@ -238,6 +242,17 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
     );
 
     await client.query('COMMIT');
+
+    if (
+      input.platform === 'android'
+      && !isDevSimulatedToken(token)
+    ) {
+      try {
+        await consumeGooglePlayPurchase(input.productId, token);
+      } catch {
+        // Coins already credited — consume failure is logged but does not roll back credit
+      }
+    }
 
     const wallet = await getWalletInfo(input.userId);
     return {

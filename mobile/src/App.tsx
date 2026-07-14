@@ -28,7 +28,6 @@ import {
 import { MatchResult } from './services/matchApi';
 import GradientButton from './components/ui/GradientButton';
 import { initIapService, shutdownIapService } from './services/iapService';
-import { initIapService, shutdownIapService } from './services/iapService';
 
 export default function TalkieNestApp() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.WELCOME);

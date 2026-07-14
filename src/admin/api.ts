@@ -74,6 +74,15 @@ export const adminApi = {
   getVerifications: (key: string) =>
     adminFetch<{ users: import('./types').AdminUser[] }>('/verifications', key),
 
+  rejectVerification: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/users/${userId}/reject-verification`, key, { method: 'POST' }),
+
+  getVerificationDocs: (key: string, userId: string) =>
+    adminFetch<{ docs: { phone: string | null; idCardDataUrl: string | null; selfieDataUrl: string | null } }>(
+      `/users/${userId}/verification-docs`,
+      key,
+    ),
+
   getAuditLog: (key: string) =>
     adminFetch<{ entries: import('./types').AdminAuditEntry[] }>('/audit-log', key),
 };

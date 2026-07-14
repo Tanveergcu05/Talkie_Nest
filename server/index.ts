@@ -32,6 +32,10 @@ import healthRoutes from './routes/health.js';
 import legalRoutes from './routes/legal.js';
 
 import { globalErrorHandler } from './middleware/errors.js';
+import { requestIdMiddleware } from './middleware/requestId.js';
+import { httpLogger } from './middleware/httpLogger.js';
+import { logger } from './logging/logger.js';
+import { markServerReady } from './logging/startup.js';
 
 import { setupSockets } from './sockets/index.js';
 
@@ -45,10 +49,14 @@ export async function createAppServer() {
 
   if (!useMemoryStore) {
 
-    try { await runMigrations(); } catch (err) {
-
-      console.warn('Migration warning:', (err as Error).message);
-
+    try {
+      await runMigrations();
+    } catch (err) {
+      if (env.nodeEnv === 'production') {
+        logger.error({ err }, 'Migration failed — refusing to start in production');
+        throw err;
+      }
+      logger.warn({ err }, 'Migration warning');
     }
 
   } else if (env.nodeEnv === 'production') {
@@ -83,7 +91,7 @@ export async function createAppServer() {
         origin: corsOrigins,
         credentials: true,
         methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key', 'X-Request-Id'],
       };
 
 
@@ -110,6 +118,8 @@ export async function createAppServer() {
 
 
 
+  app.use(requestIdMiddleware);
+  app.use(httpLogger);
   app.use(cors(corsOptions));
 
   app.use(express.json({ limit: '15mb' }));
@@ -129,11 +139,12 @@ export async function createAppServer() {
 
   app.use('/api/admin', adminRoutes);
 
-
+  app.use('/api', (_req, res, next) => {
+    if (_req.path === '/' || _req.path === '') return next();
+    res.status(404).json({ error: 'Not found' });
+  });
 
   setupSockets(io);
-
-  app.use(globalErrorHandler);
 
   if (env.nodeEnv !== 'production') {
 
@@ -161,7 +172,9 @@ export async function createAppServer() {
 
   }
 
+  app.use(globalErrorHandler);
 
+  markServerReady();
 
   return { app, httpServer, io };
 
@@ -177,7 +190,7 @@ export async function startServer() {
 
   const shutdown = (signal: string) => {
 
-    console.log(`${signal} received — shutting down`);
+    logger.info({ signal }, 'Shutdown signal received');
 
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000);
@@ -192,14 +205,14 @@ export async function startServer() {
 
   httpServer.listen(env.port, '0.0.0.0', () => {
 
-    console.log(`TalkieNest server running (${env.nodeEnv}) on port ${env.port}`);
-
-    if (env.appUrl) console.log(`APP_URL: ${env.appUrl}`);
-
-    console.log(`Storage: ${useMemoryStore ? 'in-memory (dev)' : 'PostgreSQL + Redis'}`);
+    logger.info({
+      port: env.port,
+      nodeEnv: env.nodeEnv,
+      appUrl: env.appUrl || undefined,
+      storage: useMemoryStore ? 'in-memory (dev)' : 'PostgreSQL + Redis',
+    }, 'TalkieNest server running');
 
   });
 
 }
-
 

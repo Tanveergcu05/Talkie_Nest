@@ -39,6 +39,9 @@ chat, anonymous, social, meet people, stranger chat, safe chat, ephemeral
 ## Privacy Policy URL
 https://api.yourdomain.com/privacy-policy
 
+## Terms of Service URL
+https://api.yourdomain.com/terms-of-service
+
 ## Contact Email
 support@talkienest.com
 
@@ -53,4 +56,4 @@ Teen (user interaction, mild themes)
 ## Data Safety (Play Console form)
 - Collects: name, age, gender, photos (optional verification)
 - Encrypted in transit: Yes (HTTPS)
-- Users can request deletion: Yes (support email)
+- Users can request deletion: Yes (in-app Settings → Delete Account, or support email)

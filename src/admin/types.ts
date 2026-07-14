@@ -16,6 +16,7 @@ export interface AdminUser {
   coinsBalance: number;
   isFlagged: boolean;
   isVerified: boolean;
+  verificationStatus?: string | null;
   online: boolean;
   createdAt: string | null;
   hasPurchasedCoins?: boolean;

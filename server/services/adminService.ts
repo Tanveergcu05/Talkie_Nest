@@ -3,6 +3,7 @@ import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import * as matchService from './matchService.js';
 import { getIo } from '../sockets/io.js';
+import { sendPushToUser } from './pushService.js';
 
 export interface AdminStats {
   totalUsers: number;
@@ -22,6 +23,7 @@ export interface AdminUser {
   coinsBalance: number;
   isFlagged: boolean;
   isVerified: boolean;
+  verificationStatus?: string | null;
   online: boolean;
   createdAt: string | null;
   hasPurchasedCoins?: boolean;
@@ -68,25 +70,69 @@ export interface UserListFilters {
 
 const auditLog: AdminAuditEntry[] = [];
 
+async function persistAuditEntry(entry: AdminAuditEntry): Promise<void> {
+  if (useMemoryStore) return;
+  await query(
+    `INSERT INTO admin_audit_log (id, action, target_id, target_label, details, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [entry.id, entry.action, entry.targetId, entry.targetLabel, entry.details, entry.createdAt],
+  );
+}
+
 export function logAdminAction(
   action: string,
   targetId: string,
   targetLabel: string | null,
   details?: string,
 ): void {
-  auditLog.unshift({
+  const entry: AdminAuditEntry = {
     id: randomUUID(),
     action,
     targetId,
     targetLabel,
     details: details ?? null,
     createdAt: new Date().toISOString(),
-  });
+  };
+  auditLog.unshift(entry);
   if (auditLog.length > 500) auditLog.pop();
+  void persistAuditEntry(entry).catch(() => {
+    // audit persistence is best-effort — in-memory copy always available
+  });
 }
 
-export function getAuditLog(limit = 100): AdminAuditEntry[] {
-  return auditLog.slice(0, limit);
+export async function getAuditLog(limit = 100): Promise<AdminAuditEntry[]> {
+  if (useMemoryStore) return auditLog.slice(0, limit);
+  const result = await query<{
+    id: string; action: string; target_id: string; target_label: string | null;
+    details: string | null; created_at: string;
+  }>(
+    `SELECT id, action, target_id, target_label, details, created_at
+     FROM admin_audit_log ORDER BY created_at DESC LIMIT $1`,
+    [limit],
+  );
+  return result.rows.map((r) => ({
+    id: r.id,
+    action: r.action,
+    targetId: r.target_id,
+    targetLabel: r.target_label,
+    details: r.details,
+    createdAt: r.created_at,
+  }));
+}
+
+async function notifyVerificationResult(
+  userId: string,
+  status: 'approved' | 'rejected',
+): Promise<void> {
+  const title = status === 'approved' ? 'Verification approved' : 'Verification not approved';
+  const body = status === 'approved'
+    ? 'Your identity has been verified. Enjoy your verified badge!'
+    : 'Your verification was not approved. You may resubmit from your profile.';
+  await sendPushToUser(userId, {
+    title,
+    body,
+    data: { type: 'verification_result', status },
+  });
 }
 
 export async function kickRestrictedUser(userId: string): Promise<void> {
@@ -355,6 +401,7 @@ export async function setUserVerified(userId: string, verified: boolean): Promis
     if (ok) {
       const u = memoryStore.adminGetUser(userId);
       logAdminAction(verified ? 'verify' : 'unverify', userId, u?.userId ?? null);
+      if (verified) void notifyVerificationResult(userId, 'approved');
     }
     return ok;
   }
@@ -369,6 +416,7 @@ export async function setUserVerified(userId: string, verified: boolean): Promis
   );
   if (result.rows.length === 0) return false;
   logAdminAction(verified ? 'verify' : 'unverify', userId, result.rows[0].user_id);
+  if (verified) void notifyVerificationResult(userId, 'approved');
   return true;
 }
 
@@ -378,6 +426,7 @@ export async function rejectVerification(userId: string): Promise<boolean> {
     if (ok) {
       const u = memoryStore.adminGetUser(userId);
       logAdminAction('reject_verification', userId, u?.userId ?? null);
+      void notifyVerificationResult(userId, 'rejected');
     }
     return ok;
   }
@@ -390,6 +439,7 @@ export async function rejectVerification(userId: string): Promise<boolean> {
   );
   if (result.rows.length === 0) return false;
   logAdminAction('reject_verification', userId, result.rows[0].user_id);
+  void notifyVerificationResult(userId, 'rejected');
   return true;
 }
 
@@ -432,10 +482,11 @@ export async function listVerifications(): Promise<AdminUser[]> {
   const result = await query<{
     id: string; user_id: string; display_name: string; gender: string | null;
     age: number | null; coins_balance: number; is_flagged: boolean;
-    is_verified: boolean; created_at: string; verification_phone: string | null;
+    is_verified: boolean; verification_status: string | null; created_at: string;
+    verification_phone: string | null;
   }>(
     `SELECT id, user_id, display_name, gender, age, coins_balance, is_flagged, is_verified,
-            created_at, verification_phone
+            verification_status, created_at, verification_phone
      FROM users
      WHERE verification_phone IS NOT NULL OR verification_selfie IS NOT NULL
      ORDER BY created_at DESC LIMIT 200`,
@@ -449,6 +500,7 @@ export async function listVerifications(): Promise<AdminUser[]> {
     coinsBalance: u.coins_balance,
     isFlagged: u.is_flagged,
     isVerified: u.is_verified,
+    verificationStatus: u.verification_status,
     verificationPhone: u.verification_phone,
     online: await matchService.isUserOnline(u.id),
     createdAt: u.created_at,

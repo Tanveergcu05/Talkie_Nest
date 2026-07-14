@@ -1,16 +1,19 @@
-import { Server, Socket } from 'socket.io';
-import { verifyToken, AuthUser } from '../middleware/auth.js';
+import { Server } from 'socket.io';
+import { verifyToken } from '../middleware/auth.js';
 import { env } from '../config/env.js';
+import { logger } from '../logging/logger.js';
 import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import * as pushService from '../services/pushService.js';
-
-interface AuthedSocket extends Socket {
-  user?: AuthUser;
-  roomId?: string;
-}
+import {
+  AuthedSocket,
+  logSocketAuthFailure,
+  logSocketError,
+  safeSocketHandler,
+  socketLog,
+} from './socketLogger.js';
 
 const roomTimers = new Map<string, ReturnType<typeof setInterval>>();
 const roomSeconds = new Map<string, number>();
@@ -82,7 +85,9 @@ async function sendChatInvites(io: Server, exceptUserId?: string) {
   }
 
   // Offline users with push tokens get a (heavily throttled) push notification
-  notifyOfflineUsersViaPush(freeIds).catch(() => {});
+  notifyOfflineUsersViaPush(freeIds).catch((err) => {
+    logger.warn({ err }, 'Push invite notification failed');
+  });
 }
 
 /** Push "people are online" to users who are not connected right now. */
@@ -157,12 +162,25 @@ async function deliverMatch(
 }
 
 export function setupSockets(io: Server): void {
+  io.engine.on('connection_error', (err) => {
+    logger.error({
+      err: { message: err.message, code: err.code, context: err.context },
+    }, 'Socket connection error');
+  });
+
   io.use(async (socket: AuthedSocket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.toString().replace('Bearer ', '');
-    if (!token) return next(new Error('Unauthorized'));
+    if (!token) {
+      logSocketAuthFailure(socket, 'missing_token');
+      return next(new Error('Unauthorized'));
+    }
     const user = verifyToken(token);
-    if (!user) return next(new Error('Invalid token'));
+    if (!user) {
+      logSocketAuthFailure(socket, 'invalid_token');
+      return next(new Error('Invalid token'));
+    }
     if (await isUserFlagged(user.id)) {
+      logSocketAuthFailure(socket, 'account_restricted');
       return next(new Error(ACCOUNT_RESTRICTED_MESSAGE));
     }
     socket.user = user;
@@ -171,24 +189,29 @@ export function setupSockets(io: Server): void {
 
   io.on('connection', (socket: AuthedSocket) => {
     const userId = socket.user!.id;
+    const slog = socketLog(socket);
+
+    socket.on('error', (err) => logSocketError(socket, err, 'socket_error'));
 
     void (async () => {
-      await matchService.setUserOnline(userId, socket.id);
-      await matchService.setUserFree(userId);
-      await broadcastPresence(io);
-      // Tell other free users someone new is online
-      await sendChatInvites(io, userId);
-      // If others already free, invite this user too
-      const freeIds = await matchService.getFreeUserIds();
-      if (freeIds.filter((id) => id !== userId).length > 0) {
-        socket.emit('chat_invite', {
-          message: 'A user is online and available to chat',
-          freeCount: freeIds.length,
-        });
+      try {
+        await matchService.setUserOnline(userId, socket.id);
+        await matchService.setUserFree(userId);
+        await broadcastPresence(io);
+        await sendChatInvites(io, userId);
+        const freeIds = await matchService.getFreeUserIds();
+        if (freeIds.filter((id) => id !== userId).length > 0) {
+          socket.emit('chat_invite', {
+            message: 'A user is online and available to chat',
+            freeCount: freeIds.length,
+          });
+        }
+      } catch (err) {
+        logSocketError(socket, err, 'connection_setup');
       }
     })();
 
-    socket.on('join_queue', async () => {
+    socket.on('join_queue', safeSocketHandler(socket, 'join_queue', async () => {
       if (await isUserFlagged(userId)) {
         socket.emit('account_restricted', { message: ACCOUNT_RESTRICTED_MESSAGE });
         socket.disconnect(true);
@@ -225,23 +248,23 @@ export function setupSockets(io: Server): void {
         await sendChatInvites(io, userId);
         await broadcastPresence(io);
       }
-    });
+    }));
 
-    socket.on('leave_queue', async () => {
+    socket.on('leave_queue', safeSocketHandler(socket, 'leave_queue', async () => {
       await matchService.leaveQueue(userId);
       await broadcastPresence(io);
-    });
+    }));
 
-    socket.on('set_busy', async () => {
+    socket.on('set_busy', safeSocketHandler(socket, 'set_busy', async () => {
       await matchService.setUserBusy(userId);
       await broadcastPresence(io);
-    });
+    }));
 
-    socket.on('set_free', async () => {
+    socket.on('set_free', safeSocketHandler(socket, 'set_free', async () => {
       await freeUser(io, userId);
-    });
+    }));
 
-    socket.on('join_room', async ({ roomId }: { roomId: string }) => {
+    socket.on('join_room', safeSocketHandler(socket, 'join_room', async ({ roomId }: { roomId: string }) => {
       if (!roomId || typeof roomId !== 'string') {
         socket.emit('error_message', { error: 'Invalid room' });
         return;
@@ -275,9 +298,9 @@ export function setupSockets(io: Server): void {
         const peerOnline = await matchService.isUserOnline(peerId);
         socket.emit('peer_status', { userId: peerId, online: peerOnline });
       }
-    });
+    }));
 
-    socket.on('send_message', async ({ roomId, text, type, replyTo }: {
+    socket.on('send_message', safeSocketHandler(socket, 'send_message', async ({ roomId, text, type, replyTo }: {
       roomId: string;
       text: string;
       type?: string;
@@ -320,7 +343,7 @@ export function setupSockets(io: Server): void {
         socket.emit('typing', { active: false });
         if (aiMsg) socket.emit('new_message', aiMsg);
       }
-    });
+    }));
 
     socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
       socket.to(roomId).emit('typing', { active });
@@ -331,7 +354,7 @@ export function setupSockets(io: Server): void {
       socket.to(roomId).emit('messages_seen', { messageIds: messageIds.slice(0, 200) });
     });
 
-    socket.on('decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {
+    socket.on('decision', safeSocketHandler(socket, 'decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) return;
       if (!chatService.isChatParticipant(chat, userId)) {
@@ -366,9 +389,9 @@ export function setupSockets(io: Server): void {
           message: 'Waiting for them to continue...',
         });
       }
-    });
+    }));
 
-    socket.on('send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
+    socket.on('send_gift', safeSocketHandler(socket, 'send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat || chat.mode !== 'p2p') {
         socket.emit('error_message', { error: 'Gifts only work with real people in chat' });
@@ -399,27 +422,28 @@ export function setupSockets(io: Server): void {
       if (recvSid && recvSid !== 'http-poll') {
         io.to(recvSid).emit('coins_updated', { balance: result.receiverBalance });
       }
-    });
+    }));
 
-    socket.on('delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone' }) => {
+    socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone' }) => {
       await chatService.deleteMessage(messageId, userId, scope);
       socket.emit('message_deleted', { messageId, scope });
       if (scope === 'everyone' && socket.roomId) {
         socket.to(socket.roomId).emit('message_deleted', { messageId, scope });
       }
-    });
+    }));
 
-    socket.on('view_once_opened', async ({ messageId }: { messageId: string }) => {
+    socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId }: { messageId: string }) => {
       await chatService.markViewOnceRead(messageId);
       if (socket.roomId) socket.to(socket.roomId).emit('view_once_opened', { messageId });
-    });
+    }));
 
-    socket.on('disconnect', async () => {
+    socket.on('disconnect', safeSocketHandler(socket, 'disconnect', async (reason: string) => {
+      slog.info({ reason }, 'Socket disconnected');
       if (socket.roomId) {
         socket.to(socket.roomId).emit('peer_status', { userId, online: false });
       }
       await matchService.setUserOffline(userId);
       await broadcastPresence(io);
-    });
+    }));
   });
 }

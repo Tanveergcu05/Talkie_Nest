@@ -1,4 +1,4 @@
-import { apiFetch, setToken } from './apiClient';
+import { apiFetch, setToken, clearToken } from './apiClient';
 
 import { UserProfile } from '../types';
 
@@ -170,3 +170,12 @@ export async function updateProfile(data: {
 
 }
 
+
+
+export async function deleteAccount(password: string, confirmation: string): Promise<void> {
+  await apiFetch<{ ok: boolean; message: string }>('/api/auth/me', {
+    method: 'DELETE',
+    body: JSON.stringify({ password, confirmation }),
+  });
+  await clearToken();
+}

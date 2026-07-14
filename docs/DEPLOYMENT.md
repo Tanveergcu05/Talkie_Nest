@@ -1,47 +1,56 @@
 # Deployment
 
-TalkieNest production deploy guide — Docker, HTTPS, Nginx, mobile config.
+TalkieNest production deploy guide — Docker, HTTPS, Nginx, mobile, Play Store.
+
+**Full Phase 12 checklist:** [PHASE12-DEPLOYMENT.md](./PHASE12-DEPLOYMENT.md)
 
 ---
 
 ## Quick Start (Docker — recommended)
 
 ```bash
-# 1. Copy and edit production env
-cp .env.production.example .env.production
-# Fill JWT_SECRET, ADMIN_KEY, POSTGRES_PASSWORD, APP_URL, CORS_ORIGIN
+# 1. Generate production env (random secrets)
+node scripts/generate-production-env.mjs --domain api.yourdomain.com
+# Edit GOOGLE_PLAY_SERVICE_ACCOUNT_PATH, SENTRY_DSN, etc.
 
-# 2. Deploy full stack (Postgres + Redis + API)
-npm run deploy:prod          # Windows
-# npm run deploy:prod:sh     # Linux/macOS
+# 2. Full deploy (build + Docker + smoke tests)
+npm run deploy:full          # Windows
+# npm run deploy:full:sh     # Linux/macOS VPS
 
-# Or manually:
-npm run build
-npm run docker:prod
+# Or step-by-step:
+cp .env.production.example .env.production   # manual copy alternative
+npm run deploy:prod
+npm run smoke:test
 ```
 
 **Health check:** `http://localhost:3000/health`
 
 **With HTTPS (Nginx):**
 ```bash
-# Place certs in deploy/nginx/certs/fullchain.pem + privkey.pem
+sudo bash scripts/setup-ssl.sh api.yourdomain.com   # Linux VPS
 npm run docker:prod:nginx
 ```
 
 ---
 
-## What Is Included (Phase 2 Complete)
+## What Is Included (Phase 12 Complete)
 
 | Item | File / Command |
 |------|----------------|
 | Dockerfile | `Dockerfile` |
 | Production compose | `docker-compose.prod.yml` |
 | Env template | `.env.production.example` |
-| Nginx + SSL config | `deploy/nginx/nginx.conf` |
-| Health endpoint | `GET /health`, `GET /api/health` |
-| Deploy scripts | `scripts/deploy-production.ps1`, `.sh` |
+| Env generator | `scripts/generate-production-env.mjs` |
+| Nginx template + SSL | `deploy/nginx/nginx.conf.template`, `scripts/setup-ssl.sh` |
+| Health endpoints | `GET /health`, `/ready`, `/live`, `/api/health` |
+| Deploy scripts | `scripts/deploy-full-production.sh`, `deploy-production.ps1` |
+| Smoke tests | `scripts/smoke-test-production.mjs` |
+| DB backup | `scripts/backup-database.sh` |
+| CI/CD | `.github/workflows/deploy.yml` |
 | PM2 config | `ecosystem.config.cjs` |
-| Mobile HTTPS config | `mobile/src/config.ts`, `serverHost.production.example.json` |
+| Mobile env template | `mobile/.env.production.example` |
+| EAS profiles | `mobile/eas.json` |
+| Phase 12 guide | `docs/PHASE12-DEPLOYMENT.md` |
 
 ---
 
@@ -70,15 +79,17 @@ See `.env.production.example`. **Required in production:**
 | `JWT_SECRET` | 32+ char random string |
 | `ADMIN_KEY` | Admin API key (16+ chars) |
 | `POSTGRES_PASSWORD` | Strong DB password |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `REDIS_URL` | Redis connection string |
+| `REDIS_PASSWORD` | Strong Redis password |
+| `REDIS_URL` | `redis://:PASSWORD@redis:6379` (Docker) |
+| `DATABASE_URL` | PostgreSQL connection string (PM2/bare-metal) |
 | `APP_URL` | Public URL e.g. `https://api.yourdomain.com` |
+| `API_DOMAIN` | Domain for Nginx SSL setup |
 | `CORS_ORIGIN` | Allowed origins (comma-separated) |
 | `TRUST_PROXY` | `true` when behind Nginx |
 
 Generate secrets:
 ```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+node scripts/generate-production-env.mjs --domain api.yourdomain.com
 ```
 
 ---
@@ -89,7 +100,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 |---------|------|---------|
 | `app` | 3000 | Node.js API + Socket.io |
 | `postgres` | internal | PostgreSQL 16 |
-| `redis` | internal | Redis 7 |
+| `redis` | internal | Redis 7 (password optional) |
 | `nginx` (profile) | 80, 443 | HTTPS reverse proxy |
 
 ```bash
@@ -103,13 +114,11 @@ npm run docker:prod:nginx    # start with HTTPS proxy
 ## HTTPS / Nginx
 
 1. Point DNS `api.yourdomain.com` → server IP
-2. Get SSL certs (Let's Encrypt):
+2. Get SSL certs:
    ```bash
-   certbot certonly --standalone -d api.yourdomain.com
-   cp /etc/letsencrypt/live/api.yourdomain.com/fullchain.pem deploy/nginx/certs/
-   cp /etc/letsencrypt/live/api.yourdomain.com/privkey.pem deploy/nginx/certs/
+   sudo bash scripts/setup-ssl.sh api.yourdomain.com
    ```
-3. Edit `deploy/nginx/nginx.conf` — set `server_name`
+3. Nginx auto-configured: `node scripts/configure-nginx.mjs --domain api.yourdomain.com`
 4. Run: `npm run docker:prod:nginx`
 
 Socket.io WebSocket upgrade is configured in Nginx.
@@ -118,23 +127,38 @@ Socket.io WebSocket upgrade is configured in Nginx.
 
 ## Mobile App — Production API
 
-**Option A — Expo env (recommended for EAS builds):**
+**EAS secrets (recommended):**
 ```bash
-# mobile/.env.production
-EXPO_PUBLIC_API_URL=https://api.yourdomain.com
+npx eas secret:create --name EXPO_PUBLIC_API_URL --value https://api.yourdomain.com
 ```
 
-**Option B — serverHost.json:**
-Copy `mobile/src/serverHost.production.example.json` → `serverHost.json`:
-```json
-{
-  "host": "api.yourdomain.com",
-  "port": 443,
-  "useHttps": true
-}
+**Or** copy `mobile/.env.production.example` → `mobile/.env.production`
+
+**Build & submit:**
+```bash
+npm run mobile:eas:production   # signed AAB
+npm run mobile:eas:submit         # Play Store internal track
 ```
 
-**Android:** Set `"usesCleartextTraffic": false` in `mobile/app.json` when using HTTPS.
+---
+
+## Smoke Tests
+
+```bash
+npm run smoke:test                                    # localhost
+npm run smoke:test -- --url https://api.yourdomain.com
+```
+
+Tests: health, legal pages, auth, match, push token, payments, chat API, Socket.io.
+
+---
+
+## Database Backup
+
+```bash
+npm run backup:db:sh
+# Schedule: 0 2 * * * cd /path/to/talkienest && bash scripts/backup-database.sh
+```
 
 ---
 
@@ -142,22 +166,13 @@ Copy `mobile/src/serverHost.production.example.json` → `serverHost.json`:
 
 - [x] Production rejects weak `JWT_SECRET` / `ADMIN_KEY`
 - [x] Production requires PostgreSQL + Redis (no in-memory fallback)
+- [x] Migration failure blocks production startup
 - [x] CORS configurable via `CORS_ORIGIN`
 - [x] Trust proxy for Nginx
 - [x] Rate limiting on auth routes
-- [ ] Redis password in production (set `REDIS_URL=redis://:pass@host:6379`)
-- [ ] Database backups
-- [ ] Monitoring / Sentry
-
----
-
-## Scaling
-
-| Concern | Solution |
-|---------|----------|
-| Multiple server instances | Redis adapter for Socket.io |
-| Database | Managed Postgres + connection pool |
-| Match queue | Already in Redis |
+- [x] Redis password support in docker-compose
+- [x] Database backup scripts
+- [ ] Monitoring / Sentry (set `SENTRY_DSN` in `.env.production`)
 
 ---
 
@@ -170,6 +185,22 @@ docker compose -f docker-compose.prod.yml logs -f app
 # Health
 curl http://localhost:3000/health
 
+# Full smoke test
+npm run smoke:test
+
 # Rebuild after code changes
-npm run docker:prod
+npm run deploy:full:sh
+```
+
+---
+
+## Phase 11 — Production Dry Run
+
+Full manual QA checklist: [`docs/PHASE11-PRODUCTION-QA-CHECKLIST.md`](PHASE11-PRODUCTION-QA-CHECKLIST.md)
+
+```bash
+npm run env:generate -- --domain api.yourdomain.com   # create .env.production
+npm run validate:production                           # secrets + EAS + build
+npm run dry-run:prod                                  # Docker stack test (Windows)
+npm run mobile:eas:preview                            # Android preview APK (requires eas login)
 ```

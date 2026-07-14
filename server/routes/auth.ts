@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { authRateLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
 import { sendRouteError } from '../middleware/errors.js';
+import { sanitizeError } from '../logging/sanitize.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from '../services/accountService.js';
 import * as authService from '../services/authService.js';
 import * as verificationService from '../services/verificationService.js';
 import * as pushService from '../services/pushService.js';
+import { deleteUserAccount } from '../services/accountDeletionService.js';
 
 const router = Router();
 
@@ -25,7 +27,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
     res.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
-    console.error('Register error:', err);
+    req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
     const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
@@ -40,7 +42,7 @@ router.post('/login', authRateLimiter, async (req, res) => {
     res.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Login failed';
-    console.error('Login error:', err);
+    req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Login error');
     if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
       return res.status(403).json({ error: msg, restricted: true });
     }
@@ -67,8 +69,21 @@ router.patch('/me', authMiddleware, async (req, res) => {
     res.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Profile update failed';
-    console.error('Profile update error:', err);
+    req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Profile update error');
     const isClientError = /required|maximum|must be|too large|array|interests|display name|age/i.test(msg);
+    res.status(isClientError ? 400 : 500).json({ error: msg });
+  }
+});
+
+router.delete('/me', authMiddleware, async (req, res) => {
+  try {
+    const { password, confirmation } = req.body as { password?: string; confirmation?: string };
+    await deleteUserAccount(req.user!.id, password ?? '', confirmation);
+    res.json({ ok: true, message: 'Account deleted successfully' });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Account deletion failed';
+    req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Account deletion error');
+    const isClientError = /password|confirm|DELETE|not found|invalid/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });

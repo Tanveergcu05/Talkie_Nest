@@ -20,7 +20,7 @@ import {
 
   X, ShieldCheck, Shield, Sparkles, Bell, HelpCircle,
 
-  Settings, Star, Info, Share2, Crown, Trash2, ChevronRight, Edit3, Camera,
+  Settings, Star, Info, Share2, Crown, Trash2, ChevronRight, Edit3, Camera, FileText, Mail,
 
 } from 'lucide-react-native';
 
@@ -44,9 +44,13 @@ import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatu
 import { getChatHistory } from '../services/chatHistoryService';
 import { getUserOnlineStatus } from '../services/matchApi';
 import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile } from '../services/profileStorage';
-import { fetchMe, updateProfile } from '../services/authApi';
+import { fetchMe, updateProfile, deleteAccount } from '../services/authApi';
 import { getNotificationsEnabled, setNotificationsEnabled } from '../services/notificationService';
-import { PRIVACY_POLICY_URL, APP_VERSION } from '../constants/links';
+import {
+  PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL, SUPPORT_MAILTO, SUPPORT_EMAIL, APP_VERSION,
+} from '../constants/links';
+import { clearAllChatHistory } from '../services/chatHistoryService';
+import { clearLocalProfile } from '../services/profileStorage';
 import { streakMessage } from '../services/streakService';
 import { INTEREST_OPTIONS } from '../utils/chatConstants';
 import { validateProfileImage } from '../utils/mediaValidation';
@@ -110,6 +114,10 @@ export default function ExploreScreen({
   const [showAbout, setShowAbout] = useState(false);
 
   const [showSettings, setShowSettings] = useState(false);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [editName, setEditName] = useState(userProfile.fullName);
   const [editInterests, setEditInterests] = useState<string[]>(userProfile.interests);
@@ -132,6 +140,38 @@ export default function ExploreScreen({
       onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
       onCancel: () => setDialog((d) => ({ ...d, visible: false })),
     });
+  };
+
+  const resetDeleteAccountForm = () => {
+    setDeletePassword('');
+    setDeleteConfirmation('');
+    setDeletingAccount(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmation.trim().toUpperCase() !== 'DELETE') {
+      showDialog('Confirmation required', 'Type DELETE in the confirmation field to permanently delete your account.', 'error');
+      return;
+    }
+    if (!deletePassword) {
+      showDialog('Password required', 'Enter your password to confirm account deletion.', 'error');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await deleteAccount(deletePassword, 'DELETE');
+      await clearAllChatHistory().catch(() => {});
+      await clearLocalProfile(userProfile.id).catch(() => {});
+      setShowDeleteAccountModal(false);
+      setShowSettings(false);
+      resetDeleteAccountForm();
+      onNavigate(AppScreen.WELCOME);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Could not delete your account. Please try again.';
+      showDialog('Deletion failed', msg, 'error');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const [notificationsOn, setNotificationsOn] = useState(true);
@@ -337,6 +377,11 @@ export default function ExploreScreen({
         return true;
       }
       if (showSettings) {
+        if (showDeleteAccountModal) {
+          setShowDeleteAccountModal(false);
+          resetDeleteAccountForm();
+          return true;
+        }
         setShowSettings(false);
         return true;
       }
@@ -367,6 +412,7 @@ export default function ExploreScreen({
     showHowItWorks,
     showAbout,
     showSettings,
+    showDeleteAccountModal,
     showVerifyScreen,
     showEditProfileScreen,
     isSidebarOpen,
@@ -1252,6 +1298,39 @@ export default function ExploreScreen({
               <ChevronRight size={18} color={colors.textLight} />
             </TouchableOpacity>
 
+            <TouchableOpacity
+              style={styles.settingLinkRow}
+              onPress={() => { void Linking.openURL(TERMS_OF_SERVICE_URL); }}
+              activeOpacity={0.7}
+            >
+              <View style={styles.settingLeft}>
+                <FileText size={18} color={colors.textGray} />
+                <Text style={styles.settingLabel}>Terms of Service</Text>
+              </View>
+              <ChevronRight size={18} color={colors.textLight} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.settingLinkRow}
+              onPress={() => { void Linking.openURL(SUPPORT_MAILTO); }}
+              activeOpacity={0.7}
+            >
+              <View style={styles.settingLeft}>
+                <Mail size={18} color={colors.textGray} />
+                <Text style={styles.settingLabel}>Contact Support</Text>
+              </View>
+              <ChevronRight size={18} color={colors.textLight} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deleteAccountBtn}
+              onPress={() => setShowDeleteAccountModal(true)}
+              activeOpacity={0.7}
+            >
+              <Trash2 size={18} color={colors.red500} />
+              <Text style={styles.deleteAccountText}>Delete Account</Text>
+            </TouchableOpacity>
+
             <Text style={styles.settingVersion}>TalkieNest v{APP_VERSION}</Text>
 
             <TouchableOpacity onPress={() => setShowSettings(false)} style={styles.modalClose}>
@@ -1287,6 +1366,77 @@ export default function ExploreScreen({
             <Text style={styles.versionText}>Version 1.0.0</Text>
 
             <GradientButton label="Close" onPress={() => setShowAbout(false)} />
+
+          </View>
+
+        </View>
+
+      </Modal>
+
+
+
+      <Modal visible={showDeleteAccountModal} transparent animationType="fade">
+
+        <View style={styles.modalOverlay}>
+
+          <View style={styles.modalCard}>
+
+            <Trash2 size={28} color={colors.red500} />
+
+            <Text style={styles.modalTitle}>Delete Account?</Text>
+
+            <Text style={styles.modalSub}>
+              This permanently deletes your profile, coins, verification data, and chat history on our servers. This cannot be undone.
+            </Text>
+
+            <Text style={styles.deleteFieldLabel}>Password</Text>
+            <TextInput
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+              placeholder="Your account password"
+              placeholderTextColor={colors.textLight}
+              style={styles.deleteInput}
+              secureTextEntry
+              autoCapitalize="none"
+              editable={!deletingAccount}
+            />
+
+            <Text style={styles.deleteFieldLabel}>Type DELETE to confirm</Text>
+            <TextInput
+              value={deleteConfirmation}
+              onChangeText={setDeleteConfirmation}
+              placeholder="DELETE"
+              placeholderTextColor={colors.textLight}
+              style={styles.deleteInput}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!deletingAccount}
+            />
+
+            <Text style={styles.deleteSupportHint}>
+              Need help? Email {SUPPORT_EMAIL}
+            </Text>
+
+            <View style={styles.modalActions}>
+
+              <TouchableOpacity
+                style={styles.modalCancel}
+                onPress={() => { setShowDeleteAccountModal(false); resetDeleteAccountForm(); }}
+                disabled={deletingAccount}
+              >
+
+                <Text style={styles.modalCancelText}>Cancel</Text>
+
+              </TouchableOpacity>
+
+              <GradientButton
+                label={deletingAccount ? 'Deleting...' : 'Delete Forever'}
+                onPress={() => { void handleDeleteAccount(); }}
+                style={{ flex: 1 }}
+                disabled={deletingAccount}
+              />
+
+            </View>
 
           </View>
 
@@ -1770,6 +1920,37 @@ const styles = StyleSheet.create({
   settingLabel: { fontSize: 14, fontWeight: '600', color: colors.textDark },
 
   settingVersion: { fontSize: 11, color: colors.textLight, textAlign: 'center', marginTop: spacing.sm },
+
+  deleteAccountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    width: '100%',
+    marginTop: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: '#f3f4f6',
+    paddingTop: spacing.md,
+  },
+
+  deleteAccountText: { fontSize: 14, fontWeight: '700', color: colors.red500 },
+
+  deleteFieldLabel: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.textGray, width: '100%' },
+
+  deleteInput: {
+    width: '100%',
+    height: 44,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    fontSize: 14,
+    color: colors.textDark,
+    marginBottom: spacing.sm,
+  },
+
+  deleteSupportHint: { fontSize: 11, color: colors.textLight, textAlign: 'center' },
 
   versionText: { fontSize: 11, color: colors.textLight, fontWeight: '600' },
 

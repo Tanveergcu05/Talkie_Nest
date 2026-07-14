@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { useMemoryStore } from '../store/memory.js';
 import { checkDatabaseHealth, checkRedisHealth } from '../db/health.js';
+import { isServerReady } from '../logging/startup.js';
 
 const router = Router();
 
-async function healthPayload() {
+async function dependencyChecks() {
   const checks: Record<string, string> = {
     server: 'ok',
     mode: useMemoryStore ? 'memory' : 'postgres+redis',
@@ -37,6 +38,11 @@ async function healthPayload() {
     }
   }
 
+  return { checks, healthy };
+}
+
+async function healthPayload() {
+  const { checks, healthy } = await dependencyChecks();
   return {
     status: healthy ? 'ok' : 'degraded',
     checks,
@@ -45,6 +51,26 @@ async function healthPayload() {
     healthy,
   };
 }
+
+/** Liveness — process is running (no dependency checks). */
+router.get('/live', (_req, res) => {
+  res.status(200).json({
+    status: 'alive',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+/** Readiness — startup complete and dependencies available. */
+router.get('/ready', async (_req, res) => {
+  const { checks, healthy } = await dependencyChecks();
+  const ready = isServerReady() && healthy;
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    startup: isServerReady() ? 'complete' : 'pending',
+    checks,
+    timestamp: new Date().toISOString(),
+  });
+});
 
 router.get('/health', async (_req, res) => {
   const { healthy, ...body } = await healthPayload();

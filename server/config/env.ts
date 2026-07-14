@@ -35,6 +35,14 @@ export const env = {
   googlePlayServiceAccountPath: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_PATH || '',
   /** Inline service account JSON (alternative to PATH — useful in container secrets). */
   googlePlayServiceAccountJson: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '',
+  /** Support contact shown in legal pages and Play Store listing. */
+  supportEmail: process.env.SUPPORT_EMAIL || 'support@talkienest.com',
+  /** Pino log level: trace | debug | info | warn | error | fatal */
+  logLevel: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
+  /** Sentry DSN — leave empty to disable error reporting */
+  sentryDsn: process.env.SENTRY_DSN || '',
+  sentryRelease: process.env.SENTRY_RELEASE || '',
+  sentryTracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '0.1'),
 };
 
 requireProductionSecret('JWT_SECRET', env.jwtSecret, 32);

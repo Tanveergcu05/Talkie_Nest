@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env.js';
+import { logger } from '../logging/logger.js';
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -63,7 +64,7 @@ export async function generateAiReply(
 
     return response.text?.trim() || simulatedReply(lastText);
   } catch (err) {
-    console.error('Gemini error:', err);
+    logger.warn({ err }, 'Gemini API error — using simulated reply');
     return simulatedReply(lastText);
   }
 }

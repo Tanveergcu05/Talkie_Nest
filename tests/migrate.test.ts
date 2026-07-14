@@ -84,7 +84,7 @@ describe('database migrations', () => {
     const applied = await runMigrations(pool!);
 
     expect(applied.length).toBeGreaterThan(0);
-    expect(applied).toContain('007_welcome_bonus_receipts.sql');
+    expect(applied).toContain('010_admin_audit_log.sql');
 
     const tables = await pool!.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
@@ -100,7 +100,7 @@ describe('database migrations', () => {
     const migrations = await pool!.query<{ filename: string }>(
       'SELECT filename FROM schema_migrations ORDER BY filename',
     );
-    expect(migrations.rowCount).toBe(7);
+    expect(migrations.rowCount).toBe(10);
   });
 
   it.skipIf(!postgresAvailable)('is idempotent on an already-migrated database', async () => {
@@ -149,14 +149,14 @@ describe('database migrations', () => {
     await pool!.query(`ALTER TABLE users ADD COLUMN push_token TEXT`);
 
     const applied = await runMigrations(pool!);
-    expect(applied).toContain('007_welcome_bonus_receipts.sql');
+    expect(applied).toContain('010_admin_audit_log.sql');
     expect(applied).not.toContain('001_initial.sql');
     expect(applied).not.toContain('006_push_token.sql');
 
     const recorded = await pool!.query<{ filename: string }>(
       'SELECT filename FROM schema_migrations ORDER BY filename',
     );
-    expect(recorded.rowCount).toBe(7);
+    expect(recorded.rowCount).toBe(10);
   });
 
   it.skipIf(!postgresAvailable)('sets coins_balance default to 0 for new users', async () => {

@@ -30,8 +30,13 @@ for i in $(seq 1 30); do
   fi
 done
 
-echo "[4/4] Optional: start Nginx with HTTPS"
-echo "  docker compose -f docker-compose.prod.yml --profile with-nginx up -d"
+echo "[4/4] Running smoke tests..."
+node scripts/smoke-test-production.mjs --url "http://localhost:${APP_PORT:-3000}" || exit 1
+
+echo ""
+echo "Optional: start Nginx with HTTPS"
+echo "  sudo bash scripts/setup-ssl.sh api.yourdomain.com"
+echo "  npm run docker:prod:nginx"
 echo ""
 echo "Deploy complete. API: http://localhost:${APP_PORT:-3000}"
 echo "Health: http://localhost:${APP_PORT:-3000}/health"

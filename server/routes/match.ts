@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendRouteError } from '../middleware/errors.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 const router = Router();
@@ -33,8 +34,7 @@ router.post('/join', authMiddleware, async (req, res) => {
     }
     res.json({ status: 'waiting' });
   } catch (err) {
-    console.error('Match join error:', err);
-    res.status(500).json({ error: 'Failed to join queue' });
+    sendRouteError(res, err, 'Failed to join queue', 500, req);
   }
 });
 
@@ -50,8 +50,7 @@ router.post('/ai-fallback', authMiddleware, async (req, res) => {
     if (!result) return res.status(404).json({ error: 'AI fallback disabled' });
     res.json(result);
   } catch (err) {
-    console.error('AI fallback error:', err);
-    res.status(500).json({ error: 'AI fallback failed' });
+    sendRouteError(res, err, 'AI fallback failed', 500, req);
   }
 });
 
@@ -80,8 +79,7 @@ router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {
       reopened: !opened.created,
     });
   } catch (err) {
-    console.error('Reconnect error:', err);
-    res.status(500).json({ error: 'Reconnect failed' });
+    sendRouteError(res, err, 'Reconnect failed', 500, req);
   }
 });
 

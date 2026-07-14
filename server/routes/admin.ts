@@ -66,7 +66,7 @@ router.get('/verifications', async (_req, res) => {
 
 router.get('/audit-log', async (req, res) => {
   const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-  res.json({ entries: adminService.getAuditLog(limit) });
+  res.json({ entries: await adminService.getAuditLog(limit) });
 });
 
 router.post('/ban/:userId', async (req, res) => {

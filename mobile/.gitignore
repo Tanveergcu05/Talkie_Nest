@@ -31,11 +31,16 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.production
 .env*.local
 
 # Firebase credentials (push notifications)
 google-services.json
 GoogleService-Info.plist
+
+# Google Play service account (never commit)
+store/google-play-service-account.json
 
 # typescript
 *.tsbuildinfo

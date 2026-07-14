@@ -1,7 +1,7 @@
 ﻿import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, ScrollView,
-  StyleSheet, KeyboardAvoidingView, Platform,
+  StyleSheet, KeyboardAvoidingView, Platform, Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
@@ -14,6 +14,7 @@ import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
 import FieldError from './ui/FieldError';
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../constants/links';
 
 interface NavProps {
   onNavigate: (s: AppScreen) => void;
@@ -93,7 +94,17 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
         <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
           <Text style={styles.switchText}>Already have an account? <Text style={styles.switchAccent}>Login</Text></Text>
         </TouchableOpacity>
-        <Text style={styles.termsText}>By continuing you agree to our terms.</Text>
+        <Text style={styles.termsText}>
+          By continuing you agree to our{' '}
+          <Text style={styles.termsLink} onPress={() => { void Linking.openURL(TERMS_OF_SERVICE_URL); }}>
+            Terms of Service
+          </Text>
+          {' '}and{' '}
+          <Text style={styles.termsLink} onPress={() => { void Linking.openURL(PRIVACY_POLICY_URL); }}>
+            Privacy Policy
+          </Text>
+          .
+        </Text>
       </View>
     </LinearGradient>
   );
@@ -511,6 +522,17 @@ export function SignupScreen({
           />
 
           <GradientButton label="Create Account" onPress={handleSignup} style={{ marginTop: spacing.xl }} />
+          <Text style={styles.termsText}>
+            By creating an account you agree to our{' '}
+            <Text style={styles.termsLink} onPress={() => { void Linking.openURL(TERMS_OF_SERVICE_URL); }}>
+              Terms of Service
+            </Text>
+            {' '}and{' '}
+            <Text style={styles.termsLink} onPress={() => { void Linking.openURL(PRIVACY_POLICY_URL); }}>
+              Privacy Policy
+            </Text>
+            .
+          </Text>
           <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
             <Text style={styles.switchText}>Already have one? <Text style={styles.switchAccent}>Login</Text></Text>
           </TouchableOpacity>
@@ -550,6 +572,7 @@ const styles = StyleSheet.create({
   heroSub: { fontSize: 14, color: colors.textGray, lineHeight: 22, textAlign: 'center' },
   welcomeActions: { gap: spacing.md, paddingBottom: spacing.md },
   termsText: { fontSize: 10, color: colors.textLight, textAlign: 'center', lineHeight: 16 },
+  termsLink: { color: colors.primary, fontWeight: '600', textDecorationLine: 'underline' },
   authRoot: { flex: 1, padding: spacing.xl, paddingTop: spacing.xxl },
   backLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.xl },
   backText: { color: colors.textGray, fontSize: 14 },

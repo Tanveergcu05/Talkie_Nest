@@ -38,3 +38,7 @@ export async function syncLocalProfileFromServer(
 export async function saveLocalProfile(userId: string, data: LocalProfileExtras): Promise<void> {
   await syncLocalProfileFromServer(userId, data);
 }
+
+export async function clearLocalProfile(userId: string): Promise<void> {
+  await AsyncStorage.removeItem(`${KEY_PREFIX}${userId}`);
+}

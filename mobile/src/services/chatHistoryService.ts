@@ -45,3 +45,7 @@ export async function getChatSession(sessionId: string): Promise<SavedChatSessio
   const all = await readAll();
   return all.find((s) => s.id === sessionId) ?? null;
 }
+
+export async function clearAllChatHistory(): Promise<void> {
+  await AsyncStorage.removeItem(STORAGE_KEY);
+}
