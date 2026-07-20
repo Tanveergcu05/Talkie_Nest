@@ -108,6 +108,18 @@ describe('memoryStore', () => {
     memoryStore.blockUser(a.id, b.id);
     expect(memoryStore.isBlockedEitherWay(a.id, b.id)).toBe(true);
     expect(memoryStore.getBlockedIds(a.id)).toContain(b.id);
+    expect(memoryStore.hasBlocked(a.id, b.id)).toBe(true);
+    expect(memoryStore.hasBlocked(b.id, a.id)).toBe(false);
+  });
+
+  it('unblockUser clears the block', () => {
+    const a = registerUser('OscarUnblock');
+    const b = registerUser('PaulUnblock');
+    memoryStore.blockUser(a.id, b.id);
+    memoryStore.unblockUser(a.id, b.id);
+    expect(memoryStore.isBlockedEitherWay(a.id, b.id)).toBe(false);
+    expect(memoryStore.hasBlocked(a.id, b.id)).toBe(false);
+    expect(memoryStore.getBlockedIds(a.id)).not.toContain(b.id);
   });
 
   it('tracks online user count', () => {
@@ -157,15 +169,15 @@ describe('memoryStore', () => {
     expect(locked.locked).toBe(true);
   });
 
-  it('addReport flags user after three unique reports', () => {
+  it('addReport flags user after five unique reports', () => {
     const target = registerUser('Yuki');
-    const r1 = registerUser('Rep1');
-    const r2 = registerUser('Rep2');
-    const r3 = registerUser('Rep3');
-    memoryStore.addReport(r1.id, target.id, 'spam');
-    memoryStore.addReport(r2.id, target.id, 'spam');
+    const reporters = [1, 2, 3, 4, 5].map((n) => registerUser(`Rep${n}`));
+    memoryStore.addReport(reporters[0].id, target.id, 'spam');
+    memoryStore.addReport(reporters[1].id, target.id, 'spam');
+    memoryStore.addReport(reporters[2].id, target.id, 'spam');
+    memoryStore.addReport(reporters[3].id, target.id, 'spam');
     expect(memoryStore.isFlagged(target.id)).toBe(false);
-    memoryStore.addReport(r3.id, target.id, 'spam');
+    memoryStore.addReport(reporters[4].id, target.id, 'spam');
     expect(memoryStore.isFlagged(target.id)).toBe(true);
   });
 

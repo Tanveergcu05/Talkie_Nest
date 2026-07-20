@@ -85,7 +85,9 @@ export default function ChatInputBar({
               {replyTo.sender === 'user' ? 'You' : 'Them'}
             </Text>
             <Text style={[styles.replyText, { color: theme.mutedText }]} numberOfLines={1}>
-              {replyTo.type === 'image' || replyTo.type === 'view-once' ? 'Photo' : replyTo.text}
+              {replyTo.type === 'image' || replyTo.type === 'video' || replyTo.type === 'audio' || replyTo.type === 'view-once'
+                ? (replyTo.type === 'audio' ? 'Audio' : replyTo.type === 'video' ? 'Video' : 'Photo')
+                : replyTo.text}
             </Text>
           </View>
           <TouchableOpacity onPress={onCancelReply} hitSlop={8}>
@@ -145,7 +147,7 @@ const styles = StyleSheet.create({
   plusRow: { flexDirection: 'row', gap: 12, justifyContent: 'center' },
   plusItem: {
     alignItems: 'center', gap: 6, padding: 14,
-    borderRadius: 16, minWidth: 100, borderWidth: 1,
+    borderRadius: 16, minWidth: 84, borderWidth: 1,
   },
   plusItemText: { fontSize: 11, fontWeight: '700' },
   errorNotice: { marginBottom: 8 },
@@ -176,5 +178,5 @@ const styles = StyleSheet.create({
     width: 40, height: 40, borderRadius: 12,
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
   },
-  sendBtnDisabled: { backgroundColor: colors.rose200 },
+  sendBtnDisabled: { opacity: 0.4 },
 });

@@ -96,4 +96,17 @@ describe('purchase verification', () => {
       }),
     ).rejects.toThrow(/unknown product/i);
   });
+
+  it('credits coins for ios platform with a simulated token', async () => {
+    const user = registerUser('IosBuyer');
+    const result = await verifyAndCreditPurchase({
+      userId: user.id,
+      productId: 'coins_500',
+      purchaseToken: 'dev_sim_ios_token_1',
+      platform: 'ios',
+    });
+    expect(result.duplicate).toBe(false);
+    expect(result.coinsGranted).toBe(500);
+    expect(result.balance).toBe(500);
+  });
 });

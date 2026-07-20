@@ -16,9 +16,12 @@ interface Props {
   theme: ChatTheme;
   isVerified?: boolean;
   peerOnline?: boolean;
+  /** Unread messages from other chats (WhatsApp / Telegram style). */
+  otherUnreadCount?: number;
   onExit: () => void;
   onToggleMenu: () => void;
   onPressName?: () => void;
+  onPressUnread?: () => void;
 }
 
 export default function ChatHeader({
@@ -29,21 +32,34 @@ export default function ChatHeader({
   theme,
   isVerified,
   peerOnline,
+  otherUnreadCount = 0,
   onExit,
   onToggleMenu,
   onPressName,
+  onPressUnread,
 }: Props) {
   const insets = useSafeAreaInsets();
   const urgent = !isSafeZone && secondsLeft <= 15;
   const initial = friendName.trim().charAt(0).toUpperCase() || '?';
+  const unreadLabel = otherUnreadCount > 99 ? '99+' : String(otherUnreadCount);
 
   return (
     <View style={[
       styles.header,
       { backgroundColor: theme.header, borderBottomColor: theme.border, paddingTop: insets.top },
     ]}>
-      <TouchableOpacity onPress={onExit} style={styles.iconBtn} hitSlop={8}>
+      <TouchableOpacity
+        onPress={otherUnreadCount > 0 && onPressUnread ? onPressUnread : onExit}
+        style={styles.backWrap}
+        hitSlop={8}
+        accessibilityLabel={otherUnreadCount > 0 ? `${otherUnreadCount} unread chats` : 'Back'}
+      >
         <ArrowLeft size={22} color={colors.textGray} />
+        {otherUnreadCount > 0 && (
+          <View style={styles.unreadBadge}>
+            <Text style={styles.unreadBadgeText}>{unreadLabel}</Text>
+          </View>
+        )}
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -64,7 +80,10 @@ export default function ChatHeader({
           <View style={styles.nameRow}>
             <Text style={[styles.friendName, { color: theme.titleText }]} numberOfLines={1}>{friendName}</Text>
             {isVerified && (
-              <ShieldCheck size={14} color={colors.emerald400} />
+              <View style={styles.verifiedBadge}>
+                <ShieldCheck size={12} color="#fff" />
+                <Text style={styles.verifiedBadgeText}>Verified</Text>
+              </View>
             )}
           </View>
           {peerOnline !== undefined && (
@@ -105,6 +124,31 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   iconBtn: { padding: 6 },
+  backWrap: {
+    padding: 6,
+    position: 'relative',
+    marginRight: 2,
+  },
+  unreadBadge: {
+    position: 'absolute',
+    top: 0,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#fff',
+  },
+  unreadBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
+    lineHeight: 12,
+  },
   profileTap: {
     flex: 1,
     flexDirection: 'row',
@@ -126,6 +170,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     flexShrink: 1,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.emerald400,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  verifiedBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
   },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.emerald400 },

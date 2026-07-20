@@ -176,6 +176,17 @@ export async function joinQueue(userId: string, socketId: string): Promise<Match
   // Re-queue unmatched entries
   for (const entry of entries) await redis.lpush(KEYS.matchQueue, entry);
 
+  // Alone past timeout → silent AI partner (prefer real whenever another searcher is waiting)
+  if (env.aiFallbackEnabled) {
+    const waitRaw = await redis.get(KEYS.queueWait(userId));
+    const waitedMs = waitRaw ? Date.now() - parseInt(waitRaw, 10) : 0;
+    const queueLen = await redis.llen(KEYS.matchQueue);
+    if (waitedMs >= env.matchQueueTimeoutSeconds * 1000 && queueLen <= 1) {
+      await leaveQueue(userId);
+      return tryAiFallback(userId);
+    }
+  }
+
   return null;
 }
 
@@ -186,8 +197,10 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
   const user = await getUserRowById(userId);
   if (!user) return null;
 
+  await leaveQueue(userId);
+
   const interests = Array.isArray(user.interests) ? user.interests : [];
-  const aiPeer = generateAiPeer(interests);
+  const aiPeer = generateAiPeer(interests, user.gender || undefined);
   aiPeer.displayId = aiPeer.name;
 
   const { roomId, chatId, expiresAt } = await createChat(userId, null, 'ai_test');
@@ -200,6 +213,7 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
   };
   const redis = getRedis();
   await redis.set(`match:result:${userId}`, JSON.stringify(result), 'EX', 120);
+  await redis.set(`user:busy:${userId}`, '1', 'EX', 600);
   return result;
 }
 

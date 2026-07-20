@@ -13,6 +13,7 @@ import {
   isDevSimulatedToken,
   verifyGooglePlayPurchase,
 } from './playBillingService.js';
+import { verifyAppStorePurchase } from './appleBillingService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
 export interface CoinTransaction {
@@ -173,20 +174,26 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
   const token = input.purchaseToken.trim();
   if (!token) throw new Error('purchaseToken required');
 
+  let receiptTransactionId = token;
+
   if (isDevSimulatedToken(token)) {
     if (env.nodeEnv === 'production') {
       throw new Error('Simulated purchases are disabled in production');
     }
   } else if (input.platform === 'android') {
     await verifyGooglePlayPurchase(input.productId, token);
+  } else if (input.platform === 'ios') {
+    const apple = await verifyAppStorePurchase(input.productId, token, input.orderId);
+    // Deduplicate on Apple transactionId (stable), not the full JWS blob
+    receiptTransactionId = apple.transactionId;
   } else {
-    throw new Error('App Store purchase verification is not configured yet');
+    throw new Error('Unsupported purchase platform');
   }
 
   const existing = await query<{ id: string; coins_granted: number }>(
     `SELECT id, coins_granted FROM purchase_receipts
      WHERE platform = $1 AND transaction_id = $2`,
-    [input.platform, token],
+    [input.platform, receiptTransactionId],
   );
   if (existing.rows[0]) {
     const wallet = await getWalletInfo(input.userId);
@@ -205,7 +212,7 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
       `SELECT id FROM purchase_receipts
        WHERE platform = $1 AND transaction_id = $2
        FOR UPDATE`,
-      [input.platform, token],
+      [input.platform, receiptTransactionId],
     );
     if (dupCheck.rows[0]) {
       await client.query('ROLLBACK');
@@ -221,8 +228,9 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
         input.userId,
         input.platform,
         input.productId,
-        token,
-        input.orderId ?? null,
+        receiptTransactionId,
+        // Store raw token / JWS for audit; Android orderId when present
+        input.platform === 'ios' ? token : (input.orderId ?? null),
         coinsToGrant,
       ],
     );

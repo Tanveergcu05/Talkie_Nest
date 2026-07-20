@@ -1,0 +1,11 @@
+# Place your App Store Connect In-App Purchase API key here.
+# Download AuthKey_XXXXXX.p8 from:
+#   App Store Connect → Users and Access → Integrations → In-App Purchase
+#
+# Then set in .env / .env.production:
+#   APPLE_KEY_ID=XXXXXX
+#   APPLE_ISSUER_ID=your-issuer-uuid
+#   APPLE_BUNDLE_ID=com.talkienest.app
+#   APPLE_PRIVATE_KEY_PATH=./mobile/store/AuthKey_XXXXXX.p8
+#
+# Never commit the real .p8 file (gitignored via *.p8).

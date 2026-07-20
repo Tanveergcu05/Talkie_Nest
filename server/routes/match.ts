@@ -21,15 +21,15 @@ router.post('/join', authMiddleware, async (req, res) => {
         restricted: true,
       });
     }
-    // Peer may have already created the match — deliver pending result
+    // Peer (or AI timeout) may have already created the match — deliver pending result
     const pending = await matchService.getMatchResult(userId);
-    if (pending && pending.mode === 'p2p') {
+    if (pending && (pending.mode === 'p2p' || pending.mode === 'ai_test')) {
       return res.json(pending);
     }
 
     const socketId = req.body.socketId || 'http-poll';
     const result = await matchService.joinQueue(userId, socketId);
-    if (result && result.mode === 'p2p') {
+    if (result && (result.mode === 'p2p' || result.mode === 'ai_test')) {
       return res.json(result);
     }
     res.json({ status: 'waiting' });
@@ -63,6 +63,9 @@ router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {
   try {
     const userId = req.user!.id;
     const peerId = req.params.peerId;
+    if (await chatService.isBlockedEitherWay(userId, peerId)) {
+      return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
+    }
     const opened = await matchService.openChatWithPeer(userId, peerId);
     if (!opened) {
       return res.status(404).json({ error: 'User not found' });

@@ -27,7 +27,7 @@ export default ({ config }: ConfigContext) => ({
     infoPlist: {
       NSCameraUsageDescription: 'TalkieNest uses the camera for profile photos, chat media, and identity verification.',
       NSPhotoLibraryUsageDescription: 'TalkieNest uses your photo library to set a profile picture.',
-      NSMicrophoneUsageDescription: 'TalkieNest uses the microphone when you record videos in chat.',
+      NSMicrophoneUsageDescription: 'TalkieNest uses the microphone for video in chat.',
     },
     config: {
       usesNonExemptEncryption: false,
@@ -50,7 +50,9 @@ export default ({ config }: ConfigContext) => ({
     permissions: [
       'INTERNET',
       'CAMERA',
+      'RECORD_AUDIO',
       'READ_MEDIA_IMAGES',
+      'READ_MEDIA_AUDIO',
       'VIBRATE',
       'POST_NOTIFICATIONS',
     ],
@@ -59,7 +61,8 @@ export default ({ config }: ConfigContext) => ({
     favicon: './assets/favicon.png',
   },
   plugins: [
-    'react-native-iap',
+    // react-native-iap v15 has no Expo config plugin — native module is autolinked
+    'expo-sharing',
     'expo-video',
     'expo-secure-store',
     'expo-status-bar',

@@ -4,7 +4,12 @@ import { generateAiReply } from './aiFallbackService.js';
 import { getUserRowById } from './authService.js';
 import { getGenderSuffix } from '../utils/ids.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
-import { kickRestrictedUser } from './accountService.js';
+import {
+  REPORT_AUTO_FLAG_THRESHOLD,
+  REPORT_BAN_DURATION_HOURS,
+  restrictUser,
+  isUserFlagged as accountIsUserFlagged,
+} from './accountService.js';
 
 export interface MessageReplySnippet {
   id: string;
@@ -18,20 +23,22 @@ export interface MessagePayload {
   sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
-  type?: 'text' | 'image' | 'video' | 'view-once';
-  mediaType?: 'image' | 'video';
+  type?: 'text' | 'image' | 'video' | 'audio' | 'view-once';
+  mediaType?: 'image' | 'video' | 'audio';
   replyTo?: MessageReplySnippet;
 }
 
 function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
   if (isViewOnce) return 'view-once';
   if (contentType === 'video') return 'video';
+  if (contentType === 'audio') return 'audio';
   if (contentType === 'image') return 'image';
   return undefined;
 }
 
 function mediaTypeFromRow(contentType: string): MessagePayload['mediaType'] {
   if (contentType === 'video') return 'video';
+  if (contentType === 'audio') return 'audio';
   if (contentType === 'image') return 'image';
   return undefined;
 }
@@ -256,14 +263,17 @@ export async function generateAiResponse(
 export async function submitReport(
   reporterId: string,
   reportedUserId: string,
-  chatId: string,
+  chatId: string | null,
   reason: string,
 ): Promise<void> {
   if (useMemoryStore) {
     const wasFlagged = memoryStore.isFlagged(reportedUserId);
-    memoryStore.addReport(reporterId, reportedUserId, reason);
+    memoryStore.addReport(reporterId, reportedUserId, reason, chatId);
     if (!wasFlagged && memoryStore.isFlagged(reportedUserId)) {
-      await kickRestrictedUser(reportedUserId);
+      await restrictUser(reportedUserId, {
+        durationHours: REPORT_BAN_DURATION_HOURS,
+        source: 'reports',
+      });
     }
     return;
   }
@@ -277,14 +287,13 @@ export async function submitReport(
      WHERE reported_user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
     [reportedUserId],
   );
-  if (parseInt(count.rows[0]?.cnt || '0', 10) >= 3) {
-    const flagged = await query<{ is_flagged: boolean }>(
-      'SELECT is_flagged FROM users WHERE id = $1',
-      [reportedUserId],
-    );
-    if (!flagged.rows[0]?.is_flagged) {
-      await query('UPDATE users SET is_flagged = true WHERE id = $1', [reportedUserId]);
-      await kickRestrictedUser(reportedUserId);
+  if (parseInt(count.rows[0]?.cnt || '0', 10) >= REPORT_AUTO_FLAG_THRESHOLD) {
+    const already = await accountIsUserFlagged(reportedUserId);
+    if (!already) {
+      await restrictUser(reportedUserId, {
+        durationHours: REPORT_BAN_DURATION_HOURS,
+        source: 'reports',
+      });
     }
   }
 }
@@ -301,6 +310,37 @@ export async function blockUser(blockerId: string, blockedId: string): Promise<v
   );
 }
 
+export async function unblockUser(blockerId: string, blockedId: string): Promise<void> {
+  if (useMemoryStore) {
+    memoryStore.unblockUser(blockerId, blockedId);
+    return;
+  }
+  await query(
+    'DELETE FROM blocked_users WHERE user_id = $1 AND blocked_user_id = $2',
+    [blockerId, blockedId],
+  );
+}
+
+/** True when blockerId has blocked blockedId (directional). */
+export async function hasBlocked(blockerId: string, blockedId: string): Promise<boolean> {
+  if (useMemoryStore) return memoryStore.hasBlocked(blockerId, blockedId);
+  const result = await query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM blocked_users
+     WHERE user_id = $1 AND blocked_user_id = $2`,
+    [blockerId, blockedId],
+  );
+  return (result.rows[0]?.n ?? 0) > 0;
+}
+
+export async function getBlockedIds(userId: string): Promise<string[]> {
+  if (useMemoryStore) return memoryStore.getBlockedIds(userId);
+  const result = await query<{ blocked_user_id: string }>(
+    'SELECT blocked_user_id FROM blocked_users WHERE user_id = $1',
+    [userId],
+  );
+  return result.rows.map((r) => r.blocked_user_id);
+}
+
 /** True when either user has blocked the other. */
 export async function isBlockedEitherWay(userA: string, userB: string): Promise<boolean> {
   if (useMemoryStore) return memoryStore.isBlockedEitherWay(userA, userB);
@@ -313,12 +353,7 @@ export async function isBlockedEitherWay(userA: string, userB: string): Promise<
 }
 
 export async function isUserFlagged(userId: string): Promise<boolean> {
-  if (useMemoryStore) return memoryStore.isFlagged(userId);
-  const result = await query<{ is_flagged: boolean }>(
-    'SELECT is_flagged FROM users WHERE id = $1',
-    [userId],
-  );
-  return result.rows[0]?.is_flagged ?? false;
+  return accountIsUserFlagged(userId);
 }
 
 export function peerIdFromChat(chat: { user_a_id: string; user_b_id: string | null }, userId: string): string | null {
@@ -337,6 +372,8 @@ export async function buildPeerProfile(peerId: string) {
   const row = await getUserRowById(peerId);
   if (!row) return null;
   const gender = row.gender || 'Non-binary';
+  const verified = !!(row as { is_verified?: boolean }).is_verified;
+  const avatarUri = (row as { avatar_uri?: string | null }).avatar_uri || undefined;
   return {
     id: row.id,
     name: row.display_name,
@@ -344,5 +381,7 @@ export async function buildPeerProfile(peerId: string) {
     gender,
     interests: Array.isArray(row.interests) ? row.interests : [],
     displayId: row.user_id,
+    isVerified: verified,
+    avatarUri,
   };
 }

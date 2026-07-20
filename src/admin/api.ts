@@ -56,6 +56,9 @@ export const adminApi = {
       body: JSON.stringify({ amount, description }),
     }),
 
+  getUserCoinOverview: (key: string, userId: string) =>
+    adminFetch<import('./types').AdminUserCoinOverview>(`/users/${userId}/coin-overview`, key),
+
   verifyUser: (key: string, userId: string) =>
     adminFetch<{ ok: boolean }>(`/users/${userId}/verify`, key, { method: 'POST' }),
 
@@ -67,6 +70,18 @@ export const adminApi = {
 
   dismissReport: (key: string, reportId: string) =>
     adminFetch<{ ok: boolean }>(`/reports/${reportId}`, key, { method: 'DELETE' }),
+
+  banUserForReports: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/ban-reports/${userId}`, key, { method: 'POST' }),
+
+  getUserChats: (key: string, userId: string) =>
+    adminFetch<{ chats: import('./types').AdminUserChat[] }>(`/users/${userId}/chats`, key),
+
+  getChatMessages: (key: string, chatId: string) =>
+    adminFetch<{ chatId: string; messages: import('./types').AdminChatMessage[] }>(
+      `/chats/${chatId}/messages`,
+      key,
+    ),
 
   getTransactions: (key: string) =>
     adminFetch<{ transactions: import('./types').AdminTransaction[] }>('/transactions', key),

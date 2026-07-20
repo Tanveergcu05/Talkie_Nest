@@ -2,8 +2,13 @@ import { randomUUID } from 'crypto';
 import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import * as matchService from './matchService.js';
-import { getIo } from '../sockets/io.js';
 import { sendPushToUser } from './pushService.js';
+import {
+  REPORT_BAN_DURATION_HOURS,
+  clearRestriction,
+  restrictUser,
+  type RestrictionSource,
+} from './accountService.js';
 
 export interface AdminStats {
   totalUsers: number;
@@ -20,8 +25,12 @@ export interface AdminUser {
   displayName: string;
   gender: string | null;
   age: number | null;
+  /** Live wallet balance (purchases + gifts + rewards − spends). */
   coinsBalance: number;
+  /** Sum of Play/App Store purchase credits only — primary admin coin amount. */
+  purchasedCoinsTotal: number;
   isFlagged: boolean;
+  flaggedUntil?: string | null;
   isVerified: boolean;
   verificationStatus?: string | null;
   online: boolean;
@@ -30,13 +39,50 @@ export interface AdminUser {
   verificationPhone?: string | null;
 }
 
+export interface AdminRewardClaimSummary {
+  dailyRewardClaims: number;
+  welcomeBonusClaims: number;
+}
+
+export interface AdminUserCoinOverview {
+  coinsBalance: number;
+  purchasedCoinsTotal: number;
+  hasPurchasedCoins: boolean;
+  purchases: AdminTransaction[];
+  rewardClaims: AdminRewardClaimSummary;
+}
+
 export interface AdminReport {
   id: string;
   reporterId: string;
   reporterDisplayId: string | null;
   reportedUserId: string;
   reportedDisplayId: string | null;
+  chatId: string | null;
   reason: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserChat {
+  id: string;
+  roomId: string;
+  mode: string;
+  isLocked: boolean;
+  peerId: string | null;
+  peerDisplayId: string | null;
+  peerDisplayName: string | null;
+  messageCount: number;
+  lastMessageAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminChatMessage {
+  id: string;
+  senderId: string | null;
+  senderDisplayId: string | null;
+  senderDisplayName: string | null;
+  body: string;
+  contentType: string;
   createdAt: string;
 }
 
@@ -136,16 +182,7 @@ async function notifyVerificationResult(
 }
 
 export async function kickRestrictedUser(userId: string): Promise<void> {
-  const socketId = await matchService.getSocketId(userId);
-  const io = getIo();
-  if (socketId && io) {
-    io.to(socketId).emit('account_restricted', {
-      message: 'Your account has been restricted by an administrator.',
-    });
-    io.sockets.sockets.get(socketId)?.disconnect(true);
-  }
-  await matchService.setUserOffline(userId);
-  await matchService.leaveQueue(userId);
+  await restrictUser(userId, { source: 'admin' });
 }
 
 export async function getStats(): Promise<AdminStats> {
@@ -199,27 +236,35 @@ export async function listUsers(filters: UserListFilters = {}): Promise<{ users:
   let idx = 1;
   const q = filters.search?.trim();
   if (q) {
-    conditions.push(`(display_name ILIKE $${idx} OR user_id ILIKE $${idx} OR id::text ILIKE $${idx})`);
+    conditions.push(`(u.display_name ILIKE $${idx} OR u.user_id ILIKE $${idx} OR u.id::text ILIKE $${idx})`);
     vals.push(`%${q}%`);
     idx += 1;
   }
-  if (filters.flagged === true) conditions.push('is_flagged = true');
-  if (filters.flagged === false) conditions.push('is_flagged = false');
-  if (filters.verified === true) conditions.push('is_verified = true');
-  if (filters.verified === false) conditions.push('is_verified = false');
+  if (filters.flagged === true) conditions.push('u.is_flagged = true');
+  if (filters.flagged === false) conditions.push('u.is_flagged = false');
+  if (filters.verified === true) conditions.push('u.is_verified = true');
+  if (filters.verified === false) conditions.push('u.is_verified = false');
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const countResult = await query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM users ${where}`, vals);
+  const countResult = await query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM users u ${where}`, vals);
   const limit = filters.limit ?? 100;
   const offset = filters.offset ?? 0;
   const result = await query<{
     id: string; user_id: string; display_name: string; gender: string | null;
     age: number | null; coins_balance: number; is_flagged: boolean;
-    is_verified: boolean; created_at: string; has_purchased_coins: boolean;
-    verification_phone: string | null;
+    is_verified: boolean; verification_status: string | null; created_at: string;
+    has_purchased_coins: boolean; verification_phone: string | null; purchased_coins_total: number;
   }>(
-    `SELECT id, user_id, display_name, gender, age, coins_balance, is_flagged, is_verified,
-            created_at, has_purchased_coins, verification_phone
-     FROM users ${where} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+    `SELECT u.id, u.user_id, u.display_name, u.gender, u.age, u.coins_balance, u.is_flagged, u.is_verified,
+            u.verification_status, u.created_at, u.has_purchased_coins, u.verification_phone,
+            COALESCE(p.purchased_total, 0)::int AS purchased_coins_total
+     FROM users u
+     LEFT JOIN (
+       SELECT user_id, SUM(amount)::int AS purchased_total
+       FROM coin_transactions
+       WHERE type = 'purchase'
+       GROUP BY user_id
+     ) p ON p.user_id = u.id
+     ${where} ORDER BY u.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
     [...vals, limit, offset],
   );
   const users = await Promise.all(result.rows.map(async (u) => ({
@@ -229,8 +274,10 @@ export async function listUsers(filters: UserListFilters = {}): Promise<{ users:
     gender: u.gender,
     age: u.age,
     coinsBalance: u.coins_balance,
+    purchasedCoinsTotal: u.purchased_coins_total,
     isFlagged: u.is_flagged,
     isVerified: u.is_verified,
+    verificationStatus: u.verification_status,
     hasPurchasedCoins: u.has_purchased_coins,
     verificationPhone: u.verification_phone,
     online: await matchService.isUserOnline(u.id),
@@ -245,11 +292,19 @@ export async function getUser(userId: string): Promise<AdminUser | null> {
     id: string; user_id: string; display_name: string; gender: string | null;
     age: number | null; coins_balance: number; is_flagged: boolean;
     is_verified: boolean; created_at: string; has_purchased_coins: boolean;
-    verification_phone: string | null;
+    verification_phone: string | null; purchased_coins_total: number;
   }>(
-    `SELECT id, user_id, display_name, gender, age, coins_balance, is_flagged, is_verified,
-            created_at, has_purchased_coins, verification_phone
-     FROM users WHERE id = $1`,
+    `SELECT u.id, u.user_id, u.display_name, u.gender, u.age, u.coins_balance, u.is_flagged, u.is_verified,
+            u.created_at, u.has_purchased_coins, u.verification_phone,
+            COALESCE(p.purchased_total, 0)::int AS purchased_coins_total
+     FROM users u
+     LEFT JOIN (
+       SELECT user_id, SUM(amount)::int AS purchased_total
+       FROM coin_transactions
+       WHERE type = 'purchase'
+       GROUP BY user_id
+     ) p ON p.user_id = u.id
+     WHERE u.id = $1`,
     [userId],
   );
   const u = result.rows[0];
@@ -261,6 +316,7 @@ export async function getUser(userId: string): Promise<AdminUser | null> {
     gender: u.gender,
     age: u.age,
     coinsBalance: u.coins_balance,
+    purchasedCoinsTotal: u.purchased_coins_total,
     isFlagged: u.is_flagged,
     isVerified: u.is_verified,
     hasPurchasedCoins: u.has_purchased_coins,
@@ -274,9 +330,10 @@ export async function listReports(): Promise<AdminReport[]> {
   if (useMemoryStore) return memoryStore.adminListReports();
   const result = await query<{
     id: string; reporter_id: string; reported_user_id: string; reason: string | null;
+    chat_id: string | null;
     created_at: string; reporter_display_id: string | null; reported_display_id: string | null;
   }>(
-    `SELECT r.id, r.reporter_id, r.reported_user_id, r.reason, r.created_at,
+    `SELECT r.id, r.reporter_id, r.reported_user_id, r.reason, r.chat_id, r.created_at,
             ru.user_id AS reporter_display_id, tu.user_id AS reported_display_id
      FROM reports r
      LEFT JOIN users ru ON ru.id = r.reporter_id
@@ -289,6 +346,7 @@ export async function listReports(): Promise<AdminReport[]> {
     reporterDisplayId: r.reporter_display_id,
     reportedUserId: r.reported_user_id,
     reportedDisplayId: r.reported_display_id,
+    chatId: r.chat_id,
     reason: r.reason,
     createdAt: r.created_at,
   }));
@@ -300,6 +358,94 @@ export async function dismissReport(reportId: string): Promise<boolean> {
   return result.rows.length > 0;
 }
 
+/** List chats for a user (for admin report review). */
+export async function listUserChats(userId: string): Promise<AdminUserChat[]> {
+  if (useMemoryStore) return memoryStore.adminListUserChats(userId);
+
+  const result = await query<{
+    id: string; room_id: string; mode: string; is_locked: boolean;
+    peer_id: string | null; peer_display_id: string | null; peer_display_name: string | null;
+    message_count: number; last_message_at: string | null; created_at: string | null;
+  }>(
+    `SELECT c.id, c.room_id, c.mode, c.is_locked, c.created_at,
+            CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END AS peer_id,
+            p.user_id AS peer_display_id,
+            COALESCE(p.display_name, CASE WHEN c.mode = 'ai_test' THEN 'AI Test' ELSE NULL END) AS peer_display_name,
+            (SELECT COUNT(*)::int FROM messages m WHERE m.chat_id = c.id AND m.is_deleted = false) AS message_count,
+            (SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id AND m.is_deleted = false) AS last_message_at
+     FROM chats c
+     LEFT JOIN users p ON p.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
+     WHERE c.user_a_id = $1 OR c.user_b_id = $1
+     ORDER BY last_message_at DESC NULLS LAST
+     LIMIT 100`,
+    [userId],
+  );
+
+  return result.rows.map((c) => ({
+    id: c.id,
+    roomId: c.room_id,
+    mode: c.mode,
+    isLocked: c.is_locked,
+    peerId: c.peer_id,
+    peerDisplayId: c.peer_display_id,
+    peerDisplayName: c.peer_display_name,
+    messageCount: c.message_count,
+    lastMessageAt: c.last_message_at,
+    createdAt: c.created_at,
+  }));
+}
+
+/** Read messages for one chat (admin review — button click only). */
+export async function getChatMessages(chatId: string): Promise<{ chatId: string; messages: AdminChatMessage[] } | null> {
+  if (useMemoryStore) return memoryStore.adminGetChatMessages(chatId);
+
+  const chat = await query<{ id: string }>('SELECT id FROM chats WHERE id = $1', [chatId]);
+  if (!chat.rows[0]) return null;
+
+  const result = await query<{
+    id: string; sender_id: string | null; body: string | null; content_type: string;
+    is_view_once: boolean; deleted_for: string | null; created_at: string;
+    sender_display_id: string | null; sender_display_name: string | null;
+  }>(
+    `SELECT m.id, m.sender_id, m.body, m.content_type, m.is_view_once, m.deleted_for, m.created_at,
+            u.user_id AS sender_display_id, u.display_name AS sender_display_name
+     FROM messages m
+     LEFT JOIN users u ON u.id = m.sender_id
+     WHERE m.chat_id = $1 AND m.is_deleted = false
+     ORDER BY m.created_at ASC
+     LIMIT 500`,
+    [chatId],
+  );
+
+  return {
+    chatId,
+    messages: result.rows.map((m) => ({
+      id: m.id,
+      senderId: m.sender_id,
+      senderDisplayId: m.sender_display_id,
+      senderDisplayName: m.sender_display_name,
+      body: m.is_view_once && m.deleted_for ? '[view once]' : (m.body || ''),
+      contentType: m.content_type,
+      createdAt: m.created_at,
+    })),
+  };
+}
+
+/** Admin 24h ban from reports queue — notifies user. */
+export async function banUserForReports(userId: string): Promise<boolean> {
+  const user = useMemoryStore
+    ? memoryStore.adminGetUser(userId)
+    : await getUser(userId);
+  if (!user) return false;
+  await restrictUser(userId, {
+    durationHours: REPORT_BAN_DURATION_HOURS,
+    source: 'reports',
+  });
+  logAdminAction('ban', userId, user.userId, `24h ban due to reports`);
+  return true;
+}
+
+/** Admin purchase history — Play/App Store purchase credits only. */
 export async function listTransactions(limit = 200): Promise<AdminTransaction[]> {
   if (useMemoryStore) return memoryStore.adminListTransactions(limit);
   const result = await query<{
@@ -308,6 +454,7 @@ export async function listTransactions(limit = 200): Promise<AdminTransaction[]>
   }>(
     `SELECT t.id, t.user_id, t.amount, t.type, t.description, t.created_at, u.user_id AS display_id
      FROM coin_transactions t LEFT JOIN users u ON u.id = t.user_id
+     WHERE t.type = 'purchase'
      ORDER BY t.created_at DESC LIMIT $1`,
     [limit],
   );
@@ -320,6 +467,55 @@ export async function listTransactions(limit = 200): Promise<AdminTransaction[]>
     description: t.description,
     createdAt: t.created_at,
   }));
+}
+
+export async function getUserCoinOverview(userId: string): Promise<AdminUserCoinOverview | null> {
+  if (useMemoryStore) return memoryStore.adminGetUserCoinOverview(userId);
+
+  const user = await getUser(userId);
+  if (!user) return null;
+
+  const [purchasesResult, dailyResult, welcomeResult] = await Promise.all([
+    query<{
+      id: string; user_id: string; amount: number; type: string;
+      description: string; created_at: string; display_id: string | null;
+    }>(
+      `SELECT t.id, t.user_id, t.amount, t.type, t.description, t.created_at, u.user_id AS display_id
+       FROM coin_transactions t LEFT JOIN users u ON u.id = t.user_id
+       WHERE t.user_id = $1 AND t.type = 'purchase'
+       ORDER BY t.created_at DESC LIMIT 100`,
+      [userId],
+    ),
+    query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM coin_transactions
+       WHERE user_id = $1 AND type = 'bonus' AND description LIKE 'Daily reward%'`,
+      [userId],
+    ),
+    query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM coin_transactions
+       WHERE user_id = $1 AND type = 'welcome'`,
+      [userId],
+    ),
+  ]);
+
+  return {
+    coinsBalance: user.coinsBalance,
+    purchasedCoinsTotal: user.purchasedCoinsTotal,
+    hasPurchasedCoins: user.hasPurchasedCoins ?? false,
+    purchases: purchasesResult.rows.map((t) => ({
+      id: t.id,
+      userId: t.user_id,
+      displayId: t.display_id,
+      amount: t.amount,
+      type: t.type,
+      description: t.description,
+      createdAt: t.created_at,
+    })),
+    rewardClaims: {
+      dailyRewardClaims: dailyResult.rows[0]?.n ?? 0,
+      welcomeBonusClaims: welcomeResult.rows[0]?.n ?? 0,
+    },
+  };
 }
 
 export async function banUser(userId: string): Promise<boolean> {
@@ -350,7 +546,7 @@ export async function unbanUser(userId: string): Promise<boolean> {
     return ok;
   }
   const result = await query<{ id: string; user_id: string }>(
-    'UPDATE users SET is_flagged = false WHERE id = $1 RETURNING id, user_id',
+    'UPDATE users SET is_flagged = false, flagged_until = NULL WHERE id = $1 RETURNING id, user_id',
     [userId],
   );
   if (result.rows.length === 0) return false;
@@ -498,6 +694,7 @@ export async function listVerifications(): Promise<AdminUser[]> {
     gender: u.gender,
     age: u.age,
     coinsBalance: u.coins_balance,
+    purchasedCoinsTotal: 0,
     isFlagged: u.is_flagged,
     isVerified: u.is_verified,
     verificationStatus: u.verification_status,

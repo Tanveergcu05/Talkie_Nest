@@ -51,7 +51,7 @@ function isValidMatch(result: MatchResult): boolean {
 
 
 
-const AI_FALLBACK_MS = 30_000;
+const AI_FALLBACK_MS = 7_000;
 
 
 
@@ -170,13 +170,20 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
     const tryAiConnect = async () => {
       if (matchedRef.current || cancelledRef.current || aiTriedRef.current) return;
-      if (liveCountRef.current > 1) return;
+      // Prefer real people whenever another searcher can pair; AI only when still alone.
+      // Do NOT gate on total onlineCount — busy matched users stay "online" but cannot pair.
       if (!getSocket()?.connected) return;
 
       aiTriedRef.current = true;
-      setStatusText('Still looking for a real person...');
+      setStatusText('Connecting you with someone...');
 
       try {
+        // Re-join first so the server can still pair if a real peer arrived; else AI after timeout
+        const queued = await joinMatchQueue(getSocket()?.id);
+        if (isMatchResult(queued) && isValidMatch(queued)) {
+          finish(queued);
+          return;
+        }
         const result = await requestAiFallback();
         if (isValidMatch(result)) finish(result);
       } catch {
@@ -204,14 +211,14 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
         onSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
 
-        setStatusText('Waiting for someone online...');
+        setStatusText('Looking for someone...');
 
         joinQueue();
 
 
 
         aiTimer = setTimeout(() => {
-          if (liveCountRef.current <= 1) tryAiConnect();
+          tryAiConnect();
         }, AI_FALLBACK_MS);
 
       } catch {
@@ -246,13 +253,9 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
           if (isMatchResult(res) && isValidMatch(res)) finish(res);
 
-          else if (!aiTriedRef.current && liveCountRef.current <= 1) {
+          else {
 
-            setStatusText('Still searching for someone...');
-
-          } else {
-
-            setStatusText('Waiting for someone online...');
+            setStatusText('Looking for someone...');
 
           }
 
@@ -428,11 +431,7 @@ export default function SearchingScreen({ onCancel, onMatched, interests, online
 
         <Text style={styles.subtitle}>
 
-          {liveCount <= 1
-
-            ? 'Looking for someone to chat with...'
-
-            : 'Matching you with someone who is online right now'}
+          Looking for someone to chat with...
 
         </Text>
 

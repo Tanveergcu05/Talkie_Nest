@@ -2,6 +2,7 @@ node_modules/
 tools/
 android-sdk-link/
 .tmp/
+mobile/.tmp-export-check/
 temp/
 tmp/
 *.tmp

@@ -44,6 +44,12 @@ router.get('/users/:userId', async (req, res) => {
   res.json({ user });
 });
 
+router.get('/users/:userId/coin-overview', async (req, res) => {
+  const overview = await adminService.getUserCoinOverview(req.params.userId);
+  if (!overview) return res.status(404).json({ error: 'User not found' });
+  res.json(overview);
+});
+
 router.get('/reports', async (_req, res) => {
   res.json({ reports: await adminService.listReports() });
 });
@@ -55,6 +61,26 @@ router.delete('/reports/:reportId', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** 24h ban from reports (user sees report-related restriction message). */
+router.post('/ban-reports/:userId', async (req, res) => {
+  const ok = await adminService.banUserForReports(req.params.userId);
+  if (!ok) return res.status(404).json({ error: 'User not found' });
+  res.json({ ok: true });
+});
+
+router.get('/users/:userId/chats', async (req, res) => {
+  const user = await adminService.getUser(req.params.userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({ chats: await adminService.listUserChats(req.params.userId) });
+});
+
+router.get('/chats/:chatId/messages', async (req, res) => {
+  const data = await adminService.getChatMessages(req.params.chatId);
+  if (!data) return res.status(404).json({ error: 'Chat not found' });
+  res.json(data);
+});
+
+/** Global purchase history only (Play/App Store). Free/daily claims are not listed here. */
 router.get('/transactions', async (req, res) => {
   const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 200;
   res.json({ transactions: await adminService.listTransactions(limit) });

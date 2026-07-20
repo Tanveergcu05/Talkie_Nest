@@ -20,28 +20,39 @@ async function handleSendMedia(req: Request, res: Response) {
   if (!roomId || typeof roomId !== 'string') return res.status(400).json({ error: 'roomId required' });
   if (!ref) return res.status(400).json({ error: 'media required' });
 
-  const kind = mediaType === 'video' ? 'video' : 'image';
+  const kind = mediaType === 'video'
+    ? 'video'
+    : mediaType === 'audio'
+      ? 'audio'
+      : 'image';
   try {
     validateMediaRef(ref, kind);
   } catch (e: unknown) {
     return res.status(400).json({ error: e instanceof Error ? e.message : 'Invalid media' });
   }
 
-  const isViewOnce = !!viewOnce;
+  const isViewOnce = !!viewOnce && kind !== 'audio';
   const spendLabel = kind === 'video'
     ? (isViewOnce ? 'Sent view-once video' : 'Sent video')
-    : (isViewOnce ? 'Sent view-once photo' : 'Sent photo');
-
-  const { ok, balance } = await coinService.deductCoins(req.user!.id, MEDIA_COST, spendLabel);
-  if (!ok) return res.status(402).json({ error: 'Insufficient coins', balance });
+    : kind === 'audio'
+      ? 'Sent voice note'
+      : (isViewOnce ? 'Sent view-once photo' : 'Sent photo');
 
   const chat = await chatService.getChatByRoom(roomId);
   if (!chat) return res.status(404).json({ error: 'Chat not found' });
   if (!chatService.isChatParticipant(chat, req.user!.id)) {
     return res.status(403).json({ error: 'Not a participant in this chat' });
   }
+  const peerId = chatService.peerIdFromChat(chat, req.user!.id);
+  if (peerId && await chatService.isBlockedEitherWay(req.user!.id, peerId)) {
+    return res.status(403).json({ error: 'You cannot message this user' });
+  }
 
-  const contentType = kind === 'video' ? 'video' : 'image';
+  const { ok, balance } = await coinService.deductCoins(req.user!.id, MEDIA_COST, spendLabel);
+  if (!ok) return res.status(402).json({ error: 'Insufficient coins', balance });
+
+  const contentType = kind;
+
   const msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
   const payload = {
     id: msg.id,
@@ -50,15 +61,29 @@ async function handleSendMedia(req: Request, res: Response) {
     type: msg.type,
     mediaType: msg.mediaType,
     timestamp: msg.timestamp,
+    roomId: chat.room_id,
   };
 
   const io = getIo();
   if (io) {
-    const peerId = chatService.peerIdFromChat(chat, req.user!.id);
     if (peerId) {
       const peerSid = await matchService.getSocketId(peerId);
       if (peerSid) {
-        io.to(peerSid).emit('new_message', { ...payload, sender: 'matched' as const });
+        const forPeer = { ...payload, sender: 'matched' as const };
+        io.to(peerSid).emit('new_message', forPeer);
+        const preview = kind === 'video' ? '🎬 Video' : kind === 'audio' ? '🎤 Voice message' : '📷 Photo';
+        const { getUserRowById } = await import('../services/authService.js');
+        const sender = await getUserRowById(req.user!.id);
+        io.to(peerSid).emit('inbox_message', {
+          roomId: chat.room_id,
+          chatId: chat.id,
+          fromUserId: req.user!.id,
+          fromName: sender?.display_name || 'Someone',
+          fromGender: sender?.gender || undefined,
+          fromAge: sender?.age || undefined,
+          preview: isViewOnce ? '👁️ View once' : preview,
+          message: forPeer,
+        });
       }
     }
   }

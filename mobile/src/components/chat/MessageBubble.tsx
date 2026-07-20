@@ -13,6 +13,7 @@ interface Props {
   isSelected?: boolean;
   selectionMode?: boolean;
   onOpenViewOnce: (message: ChatMessage) => void;
+  onOpenMedia?: (message: ChatMessage) => void;
   onLongPress?: () => void;
   onPress?: () => void;
 }
@@ -46,23 +47,34 @@ function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['rep
   );
 }
 
-function ChatMedia({ uri, isVideo }: { uri: string; isVideo: boolean }) {
+function ChatMedia({ uri, isVideo, onOpen }: { uri: string; isVideo: boolean; onOpen?: () => void }) {
   if (isVideo) {
     return (
-      <AvVideo
-        uri={uri}
-        style={styles.chatImage}
-        resizeMode="cover"
-        useNativeControls
-      />
+      <Pressable onPress={onOpen} disabled={!onOpen} style={styles.mediaTap}>
+        <AvVideo
+          uri={uri}
+          style={styles.chatImage}
+          resizeMode="cover"
+          useNativeControls={false}
+        />
+        <View style={styles.playOverlay} pointerEvents="none">
+          <View style={styles.playCircle}>
+            <Play size={28} color="#fff" fill="#fff" />
+          </View>
+        </View>
+      </Pressable>
     );
   }
-  return <Image source={{ uri }} style={styles.chatImage} resizeMode="cover" />;
+  return (
+    <Pressable onPress={onOpen} disabled={!onOpen}>
+      <Image source={{ uri }} style={styles.chatImage} resizeMode="cover" />
+    </Pressable>
+  );
 }
 
 export default function MessageBubble({
   message, theme = DEFAULT_CHAT_THEME, isSelected,
-  selectionMode, onOpenViewOnce, onLongPress, onPress,
+  selectionMode, onOpenViewOnce, onOpenMedia, onLongPress, onPress,
 }: Props) {
   if (message.sender === 'system') {
     return (
@@ -75,12 +87,37 @@ export default function MessageBubble({
   const isUser = message.sender === 'user';
   const opened = isViewOnceOpened(message);
 
-  if (message.type === 'image' || message.type === 'video') {
+  if (message.type === 'image' || message.type === 'video' || message.type === 'audio') {
     const isVideo = message.type === 'video' || message.mediaType === 'video';
+    const isAudio = message.type === 'audio' || message.mediaType === 'audio';
+    const openMedia = !selectionMode && !isAudio
+      ? () => onOpenMedia?.(message)
+      : undefined;
     return (
-      <Pressable onPress={onPress} onLongPress={onLongPress}>
+      <Pressable
+        onPress={selectionMode ? onPress : (isAudio ? onPress : openMedia)}
+        onLongPress={onLongPress}
+      >
         <View style={[styles.col, isUser ? styles.right : styles.left, isSelected && styles.selected]}>
-          <ChatMedia uri={message.text} isVideo={isVideo} />
+          {isAudio ? (
+            isUser ? (
+              <LinearGradient colors={theme.userBubble} style={styles.audioBubble}>
+                <View style={styles.audioFallback}>
+                  <Volume2 size={16} color="#fff" />
+                  <Text style={styles.audioFallbackTextUser}>Audio message</Text>
+                </View>
+              </LinearGradient>
+            ) : (
+              <View style={[styles.audioBubble, styles.peerAudioBubble, { backgroundColor: theme.peerBubble, borderColor: theme.border }]}>
+                <View style={styles.audioFallback}>
+                  <Volume2 size={16} color={colors.primary} />
+                  <Text style={styles.audioFallbackTextPeer}>Audio message</Text>
+                </View>
+              </View>
+            )
+          ) : (
+            <ChatMedia uri={message.text} isVideo={isVideo} onOpen={openMedia} />
+          )}
           {!selectionMode && <MessageMeta message={message} theme={theme} />}
         </View>
       </Pressable>
@@ -91,16 +128,13 @@ export default function MessageBubble({
     const showPreview = isUser && !opened;
     const isVideo = message.mediaType === 'video';
     if (showPreview) {
+      const openMedia = !selectionMode ? () => onOpenMedia?.(message) : undefined;
       return (
-        <Pressable onPress={onPress} onLongPress={onLongPress}>
+        <Pressable onPress={selectionMode ? onPress : openMedia} onLongPress={onLongPress}>
           <View style={[styles.col, styles.right, isSelected && styles.selected]}>
             <View style={styles.viewOncePreviewWrap}>
-              {isVideo ? (
-                <AvVideo uri={message.text} style={styles.chatImage} resizeMode="cover" useNativeControls />
-              ) : (
-                <Image source={{ uri: message.text }} style={styles.chatImage} resizeMode="cover" />
-              )}
-              <View style={styles.viewOnceBadge}>
+              <ChatMedia uri={message.text} isVideo={isVideo} onOpen={openMedia} />
+              <View style={styles.viewOnceBadge} pointerEvents="none">
                 <Eye size={14} color="#fff" />
                 <Text style={styles.viewOnceBadgeText}>1</Text>
               </View>
@@ -143,7 +177,7 @@ export default function MessageBubble({
       <View style={styles.specialRow}>
         <Volume2 size={16} color="#fde68a" />
         <View>
-          <Text style={styles.specialLabel}>DISAPPEARING VOICE</Text>
+          <Text style={styles.specialLabel}>AUDIO</Text>
           <Text style={styles.specialBody}>{text.replace('[AUDIO]', '').trim()}</Text>
         </View>
       </View>
@@ -239,6 +273,33 @@ const styles = StyleSheet.create({
     width: 200, height: 200, borderRadius: 16,
     borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
   },
+  mediaTap: { position: 'relative' },
+  playOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    borderRadius: 16,
+  },
+  playCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 3,
+  },
+  audioBubble: {
+    paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderTopRightRadius: 4,
+    minWidth: 140,
+  },
+  peerAudioBubble: {
+    borderTopRightRadius: 16, borderTopLeftRadius: 4, borderWidth: 1,
+  },
+  audioFallback: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  audioFallbackTextUser: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  audioFallbackTextPeer: { color: colors.textDark, fontSize: 13, fontWeight: '700' },
   viewOncePreviewWrap: { position: 'relative' },
   viewOnceBadge: {
     position: 'absolute', bottom: 8, left: 8,

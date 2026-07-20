@@ -7,6 +7,7 @@ export interface LocalProfileExtras {
   avatarUri?: string;
   interests?: string[];
   isVerified?: boolean;
+  verificationStatus?: 'pending' | 'approved' | 'rejected' | null;
   syncedAt?: string;
 }
 
@@ -29,6 +30,7 @@ export async function syncLocalProfileFromServer(
     avatarUri: server.avatarUri,
     interests: server.interests,
     isVerified: server.isVerified,
+    verificationStatus: server.verificationStatus ?? null,
     syncedAt: new Date().toISOString(),
   };
   await AsyncStorage.setItem(`${KEY_PREFIX}${userId}`, JSON.stringify(snapshot));

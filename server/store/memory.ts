@@ -28,6 +28,7 @@ export interface MemUser {
   welcome_bonus_unlocked: boolean;
   password_hash: string | null;
   is_flagged: boolean;
+  flagged_until?: string | null;
   is_verified: boolean;
   verification_status?: string | null;
   verification_phone?: string | null;
@@ -98,13 +99,22 @@ const users = new Map<string, MemUser>();
 const chats = new Map<string, MemChat>();
 const messages: MemMessage[] = [];
 const matchQueue: string[] = [];
+/** When each user first entered the match queue (for AI timeout). */
+const queueJoinedAt = new Map<string, number>();
 const onlineUsers = new Set<string>();
 /** Users currently in an active chat — no invites while busy */
 const busyUsers = new Set<string>();
 const socketMap = new Map<string, string>();
 const matchResults = new Map<string, string>();
 const cooldowns = new Set<string>();
-const reports: { id: string; reporter_id: string; reported_user_id: string; reason?: string; created_at: string }[] = [];
+const reports: {
+  id: string;
+  reporter_id: string;
+  reported_user_id: string;
+  chat_id?: string | null;
+  reason?: string;
+  created_at: string;
+}[] = [];
 const coinTransactions: MemCoinTransaction[] = [];
 const purchaseReceipts: MemPurchaseReceipt[] = [];
 /** "blockerId:blockedId" pairs */
@@ -151,6 +161,7 @@ export const memoryStore = {
       age: data.age, interests: data.interests, coins_balance: 0,
       has_purchased_coins: false, welcome_bonus_claimed: false,
       welcome_bonus_unlocked: false, password_hash: data.passwordHash ?? null, is_flagged: false,
+      flagged_until: null,
       is_verified: false, verification_phone: null, verification_id_card: null,
       verification_selfie: null, avatar_uri: null,
       last_daily_claim: null, daily_streak: 0, created_at: new Date().toISOString(),
@@ -420,7 +431,10 @@ export const memoryStore = {
       return JSON.parse(pending);
     }
 
-    if (!matchQueue.includes(userId)) matchQueue.push(userId);
+    if (!matchQueue.includes(userId)) {
+      matchQueue.push(userId);
+      queueJoinedAt.set(userId, Date.now());
+    }
 
     // Pair the joining user with the first compatible waiting user
     const canPair = (a: string, b: string) =>
@@ -438,6 +452,8 @@ export const memoryStore = {
       if (candidateIdx >= 0) matchQueue.splice(candidateIdx, 1);
       const selfIdx = matchQueue.indexOf(userId);
       if (selfIdx >= 0) matchQueue.splice(selfIdx, 1);
+      queueJoinedAt.delete(candidate);
+      queueJoinedAt.delete(userId);
 
       const candidateUser = users.get(candidate)!;
       const joiningUser = users.get(userId)!;
@@ -452,6 +468,17 @@ export const memoryStore = {
       }
       break;
     }
+
+    // Alone past timeout → silent AI (opposite gender)
+    if (env.aiFallbackEnabled) {
+      const joinedAt = queueJoinedAt.get(userId) || Date.now();
+      const waitedMs = Date.now() - joinedAt;
+      const waitingCount = matchQueue.length;
+      if (waitedMs >= env.matchQueueTimeoutSeconds * 1000 && waitingCount <= 1) {
+        return memoryStore.tryAiFallback(userId);
+      }
+    }
+
     return null;
   },
 
@@ -482,10 +509,13 @@ export const memoryStore = {
   },
 
   tryAiFallback(userId: string) {
+    if (!env.aiFallbackEnabled) return null;
     const user = users.get(userId);
     if (!user) return null;
-    const ai = generateAiPeer(user.interests);
+    memoryStore.leaveQueue(userId);
+    const ai = generateAiPeer(user.interests, user.gender || undefined);
     ai.displayId = ai.name;
+    busyUsers.add(userId);
     return memoryStore.createChat(userId, null, 'ai_test', {
       id: ai.id, user_id: ai.name, display_name: ai.name, gender: ai.gender,
       age: ai.age, interests: ai.interests, coins_balance: 0, has_purchased_coins: false,
@@ -510,6 +540,7 @@ export const memoryStore = {
   leaveQueue(userId: string) {
     const idx = matchQueue.indexOf(userId);
     if (idx >= 0) matchQueue.splice(idx, 1);
+    queueJoinedAt.delete(userId);
   },
 
   getOnlineCount() { return onlineUsers.size; },
@@ -614,14 +645,18 @@ export const memoryStore = {
           ? 'view-once' as const
           : m.content_type === 'video'
             ? 'video' as const
+            : m.content_type === 'audio'
+              ? 'audio' as const
+              : m.content_type === 'image'
+                ? 'image' as const
+                : undefined,
+        mediaType: m.content_type === 'video'
+          ? 'video' as const
+          : m.content_type === 'audio'
+            ? 'audio' as const
             : m.content_type === 'image'
               ? 'image' as const
               : undefined,
-        mediaType: m.content_type === 'video'
-          ? 'video' as const
-          : m.content_type === 'image'
-            ? 'image' as const
-            : undefined,
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
         replyTo: m.reply_to
           ? {
@@ -685,16 +720,22 @@ export const memoryStore = {
     m.deleted_for = 'viewed';
   },
 
-  addReport(reporterId: string, reportedId: string, reason?: string) {
+  addReport(reporterId: string, reportedId: string, reason?: string, chatId?: string | null) {
     reports.push({
       id: randomUUID(),
-      reporter_id: reporterId, reported_user_id: reportedId,
-      reason, created_at: new Date().toISOString(),
+      reporter_id: reporterId,
+      reported_user_id: reportedId,
+      chat_id: chatId ?? null,
+      reason,
+      created_at: new Date().toISOString(),
     });
     const count = new Set(reports.filter((r) => r.reported_user_id === reportedId).map((r) => r.reporter_id)).size;
-    if (count >= 3) {
+    if (count >= 5) {
       const u = users.get(reportedId);
-      if (u) u.is_flagged = true;
+      if (u) {
+        u.is_flagged = true;
+        u.flagged_until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      }
     }
   },
 
@@ -704,6 +745,10 @@ export const memoryStore = {
 
   unblockUser(blockerId: string, blockedId: string) {
     blocks.delete(`${blockerId}:${blockedId}`);
+  },
+
+  hasBlocked(blockerId: string, blockedId: string) {
+    return blocks.has(`${blockerId}:${blockedId}`);
   },
 
   /** True when either user has blocked the other. */
@@ -721,13 +766,28 @@ export const memoryStore = {
   },
 
   isFlagged(userId: string) {
-    return users.get(userId)?.is_flagged ?? false;
+    const u = users.get(userId);
+    if (!u?.is_flagged) return false;
+    if (u.flagged_until) {
+      const until = new Date(u.flagged_until).getTime();
+      if (Number.isFinite(until) && until <= Date.now()) {
+        u.is_flagged = false;
+        u.flagged_until = null;
+        return false;
+      }
+    }
+    return true;
   },
 
-  setFlagged(userId: string, flagged: boolean) {
+  getFlaggedUntil(userId: string): string | null {
+    return users.get(userId)?.flagged_until ?? null;
+  },
+
+  setFlagged(userId: string, flagged: boolean, until: string | null = null) {
     const u = users.get(userId);
     if (!u) return false;
     u.is_flagged = flagged;
+    u.flagged_until = flagged ? until : null;
     return true;
   },
 
@@ -766,11 +826,20 @@ export const memoryStore = {
   },
 
   // ---- Admin helpers ----
+  adminPurchasedCoinsTotal(userId: string) {
+    return coinTransactions
+      .filter((t) => t.user_id === userId && t.type === 'purchase')
+      .reduce((sum, t) => sum + t.amount, 0);
+  },
+
   adminListUsers() {
     return [...users.values()].map((u) => ({
       id: u.id, userId: u.user_id, displayName: u.display_name,
       gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
+      purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(u.id),
       isFlagged: u.is_flagged, isVerified: u.is_verified,
+      verificationStatus: u.verification_status ?? null,
+      hasPurchasedCoins: u.has_purchased_coins,
       online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
     }));
   },
@@ -782,9 +851,54 @@ export const memoryStore = {
       reporterDisplayId: users.get(r.reporter_id)?.user_id ?? null,
       reportedUserId: r.reported_user_id,
       reportedDisplayId: users.get(r.reported_user_id)?.user_id ?? null,
+      chatId: r.chat_id ?? null,
       reason: r.reason ?? null,
       createdAt: r.created_at,
     }));
+  },
+
+  adminListUserChats(userId: string) {
+    return [...chats.values()]
+      .filter((c) => c.user_a_id === userId || c.user_b_id === userId)
+      .map((c) => {
+        const peerId = c.user_a_id === userId ? c.user_b_id : c.user_a_id;
+        const peer = peerId ? users.get(peerId) : null;
+        const msgCount = messages.filter((m) => m.chat_id === c.id && !m.is_deleted).length;
+        const lastMsg = [...messages].reverse().find((m) => m.chat_id === c.id && !m.is_deleted);
+        return {
+          id: c.id,
+          roomId: c.room_id,
+          mode: c.mode,
+          isLocked: c.is_locked,
+          peerId: peerId ?? null,
+          peerDisplayId: peer?.user_id ?? null,
+          peerDisplayName: peer?.display_name ?? (c.mode === 'ai_test' ? 'AI Test' : null),
+          messageCount: msgCount,
+          lastMessageAt: lastMsg?.created_at ?? null,
+          createdAt: null as string | null,
+        };
+      })
+      .sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || ''));
+  },
+
+  adminGetChatMessages(chatId: string) {
+    const chat = [...chats.values()].find((c) => c.id === chatId);
+    if (!chat) return null;
+    const msgs = messages
+      .filter((m) => m.chat_id === chatId && !m.is_deleted)
+      .map((m) => {
+        const sender = m.sender_id ? users.get(m.sender_id) : null;
+        return {
+          id: m.id,
+          senderId: m.sender_id,
+          senderDisplayId: sender?.user_id ?? null,
+          senderDisplayName: sender?.display_name ?? null,
+          body: m.is_view_once && m.deleted_for ? '[view once]' : (m.body ?? ''),
+          contentType: m.content_type,
+          createdAt: m.created_at,
+        };
+      });
+    return { chatId, messages: msgs };
   },
 
   adminDismissReport(reportId: string) {
@@ -800,6 +914,7 @@ export const memoryStore = {
     return {
       id: u.id, userId: u.user_id, displayName: u.display_name,
       gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
+      purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(u.id),
       isFlagged: u.is_flagged, isVerified: u.is_verified,
       verificationStatus: u.verification_status ?? null,
       hasPurchasedCoins: u.has_purchased_coins,
@@ -838,6 +953,7 @@ export const memoryStore = {
       .map((u) => ({
         id: u.id, userId: u.user_id, displayName: u.display_name,
         gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
+        purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(u.id),
         isFlagged: u.is_flagged, isVerified: u.is_verified,
         verificationStatus: u.verification_status ?? null,
         verificationPhone: u.verification_phone ?? null,
@@ -847,12 +963,39 @@ export const memoryStore = {
 
   adminListTransactions(limit = 100) {
     return coinTransactions
+      .filter((t) => t.type === 'purchase')
       .slice(-limit)
       .reverse()
       .map((t) => ({
         id: t.id, userId: t.user_id, displayId: users.get(t.user_id)?.user_id ?? null,
         amount: t.amount, type: t.type, description: t.description, createdAt: t.created_at,
       }));
+  },
+
+  adminGetUserCoinOverview(userId: string) {
+    const u = users.get(userId);
+    if (!u) return null;
+    const purchases = coinTransactions
+      .filter((t) => t.user_id === userId && t.type === 'purchase')
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 100)
+      .map((t) => ({
+        id: t.id, userId: t.user_id, displayId: u.user_id,
+        amount: t.amount, type: t.type, description: t.description, createdAt: t.created_at,
+      }));
+    const dailyRewardClaims = coinTransactions.filter(
+      (t) => t.user_id === userId && t.type === 'bonus' && t.description.startsWith('Daily reward'),
+    ).length;
+    const welcomeBonusClaims = coinTransactions.filter(
+      (t) => t.user_id === userId && t.type === 'welcome',
+    ).length;
+    return {
+      coinsBalance: u.coins_balance,
+      purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(userId),
+      hasPurchasedCoins: u.has_purchased_coins,
+      purchases,
+      rewardClaims: { dailyRewardClaims, welcomeBonusClaims },
+    };
   },
 
   anonymizeUserContent(userId: string) {
@@ -946,6 +1089,7 @@ export function resetMemoryStoreForTests(): void {
   chats.clear();
   messages.length = 0;
   matchQueue.length = 0;
+  queueJoinedAt.clear();
   onlineUsers.clear();
   busyUsers.clear();
   socketMap.clear();

@@ -18,7 +18,8 @@ import { loginUser, registerUser, fetchMe } from './services/authApi';
 import {
   connectSocket, disconnectSocket, onSocket, offSocket, setBusy, setFree,
 } from './services/socketService';
-import { matchResultToFriend, reconnectToPeer } from './services/matchApi';
+import { matchResultToFriend, reconnectToPeerDetailed } from './services/matchApi';
+import { unblockUser } from './services/socketService';
 import { clearToken } from './services/apiClient';
 import {
   registerForPushNotifications, unregisterPushNotifications, getNotificationsEnabled,
@@ -28,6 +29,11 @@ import {
 import { MatchResult } from './services/matchApi';
 import GradientButton from './components/ui/GradientButton';
 import { initIapService, shutdownIapService } from './services/iapService';
+import {
+  UnreadMap, getUnreadMap, incrementUnread, clearUnread, totalUnread,
+  appendInboxToHistory, InboxMessagePayload,
+} from './services/unreadService';
+import { getChatHistory } from './services/chatHistoryService';
 
 export default function TalkieNestApp() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.WELCOME);
@@ -39,9 +45,18 @@ export default function TalkieNestApp() {
   const [inviteMessage, setInviteMessage] = useState('');
   const [onlineCount, setOnlineCount] = useState(0);
   const [exploreIntent, setExploreIntent] = useState<ExploreIntent | null>(null);
+  const [unreadMap, setUnreadMap] = useState<UnreadMap>({});
+  const [inboxBanner, setInboxBanner] = useState<{
+    friendId: string;
+    name: string;
+    preview: string;
+    count: number;
+  } | null>(null);
   const pendingNotificationRef = useRef<PushNotificationPayload | null>(null);
   const screenRef = useRef(currentScreen);
   screenRef.current = currentScreen;
+  const matchedFriendRef = useRef(matchedFriend);
+  matchedFriendRef.current = matchedFriend;
 
   const handleNotificationTap = useCallback(async (data: PushNotificationPayload) => {
     if (!userProfile) {
@@ -78,13 +93,17 @@ export default function TalkieNestApp() {
         break;
       }
       case 'verification_result': {
-        if (data.status === 'approved') {
-          try {
-            const profile = await fetchMe();
-            if (profile) setUserProfile(profile);
-          } catch {
-            // profile refresh is best-effort
+        try {
+          const profile = await fetchMe();
+          if (profile) {
+            setUserProfile({
+              ...profile,
+              isVerified: data.status === 'approved',
+              verificationStatus: data.status === 'approved' ? 'approved' : 'rejected',
+            });
           }
+        } catch {
+          // profile refresh is best-effort
         }
         setExploreIntent({
           tab: 'profile',
@@ -186,16 +205,55 @@ export default function TalkieNestApp() {
       setMatchedFriend(matchResultToFriend(result));
       setCurrentScreen(AppScreen.CHAT);
       setBusy();
+      if (result.peer?.id) {
+        clearUnread(result.peer.id).then(setUnreadMap).catch(() => {});
+      }
+    };
+
+    const onInbox = (data: InboxMessagePayload) => {
+      if (!data?.fromUserId || !data.roomId) return;
+      const active = matchedFriendRef.current;
+      // Already viewing this chat — ChatScreen handles the message
+      if (
+        screenRef.current === AppScreen.CHAT
+        && active
+        && (active.roomId === data.roomId || active.id === data.fromUserId)
+      ) {
+        return;
+      }
+
+      void (async () => {
+        try {
+          await appendInboxToHistory(data);
+          const map = await incrementUnread(data.fromUserId);
+          setUnreadMap(map);
+          const count = map[data.fromUserId] || 1;
+          if (screenRef.current === AppScreen.CHAT) {
+            setInboxBanner({
+              friendId: data.fromUserId,
+              name: data.fromName || 'Someone',
+              preview: data.preview || 'New message',
+              count,
+            });
+          }
+        } catch {
+          // best-effort inbox
+        }
+      })();
     };
 
     onSocket('chat_invite', onInvite as (...args: unknown[]) => void);
     onSocket('presence_update', onPresence as (...args: unknown[]) => void);
     onSocket('match_found', onMatch as (...args: unknown[]) => void);
+    onSocket('inbox_message', onInbox as (...args: unknown[]) => void);
+
+    getUnreadMap().then(setUnreadMap).catch(() => {});
 
     return () => {
       offSocket('chat_invite', onInvite as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
+      offSocket('inbox_message', onInbox as (...args: unknown[]) => void);
     };
   }, [userProfile]);
 
@@ -296,41 +354,91 @@ export default function TalkieNestApp() {
     setInviteVisible(false);
     setChatInitialMessages(undefined);
     setSavedSessionId(undefined);
+    setInboxBanner(null);
     setMatchedFriend(matchResultToFriend(result));
     setCurrentScreen(AppScreen.CHAT);
     setBusy();
+    if (result.peer?.id) {
+      clearUnread(result.peer.id).then(setUnreadMap).catch(() => {});
+    }
   }, []);
 
   const handleResumeChat = useCallback(async (session: SavedChatSession) => {
     let roomId = session.roomId;
     let chatId = session.id;
     let peerOnline: boolean | undefined;
+    let peerVerified: boolean | undefined;
+    let peerAvatar: string | undefined;
+    let peerName = session.friendName;
+    let peerAge = session.friendAge;
+    let peerGender = session.friendGender;
+    let peerInterests = session.interests;
+    let wasBlocked = false;
 
     if (!session.isAiChat && session.friendId) {
-      const reconnected = await reconnectToPeer(session.friendId);
-      if (reconnected) {
+      const outcome = await reconnectToPeerDetailed(session.friendId);
+      if (outcome.ok) {
+        const reconnected = outcome.result;
         roomId = reconnected.roomId;
         chatId = reconnected.chatId;
         peerOnline = reconnected.peerOnline;
+        if (reconnected.peer) {
+          peerVerified = !!reconnected.peer.isVerified;
+          peerAvatar = reconnected.peer.avatarUri;
+          peerName = reconnected.peer.name || peerName;
+          peerAge = reconnected.peer.age || peerAge;
+          peerGender = reconnected.peer.gender || peerGender;
+          peerInterests = reconnected.peer.interests?.length ? reconnected.peer.interests : peerInterests;
+        }
+      } else if (outcome.blocked) {
+        wasBlocked = true;
+        roomId = undefined;
       }
+    }
+
+    setInboxBanner(null);
+    if (session.friendId) {
+      clearUnread(session.friendId).then(setUnreadMap).catch(() => {});
     }
 
     setMatchedFriend({
       id: session.friendId,
-      name: session.friendName,
-      age: session.friendAge,
-      gender: session.friendGender,
-      interests: session.interests,
+      name: peerName,
+      age: peerAge,
+      gender: peerGender,
+      interests: peerInterests,
       roomId,
       chatId,
       mode: session.isAiChat ? 'ai_test' : 'p2p',
+      isVerified: peerVerified,
+      avatarUri: peerAvatar,
     });
     setChatInitialMessages(session.messages);
     setSavedSessionId(session.id);
     setCurrentScreen(AppScreen.CHAT);
     setBusy();
 
-    if (!session.isAiChat && !roomId) {
+    if (wasBlocked) {
+      Alert.alert(
+        'User blocked',
+        'You blocked this user, so messaging is paused. Unblock to chat again.',
+        [
+          { text: 'Keep blocked', style: 'cancel' },
+          {
+            text: 'Unblock',
+            onPress: () => {
+              void unblockUser(session.friendId)
+                .then(() => {
+                  Alert.alert('Unblocked', 'You can open this chat again to continue messaging.');
+                })
+                .catch((e: unknown) => {
+                  Alert.alert('Unblock failed', e instanceof Error ? e.message : 'Please try again.');
+                });
+            },
+          },
+        ],
+      );
+    } else if (!session.isAiChat && !roomId) {
       Alert.alert(
         'History loaded',
         'Your past messages are here. Live chat will connect when your friend is available.',
@@ -355,9 +463,35 @@ export default function TalkieNestApp() {
     setMatchedFriend(null);
     setChatInitialMessages(undefined);
     setSavedSessionId(undefined);
+    setInboxBanner(null);
     setCurrentScreen(AppScreen.EXPLORE);
     setFree();
   }, []);
+
+  const openChatsInbox = useCallback(() => {
+    setMatchedFriend(null);
+    setChatInitialMessages(undefined);
+    setSavedSessionId(undefined);
+    setInboxBanner(null);
+    setExploreIntent({ tab: 'chats' });
+    setCurrentScreen(AppScreen.EXPLORE);
+    setFree();
+  }, []);
+
+  const openInboxFriend = useCallback(async (friendId: string) => {
+    setInboxBanner(null);
+    try {
+      const history = await getChatHistory();
+      const session = history.find((s) => s.friendId === friendId && !s.isAiChat);
+      if (session) {
+        await handleResumeChat(session);
+        return;
+      }
+    } catch {
+      // fall through
+    }
+    openChatsInbox();
+  }, [handleResumeChat, openChatsInbox]);
 
   useEffect(() => {
     const onBackPress = () => {
@@ -410,6 +544,7 @@ export default function TalkieNestApp() {
           <ExploreScreen
             userProfile={userProfile}
             onlineCount={onlineCount}
+            unreadMap={unreadMap}
             onStartSearching={() => {
               setFree();
               setCurrentScreen(AppScreen.SEARCHING);
@@ -444,12 +579,22 @@ export default function TalkieNestApp() {
               matchedFriend={matchedFriend}
               initialMessages={chatInitialMessages}
               savedSessionId={savedSessionId}
+              otherUnreadCount={totalUnread(
+                Object.fromEntries(
+                  Object.entries(unreadMap).filter(([id]) => id !== matchedFriend.id),
+                ),
+              )}
+              onPressUnread={openChatsInbox}
+              inboxBanner={inboxBanner}
+              onOpenInboxFriend={openInboxFriend}
+              onDismissInboxBanner={() => setInboxBanner(null)}
               onExit={leaveChat}
               onSkip={() => {
                 setFree();
                 setMatchedFriend(null);
                 setChatInitialMessages(undefined);
                 setSavedSessionId(undefined);
+                setInboxBanner(null);
                 setCurrentScreen(AppScreen.SEARCHING);
               }}
             />

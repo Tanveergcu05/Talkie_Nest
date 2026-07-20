@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { hashPassword } from '../server/utils/password.js';
 import { memoryStore, setUseMemoryStoreForTests } from '../server/store/memory.js';
 import * as adminService from '../server/services/adminService.js';
+import * as coinService from '../server/services/coinService.js';
 import { submitVerification } from '../server/services/verificationService.js';
 
 function registerUser(name: string) {
@@ -67,6 +68,29 @@ describe('adminService', () => {
     expect(updated?.verificationStatus).toBe('rejected');
   });
 
+  it('listUserChats and getChatMessages support admin review', async () => {
+    const a = registerUser('ChatAdminA');
+    const b = registerUser('ChatAdminB');
+    memoryStore.joinQueue(a.id, 'sa');
+    const match = memoryStore.joinQueue(b.id, 'sb');
+    expect(match).not.toBeNull();
+    memoryStore.saveMessage(match!.chatId, a.id, 'hello admin', 'text');
+    const chats = await adminService.listUserChats(a.id);
+    expect(chats.length).toBeGreaterThan(0);
+    expect(chats[0].peerId).toBe(b.id);
+    const msgs = await adminService.getChatMessages(chats[0].id);
+    expect(msgs).not.toBeNull();
+    expect(msgs!.messages.some((m) => m.body === 'hello admin')).toBe(true);
+  });
+
+  it('banUserForReports applies timed restriction', async () => {
+    const user = registerUser('ReportBanTarget');
+    const ok = await adminService.banUserForReports(user.id);
+    expect(ok).toBe(true);
+    expect(memoryStore.isFlagged(user.id)).toBe(true);
+    expect(memoryStore.getFlaggedUntil(user.id)).toBeTruthy();
+  });
+
   it('getVerificationDocs returns ID and selfie for admin review', async () => {
     const user = registerUser('DocsTarget');
     await submitVerification(user.id, {
@@ -79,6 +103,37 @@ describe('adminService', () => {
     expect(docs!.phone).toBe('+15551234567');
     expect(docs!.idCardDataUrl).toContain('data:image');
     expect(docs!.selfieDataUrl).toContain('data:image');
+  });
+
+  it('listTransactions returns purchase rows only', async () => {
+    const user = registerUser('PurchaseOnly');
+    await coinService.loadCoins(user.id, 500);
+    await coinService.unlockWelcomeBonus(user.id);
+    await coinService.claimWelcomeBonus(user.id);
+    await coinService.claimDailyReward(user.id);
+
+    const txs = await adminService.listTransactions(50);
+    const forUser = txs.filter((t) => t.userId === user.id);
+    expect(forUser.length).toBeGreaterThan(0);
+    expect(forUser.every((t) => t.type === 'purchase')).toBe(true);
+  });
+
+  it('getUserCoinOverview shows purchased total, purchase history, and claim counts', async () => {
+    const user = registerUser('CoinOverview');
+    await coinService.loadCoins(user.id, 300);
+    await coinService.loadCoins(user.id, 200);
+    await coinService.unlockWelcomeBonus(user.id);
+    await coinService.claimWelcomeBonus(user.id);
+    await coinService.claimDailyReward(user.id);
+
+    const overview = await adminService.getUserCoinOverview(user.id);
+    expect(overview).not.toBeNull();
+    expect(overview!.purchasedCoinsTotal).toBe(500);
+    expect(overview!.purchases).toHaveLength(2);
+    expect(overview!.purchases.every((p) => p.type === 'purchase')).toBe(true);
+    expect(overview!.rewardClaims.dailyRewardClaims).toBe(1);
+    expect(overview!.rewardClaims.welcomeBonusClaims).toBe(1);
+    expect(overview!.coinsBalance).toBeGreaterThan(overview!.purchasedCoinsTotal);
   });
 });
 

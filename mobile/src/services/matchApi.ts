@@ -27,14 +27,29 @@ export interface ReconnectResult {
   peerOnline: boolean;
 }
 
+export type ReconnectOutcome =
+  | { ok: true; result: ReconnectResult }
+  | { ok: false; blocked: true }
+  | { ok: false; blocked?: false };
+
 export async function reconnectToPeer(peerId: string): Promise<ReconnectResult | null> {
+  const outcome = await reconnectToPeerDetailed(peerId);
+  return outcome.ok ? outcome.result : null;
+}
+
+export async function reconnectToPeerDetailed(peerId: string): Promise<ReconnectOutcome> {
   try {
-    return await apiFetch<ReconnectResult>(`/api/match/reconnect/${peerId}`, {
+    const result = await apiFetch<ReconnectResult>(`/api/match/reconnect/${peerId}`, {
       method: 'POST',
       body: '{}',
     });
-  } catch {
-    return null;
+    return { ok: true, result };
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : '';
+    if (/blocked/i.test(message)) {
+      return { ok: false, blocked: true };
+    }
+    return { ok: false };
   }
 }
 

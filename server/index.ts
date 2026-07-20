@@ -122,7 +122,7 @@ export async function createAppServer() {
   app.use(httpLogger);
   app.use(cors(corsOptions));
 
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '20mb' }));
 
 
 

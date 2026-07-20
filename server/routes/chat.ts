@@ -46,6 +46,43 @@ router.post('/block', authMiddleware, reportRateLimiter, async (req, res) => {
   }
 });
 
+router.post('/unblock', authMiddleware, reportRateLimiter, async (req, res) => {
+  try {
+    const { blockedUserId } = req.body;
+    if (!blockedUserId || typeof blockedUserId !== 'string') {
+      return res.status(400).json({ error: 'blockedUserId required' });
+    }
+    if (blockedUserId === req.user!.id) {
+      return res.status(400).json({ error: 'You cannot unblock yourself' });
+    }
+    await chatService.unblockUser(req.user!.id, blockedUserId);
+    res.json({ ok: true });
+  } catch (err) {
+    sendRouteError(res, err, 'Unblock failed');
+  }
+});
+
+router.get('/blocked', authMiddleware, async (req, res) => {
+  try {
+    const blockedUserIds = await chatService.getBlockedIds(req.user!.id);
+    res.json({ blockedUserIds });
+  } catch (err) {
+    sendRouteError(res, err, 'Could not load blocked users');
+  }
+});
+
+router.get('/blocked/:peerId', authMiddleware, async (req, res) => {
+  try {
+    const peerId = req.params.peerId;
+    if (!peerId) return res.status(400).json({ error: 'peerId required' });
+    const blockedByMe = await chatService.hasBlocked(req.user!.id, peerId);
+    const blockedEitherWay = blockedByMe || await chatService.hasBlocked(peerId, req.user!.id);
+    res.json({ blockedByMe, blockedEitherWay });
+  } catch (err) {
+    sendRouteError(res, err, 'Could not check block status');
+  }
+});
+
 router.post('/respond', authMiddleware, chatRespondRateLimiter, async (req, res) => {
   if (env.nodeEnv === 'production') {
     return res.status(404).json({ error: 'Not found' });

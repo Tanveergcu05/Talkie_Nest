@@ -96,6 +96,17 @@ async function detectLegacyApplied(client: pg.PoolClient, filename: string): Pro
     }
     case '010_admin_audit_log.sql':
       return tableExists(client, 'admin_audit_log');
+    case '011_audio_content_type.sql': {
+      const result = await client.query<{ def: string | null }>(
+        `SELECT pg_get_constraintdef(oid) AS def
+         FROM pg_constraint
+         WHERE conname = 'messages_content_type_check'`,
+      );
+      const def = result.rows[0]?.def ?? '';
+      return def.includes('audio');
+    }
+    case '012_flagged_until.sql':
+      return columnExists(client, 'users', 'flagged_until');
     default:
       return false;
   }

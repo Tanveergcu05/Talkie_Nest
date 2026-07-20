@@ -13,7 +13,10 @@ export interface AdminUser {
   displayName: string;
   gender: string | null;
   age: number | null;
+  /** Live wallet balance (for adjustments). */
   coinsBalance: number;
+  /** Purchased (IAP) coins total — primary admin coin amount. */
+  purchasedCoinsTotal: number;
   isFlagged: boolean;
   isVerified: boolean;
   verificationStatus?: string | null;
@@ -23,13 +26,50 @@ export interface AdminUser {
   verificationPhone?: string | null;
 }
 
+export interface AdminRewardClaimSummary {
+  dailyRewardClaims: number;
+  welcomeBonusClaims: number;
+}
+
+export interface AdminUserCoinOverview {
+  coinsBalance: number;
+  purchasedCoinsTotal: number;
+  hasPurchasedCoins: boolean;
+  purchases: AdminTransaction[];
+  rewardClaims: AdminRewardClaimSummary;
+}
+
 export interface AdminReport {
   id: string;
   reporterId: string;
   reporterDisplayId: string | null;
   reportedUserId: string;
   reportedDisplayId: string | null;
+  chatId?: string | null;
   reason: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserChat {
+  id: string;
+  roomId: string;
+  mode: string;
+  isLocked: boolean;
+  peerId: string | null;
+  peerDisplayId: string | null;
+  peerDisplayName: string | null;
+  messageCount: number;
+  lastMessageAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminChatMessage {
+  id: string;
+  senderId: string | null;
+  senderDisplayId: string | null;
+  senderDisplayName: string | null;
+  body: string;
+  contentType: string;
   createdAt: string;
 }
 

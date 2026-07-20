@@ -3,25 +3,43 @@ import {
   View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Alert, ActivityIndicator,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { ShieldCheck, Camera, IdCard, Phone } from 'lucide-react-native';
+import { ShieldCheck, Camera, IdCard, Phone, Clock, XCircle } from 'lucide-react-native';
 import { colors, spacing, radius } from '../theme';
 import GradientButton from './ui/GradientButton';
 import AppNotice from './ui/AppNotice';
 import { submitVerification } from '../services/verificationApi';
 import { saveLocalProfile } from '../services/profileStorage';
 
+export type VerificationStatus = 'pending' | 'approved' | 'rejected' | null;
+
 interface Props {
   userId: string;
   isVerified: boolean;
-  onVerified: (selfieUri: string) => void;
+  verificationStatus?: VerificationStatus;
+  /** Called after documents are submitted — status stays pending until admin approves. */
+  onSubmitted?: (selfieUri: string) => void;
 }
 
-export default function VerificationSection({ userId, isVerified, onVerified }: Props) {
+export default function VerificationSection({
+  userId,
+  isVerified,
+  verificationStatus = null,
+  onSubmitted,
+}: Props) {
   const [phone, setPhone] = useState('');
   const [idCardUri, setIdCardUri] = useState<string | undefined>();
   const [selfieUri, setSelfieUri] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [localPending, setLocalPending] = useState(false);
+
+  const status = isVerified
+    ? 'approved'
+    : (localPending || verificationStatus === 'pending')
+      ? 'pending'
+      : verificationStatus === 'rejected'
+        ? 'rejected'
+        : null;
 
   const pickImage = async (kind: 'id' | 'selfie') => {
     const useCamera = kind === 'selfie';
@@ -72,17 +90,25 @@ export default function VerificationSection({ userId, isVerified, onVerified }: 
     }
 
     setNotice('');
-
     setLoading(true);
     try {
-      await submitVerification({
+      const result = await submitVerification({
         phone: phone.trim(),
         idCardBase64: idCardUri,
         selfieBase64: selfieUri,
       });
-      await saveLocalProfile(userId, { isVerified: true, avatarUri: selfieUri });
-      onVerified(selfieUri);
-      Alert.alert('Verified!', 'Your profile is now verified.');
+      // Never auto-verify — only admin approval sets isVerified
+      await saveLocalProfile(userId, {
+        isVerified: false,
+        verificationStatus: result.verificationStatus || 'pending',
+        avatarUri: selfieUri,
+      });
+      setLocalPending(true);
+      onSubmitted?.(selfieUri);
+      Alert.alert(
+        'Submitted for review',
+        'Your documents were sent to our team. You will see Verified after an admin approves your request.',
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Please try again.');
     } finally {
@@ -90,14 +116,32 @@ export default function VerificationSection({ userId, isVerified, onVerified }: 
     }
   };
 
-  if (isVerified) {
+  if (status === 'approved' || isVerified) {
     return (
       <View style={[styles.card, styles.verifiedCard]}>
         <View style={styles.verifiedRow}>
           <ShieldCheck size={22} color={colors.emerald400} />
           <View style={styles.verifiedTextWrap}>
             <Text style={styles.verifiedTitle}>Profile Verified</Text>
-            <Text style={styles.verifiedSub}>Your verified badge shows in chat.</Text>
+            <Text style={styles.verifiedSub}>Your Verified badge shows in chat and on your profile.</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (status === 'pending') {
+    return (
+      <View style={[styles.card, styles.pendingCard]}>
+        <View style={styles.verifiedRow}>
+          <View style={styles.pendingIcon}>
+            <Clock size={22} color="#b45309" />
+          </View>
+          <View style={styles.verifiedTextWrap}>
+            <Text style={styles.pendingTitle}>Verification pending</Text>
+            <Text style={styles.verifiedSub}>
+              Your documents are under review. This usually takes a little while — we will update your badge when an admin approves.
+            </Text>
           </View>
         </View>
       </View>
@@ -111,10 +155,19 @@ export default function VerificationSection({ userId, isVerified, onVerified }: 
         <Text style={styles.title}>Get Verified</Text>
       </View>
 
+      {status === 'rejected' && (
+        <View style={styles.rejectedBanner}>
+          <XCircle size={16} color="#b91c1c" />
+          <Text style={styles.rejectedText}>
+            Your last submission was not approved. Please upload clear documents and try again.
+          </Text>
+        </View>
+      )}
+
       <View style={styles.privacyNote}>
         <Text style={styles.privacyNoteText}>
-          Enter your phone number, upload your ID card photo, and take a selfie. Once submitted,
-          your profile will be verified.
+          Enter your phone number, upload your ID card photo, and take a selfie. An admin will review your
+          request — verification is not automatic.
         </Text>
       </View>
 
@@ -166,7 +219,11 @@ export default function VerificationSection({ userId, isVerified, onVerified }: 
       {loading ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.md }} />
       ) : (
-        <GradientButton label="Submit Verification" onPress={handleSubmit} style={{ marginTop: spacing.md }} />
+        <GradientButton
+          label={status === 'rejected' ? 'Resubmit for review' : 'Submit for review'}
+          onPress={handleSubmit}
+          style={{ marginTop: spacing.md }}
+        />
       )}
     </View>
   );
@@ -181,6 +238,28 @@ const styles = StyleSheet.create({
     borderColor: colors.rose200,
   },
   verifiedCard: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
+  pendingCard: { backgroundColor: '#fffbeb', borderColor: '#fde68a' },
+  pendingIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#fef3c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingTitle: { fontSize: 15, fontWeight: '800', color: '#92400e' },
+  rejectedBanner: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'flex-start',
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  rejectedText: { flex: 1, fontSize: 12, color: '#991b1b', lineHeight: 18, fontWeight: '600' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   title: { fontSize: 16, fontWeight: '800', color: colors.textDark },
   privacyNote: {
@@ -212,5 +291,5 @@ const styles = StyleSheet.create({
   verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   verifiedTextWrap: { flex: 1 },
   verifiedTitle: { fontSize: 15, fontWeight: '800', color: colors.textDark },
-  verifiedSub: { fontSize: 12, color: colors.textGray, marginTop: 2 },
+  verifiedSub: { fontSize: 12, color: colors.textGray, marginTop: 2, lineHeight: 18 },
 });

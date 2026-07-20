@@ -191,37 +191,70 @@ Write-Host ""
 
 Set-Location $root
 
-Write-Host "Starting API server..." -ForegroundColor Cyan
-$serverProc = Start-Process -FilePath "npm.cmd" -ArgumentList "run","dev" -WorkingDirectory $root -PassThru -NoNewWindow
+function Test-ApiReady {
+    # Prefer /live (no deps) then /health then match count
+    foreach ($path in @('/live', '/health', '/api/match/online-count')) {
+        try {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:3000$path" -UseBasicParsing -TimeoutSec 2
+            if ($r.StatusCode -eq 200) { return $true }
+        } catch {}
+        try {
+            $curlOut = & curl.exe -s -m 2 -o NUL -w "%{http_code}" "http://127.0.0.1:3000$path" 2>$null
+            if ($curlOut -eq '200') { return $true }
+        } catch {}
+    }
+    return $false
+}
+
+Write-Host "Starting API server (logs: .tmp\phone-api.log)..." -ForegroundColor Cyan
+$tmpDir = Join-Path $root ".tmp"
+New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+$apiLogOut = Join-Path $tmpDir "phone-api.log"
+$apiLogErr = Join-Path $tmpDir "phone-api.err.log"
+# Start tsx directly — npm.cmd often exits while node/tsx keeps running (false "not ready")
+# Redirect API logs so Gradle/Expo progress is readable in this terminal
+$serverProc = Start-Process -FilePath "npx.cmd" `
+  -ArgumentList "tsx","server.ts" `
+  -WorkingDirectory $root `
+  -PassThru `
+  -WindowStyle Hidden `
+  -RedirectStandardOutput $apiLogOut `
+  -RedirectStandardError $apiLogErr
 $ready = $false
-for ($i = 0; $i -lt 30; $i++) {
+$waitSeconds = 60
+for ($i = 1; $i -le $waitSeconds; $i++) {
     Start-Sleep -Seconds 1
 
-    # 1) Port listening?
-    $listening = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
-    if (-not $listening) { continue }
-
-    # 2) HTTP health (127.0.0.1 avoids localhost/IPv6 issues)
-    try {
-        $r = Invoke-WebRequest -Uri "http://127.0.0.1:3000/api/match/online-count" -UseBasicParsing -TimeoutSec 3
-        if ($r.StatusCode -eq 200) { $ready = $true; break }
-    } catch {}
-
-    # 3) curl fallback
-    try {
-        $curlOut = & curl.exe -s -m 3 "http://127.0.0.1:3000/api/match/online-count" 2>$null
-        if ($curlOut -match "count") { $ready = $true; break }
-    } catch {}
-
-    # 4) Port open + process alive = good enough
-    if ($serverProc -and -not $serverProc.HasExited -and $listening) {
+    if (Test-ApiReady) {
         $ready = $true
         break
     }
+
+    $listening = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
+    if ($listening -and $i -ge 5) {
+        # Port open for a few seconds — accept even if HTTP probe flaked once
+        if (Test-ApiReady) { $ready = $true; break }
+    }
+
+    if ($i % 10 -eq 0) {
+        Write-Host "  Waiting for API on :3000 ($i/$waitSeconds)..." -ForegroundColor DarkGray
+    }
+}
+# Final chance (handles race where listen+HTTP flip in the same second)
+if (-not $ready) {
+    Start-Sleep -Seconds 2
+    $ready = Test-ApiReady
 }
 if (-not $ready) {
     Write-Host "API server start nahi hua (port 3000)." -ForegroundColor Red
-    if ($serverProc -and -not $serverProc.HasExited) { Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue }
+    Write-Host "Check: pehle se koi server / antivirus / firewall block?" -ForegroundColor Yellow
+    Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue |
+        Format-Table LocalAddress,LocalPort,OwningProcess -AutoSize
+    # Kill listener on 3000 if we started a broken process tree
+    Free-Port 3000
+    if ($serverProc -and -not $serverProc.HasExited) {
+        Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue
+    }
     exit 1
 }
 Write-Host "API server ready: http://127.0.0.1:3000  and  http://${lanIp}:3000" -ForegroundColor Green

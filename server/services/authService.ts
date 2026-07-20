@@ -150,7 +150,7 @@ export async function loginUser(displayName: string, password: string) {
 }
 
 const USER_SELECT = `id, user_id, display_name, gender, age, interests, coins_balance,
-  has_purchased_coins, is_verified, avatar_uri`;
+  has_purchased_coins, is_verified, verification_status, avatar_uri`;
 
 function validateProfileUpdate(data: {
   displayName?: string;
@@ -262,8 +262,10 @@ export async function getUserById(id: string) {
 
 export async function getUserRowById(id: string) {
   if (useMemoryStore) return memoryStore.getUser(id) as UserRow | null;
-  const result = await query<UserRow>(
-    `SELECT id, user_id, display_name, gender, age, interests, coins_balance FROM users WHERE id = $1`,
+  const result = await query<UserRow & { is_verified?: boolean; avatar_uri?: string | null }>(
+    `SELECT id, user_id, display_name, gender, age, interests, coins_balance,
+            is_verified, avatar_uri
+     FROM users WHERE id = $1`,
     [id],
   );
   return result.rows[0] || null;

@@ -35,6 +35,16 @@ export const env = {
   googlePlayServiceAccountPath: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_PATH || '',
   /** Inline service account JSON (alternative to PATH — useful in container secrets). */
   googlePlayServiceAccountJson: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '',
+  /** iOS App Store — bundle id must match App Store Connect / Expo app.json. */
+  appleBundleId: process.env.APPLE_BUNDLE_ID || 'com.talkienest.app',
+  /** App Store Connect API Key ID (Subscriptions / In-App Purchase key). */
+  appleKeyId: process.env.APPLE_KEY_ID || '',
+  /** App Store Connect Issuer ID (UUID). */
+  appleIssuerId: process.env.APPLE_ISSUER_ID || '',
+  /** .p8 private key contents (use \\n for newlines in env). Overrides PATH when set. */
+  applePrivateKey: process.env.APPLE_PRIVATE_KEY || '',
+  /** Path to AuthKey_XXXXX.p8 downloaded from App Store Connect. */
+  applePrivateKeyPath: process.env.APPLE_PRIVATE_KEY_PATH || '',
   /** Support contact shown in legal pages and Play Store listing. */
   supportEmail: process.env.SUPPORT_EMAIL || 'support@talkienest.com',
   /** Pino log level: trace | debug | info | warn | error | fatal */

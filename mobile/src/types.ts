@@ -21,6 +21,8 @@ export interface UserProfile {
   welcomeBonusUnlocked?: boolean;
   avatarUri?: string;
   isVerified?: boolean;
+  /** pending until admin approves; approved | rejected | null */
+  verificationStatus?: 'pending' | 'approved' | 'rejected' | null;
 }
 
 export interface MatchedFriend {
@@ -45,6 +47,7 @@ export interface PublicUserProfile {
   gender: string;
   interests: string[];
   isVerified: boolean;
+  verificationStatus?: 'pending' | 'approved' | 'rejected' | null;
   avatarUri?: string;
 }
 
@@ -53,8 +56,8 @@ export interface ChatMessage {
   sender: 'user' | 'matched' | 'system';
   text: string;
   timestamp: string;
-  type?: 'text' | 'image' | 'video' | 'view-once';
-  mediaType?: 'image' | 'video';
+  type?: 'text' | 'image' | 'video' | 'audio' | 'view-once';
+  mediaType?: 'image' | 'video' | 'audio';
   viewOnceState?: 'unread' | 'viewed';
   readAt?: string;
   /** Quoted message this one replies to. */

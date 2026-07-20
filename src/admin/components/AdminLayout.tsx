@@ -9,7 +9,7 @@ const NAV: { id: AdminPage; label: string; icon: React.ElementType }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'reports', label: 'Reports', icon: Flag },
-  { id: 'transactions', label: 'Transactions', icon: Coins },
+  { id: 'transactions', label: 'Purchases', icon: Coins },
   { id: 'verifications', label: 'Verifications', icon: ShieldCheck },
   { id: 'audit', label: 'Audit Log', icon: ScrollText },
 ];

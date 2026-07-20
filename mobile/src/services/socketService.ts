@@ -215,4 +215,25 @@ export function blockUser(blockedUserId: string): Promise<void> {
   );
 }
 
+export function unblockUser(blockedUserId: string): Promise<void> {
+  return import('./apiClient').then(({ apiFetch }) =>
+    apiFetch('/api/chat/unblock', {
+      method: 'POST',
+      body: JSON.stringify({ blockedUserId }),
+    }),
+  );
+}
+
+export function fetchBlockedUserIds(): Promise<string[]> {
+  return import('./apiClient').then(({ apiFetch }) =>
+    apiFetch<{ blockedUserIds: string[] }>('/api/chat/blocked').then((r) => r.blockedUserIds || []),
+  );
+}
+
+export function fetchBlockStatus(peerId: string): Promise<{ blockedByMe: boolean; blockedEitherWay: boolean }> {
+  return import('./apiClient').then(({ apiFetch }) =>
+    apiFetch<{ blockedByMe: boolean; blockedEitherWay: boolean }>(`/api/chat/blocked/${peerId}`),
+  );
+}
+
 export type { MatchResult, ChatMessage };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  View, StyleSheet, StatusBar, Pressable,
+  View, Text, StyleSheet, StatusBar, Pressable, TouchableOpacity,
   ScrollView, Keyboard, Platform, KeyboardEvent, Dimensions, BackHandler,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,8 +10,8 @@ import { fetchChatReply } from '../services/chatApi';
 import { saveChatSession, sessionIdForFriend } from '../services/chatHistoryService';
 import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
-  onSocket, offSocket, reportUser, blockUser, connectSocket, sendGift, emitSocket,
-  emitTyping, markMessagesSeen,
+  onSocket, offSocket, reportUser, blockUser, unblockUser, fetchBlockStatus,
+  connectSocket, sendGift, emitSocket, emitTyping, markMessagesSeen,
 } from '../services/socketService';
 import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
@@ -22,7 +22,7 @@ import MessageBubble from './chat/MessageBubble';
 import ActionControlBar, { ContinueState } from './chat/ActionControlBar';
 import TopDropdownMenu from './chat/TopDropdownMenu';
 import ChatInputBar from './chat/ChatInputBar';
-import { ViewOnceModal, CameraModal, DeleteModal, GiftModal, ThemePickerModal, PhotoPreviewModal } from './chat/ChatModals';
+import { ViewOnceModal, CameraModal, DeleteModal, GiftModal, ThemePickerModal, PhotoPreviewModal, MediaFullscreenModal } from './chat/ChatModals';
 import FriendProfileModal from './FriendProfileModal';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import { fetchPublicProfile } from '../services/verificationApi';
@@ -45,11 +45,26 @@ interface Props {
   onSkip: () => void;
   initialMessages?: ChatMessage[];
   savedSessionId?: string;
+  otherUnreadCount?: number;
+  onPressUnread?: () => void;
+  inboxBanner?: {
+    friendId: string;
+    name: string;
+    preview: string;
+    count: number;
+  } | null;
+  onOpenInboxFriend?: (friendId: string) => void;
+  onDismissInboxBanner?: () => void;
 }
 
 export default function ChatScreen({
   userProfile, matchedFriend, onExit, onSkip,
   initialMessages, savedSessionId,
+  otherUnreadCount = 0,
+  onPressUnread,
+  inboxBanner,
+  onOpenInboxFriend,
+  onDismissInboxBanner,
 }: Props) {
   const insets = useSafeAreaInsets();
   const roomId = matchedFriend.roomId;
@@ -65,6 +80,7 @@ export default function ChatScreen({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [showViewOnceModal, setShowViewOnceModal] = useState(false);
   const [activeViewOnceMsg, setActiveViewOnceMsg] = useState<ChatMessage | null>(null);
+  const [fullscreenMedia, setFullscreenMedia] = useState<{ uri: string; type: 'image' | 'video' } | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
   const [showPhotoPreview, setShowPhotoPreview] = useState(false);
@@ -83,6 +99,8 @@ export default function ChatScreen({
   const [showThemeModal, setShowThemeModal] = useState(false);
   const [friendProfileVisible, setFriendProfileVisible] = useState(false);
   const [friendProfile, setFriendProfile] = useState<PublicUserProfile | null>(null);
+  const [blockedByMe, setBlockedByMe] = useState(false);
+  const [messagingBlocked, setMessagingBlocked] = useState(false);
   const [chatTheme, setChatTheme] = useState(DEFAULT_CHAT_THEME);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -91,6 +109,8 @@ export default function ChatScreen({
   const [showMessageInfo, setShowMessageInfo] = useState(false);
   const [infoMessage, setInfoMessage] = useState<ChatMessage | null>(null);
   const [peerOnline, setPeerOnline] = useState<boolean | undefined>(undefined);
+  const [peerVerified, setPeerVerified] = useState(!!matchedFriend.isVerified);
+  const [peerAvatarUri, setPeerAvatarUri] = useState(matchedFriend.avatarUri);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
@@ -192,6 +212,22 @@ export default function ChatScreen({
     return () => clearInterval(interval);
   }, [matchedFriend.id, isAiChat]);
 
+  // Keep peer Verified badge fresh (admin may approve after match)
+  useEffect(() => {
+    setPeerVerified(!!matchedFriend.isVerified);
+    setPeerAvatarUri(matchedFriend.avatarUri);
+    if (!matchedFriend.id || isAiChat) return;
+    let cancelled = false;
+    fetchPublicProfile(matchedFriend.id)
+      .then((profile) => {
+        if (cancelled) return;
+        setPeerVerified(!!profile.isVerified);
+        if (profile.avatarUri) setPeerAvatarUri(profile.avatarUri);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [matchedFriend.id, matchedFriend.isVerified, matchedFriend.avatarUri, isAiChat]);
+
   const refreshWallet = useCallback(async () => {
     const w = await getCoinWallet();
     setCoinBalance(w.balance);
@@ -240,7 +276,9 @@ export default function ChatScreen({
       const secs = Math.max(0, Math.min(CHAT_SECONDS, data.secondsLeft));
       setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, secs)));
     };
-    const onNewMsg = (msg: ChatMessage) => {
+    const onNewMsg = (msg: ChatMessage & { roomId?: string }) => {
+      // Ignore messages belonging to another room (handled as inbox unread in App)
+      if (msg.roomId && roomId && msg.roomId !== roomId) return;
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
         return [...prev, msg];
@@ -349,6 +387,22 @@ export default function ChatScreen({
     const onRoomUnavailable = () => {
       endChatSession('This session ended. Start a new search to connect again.');
     };
+    const onChatBlockStatus = (data: {
+      blockedEitherWay?: boolean;
+      blockedByMe?: boolean;
+    }) => {
+      if (typeof data.blockedByMe === 'boolean') setBlockedByMe(data.blockedByMe);
+      if (typeof data.blockedEitherWay === 'boolean') {
+        setMessagingBlocked(data.blockedEitherWay);
+        if (data.blockedEitherWay) {
+          setErrorMessage(data.blockedByMe
+            ? 'You blocked this user. Unblock to message again.'
+            : 'Messaging is unavailable with this user.');
+        } else {
+          setErrorMessage('');
+        }
+      }
+    };
 
     onSocket('timer_tick', onTimer as (...args: unknown[]) => void);
     onSocket('new_message', onNewMsg as (...args: unknown[]) => void);
@@ -367,6 +421,7 @@ export default function ChatScreen({
     onSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
     onSocket('messages_seen', onMessagesSeen as (...args: unknown[]) => void);
     onSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
+    onSocket('chat_block_status', onChatBlockStatus as (...args: unknown[]) => void);
 
     return () => {
       mounted = false;
@@ -387,6 +442,7 @@ export default function ChatScreen({
       offSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
       offSocket('messages_seen', onMessagesSeen as (...args: unknown[]) => void);
       offSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
+      offSocket('chat_block_status', onChatBlockStatus as (...args: unknown[]) => void);
     };
   }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession]);
 
@@ -458,6 +514,12 @@ export default function ChatScreen({
     setMessages((prev) => prev.map((m) => (
       m.id === msg.id ? { ...m, readAt: openedAt } : m
     )));
+  }, []);
+
+  const handleOpenMedia = useCallback((msg: ChatMessage) => {
+    if (!msg.text || msg.text === 'VIEW ONCE') return;
+    const isVideo = msg.type === 'video' || msg.mediaType === 'video';
+    setFullscreenMedia({ uri: msg.text, type: isVideo ? 'video' : 'image' });
   }, []);
 
   const closeViewOnceModal = useCallback(() => {
@@ -746,6 +808,12 @@ export default function ChatScreen({
 
   const handleSendMessage = async () => {
     if (!inputText.trim() || isEncrypting) return;
+    if (messagingBlocked) {
+      setErrorMessage(blockedByMe
+        ? 'You blocked this user. Unblock to message again.'
+        : 'Messaging is unavailable with this user.');
+      return;
+    }
     if (/\d/.test(inputText)) {
       setErrorMessage('Phone numbers are not allowed for your safety.');
       setTimeout(() => setErrorMessage(''), 4500);
@@ -819,8 +887,18 @@ export default function ChatScreen({
   };
 
   const handleOpenGift = () => {
+    if (messagingBlocked) {
+      showDialog(
+        'Messaging blocked',
+        blockedByMe
+          ? 'Unblock this user to send gifts again.'
+          : 'You cannot send gifts to this user.',
+        'info',
+      );
+      return;
+    }
     if (isAiChat || !roomId) {
-      showDialog('Real chat only', 'Gifts can only be sent to real people in a live chat.', 'info');
+      showDialog('Gift unavailable', 'Gift could not be sent right now. Please try again.', 'info');
       return;
     }
     if (coinBalance < 50) {
@@ -855,6 +933,30 @@ export default function ChatScreen({
     }, 1200);
   };
 
+  const refreshBlockStatus = useCallback(async () => {
+    if (!matchedFriend.id || isAiChat) {
+      setBlockedByMe(false);
+      setMessagingBlocked(false);
+      return;
+    }
+    try {
+      const status = await fetchBlockStatus(matchedFriend.id);
+      setBlockedByMe(!!status.blockedByMe);
+      setMessagingBlocked(!!status.blockedEitherWay);
+      if (status.blockedEitherWay) {
+        setErrorMessage(status.blockedByMe
+          ? 'You blocked this user. Unblock to message again.'
+          : 'Messaging is unavailable with this user.');
+      }
+    } catch {
+      /* ignore — live enforcement is still server-side */
+    }
+  }, [matchedFriend.id, isAiChat]);
+
+  useEffect(() => {
+    void refreshBlockStatus();
+  }, [refreshBlockStatus]);
+
   const handleReport = async () => {
     try {
       if (matchedFriend.id && matchedFriend.chatId) {
@@ -867,10 +969,26 @@ export default function ChatScreen({
 
   const handleBlock = () => {
     if (matchedFriend.id && !isAiChat) {
+      setBlockedByMe(true);
+      setMessagingBlocked(true);
       blockUser(matchedFriend.id).catch(() => {});
     }
-    showDialog('Blocked', `${friendName} has been blocked. You won't be matched with them again.`, 'info');
+    showDialog('Blocked', `${friendName} has been blocked. They can't message you, and you won't be matched again.`, 'info');
     handleSkip();
+  };
+
+  const handleUnblock = async () => {
+    if (!matchedFriend.id || isAiChat) return;
+    try {
+      await unblockUser(matchedFriend.id);
+      setBlockedByMe(false);
+      setMessagingBlocked(false);
+      setErrorMessage('');
+      setFriendProfileVisible(false);
+      showDialog('Unblocked', `${friendName} has been unblocked. You can message again.`, 'success');
+    } catch (e: unknown) {
+      showDialog('Unblock failed', e instanceof Error ? e.message : 'Please try again.', 'error');
+    }
   };
 
   const openFriendProfile = async () => {
@@ -881,11 +999,11 @@ export default function ChatScreen({
       age: matchedFriend.age,
       gender: matchedFriend.gender,
       interests: matchedFriend.interests,
-      isVerified: matchedFriend.isVerified || false,
-      avatarUri: matchedFriend.avatarUri,
+      isVerified: peerVerified,
+      avatarUri: peerAvatarUri || matchedFriend.avatarUri,
     };
 
-    if (isAiChat || matchedFriend.id.startsWith('ai-peer-') || matchedFriend.id.startsWith('peer-')) {
+    if (isAiChat) {
       setFriendProfile(fallback);
       setFriendProfileVisible(true);
       return;
@@ -893,6 +1011,8 @@ export default function ChatScreen({
 
     try {
       const profile = await fetchPublicProfile(matchedFriend.id);
+      setPeerVerified(!!profile.isVerified);
+      if (profile.avatarUri) setPeerAvatarUri(profile.avatarUri);
       setFriendProfile(profile);
     } catch {
       setFriendProfile(fallback);
@@ -902,6 +1022,16 @@ export default function ChatScreen({
 
   const handleOpenCamera = async () => {
     setShowPlusMenu(false);
+    if (messagingBlocked) {
+      showDialog(
+        'Messaging blocked',
+        blockedByMe
+          ? 'Unblock this user to send media again.'
+          : 'You cannot send messages to this user.',
+        'info',
+      );
+      return;
+    }
     try {
       const balance = await refreshWallet();
       if (balance < PHOTO_COST) {
@@ -941,19 +1071,50 @@ export default function ChatScreen({
           onDelete={openSelectionDelete}
         />
       ) : (
+        <>
         <ChatHeader
           friendName={friendName}
-          avatarUri={matchedFriend.avatarUri}
+          avatarUri={peerAvatarUri || matchedFriend.avatarUri}
           secondsLeft={secondsLeft}
           isSafeZone={isSafeZone}
           showMenu={showMenu}
           theme={chatTheme}
-          isVerified={matchedFriend.isVerified}
-          peerOnline={isAiChat ? undefined : peerOnline}
+          isVerified={peerVerified}
+          peerOnline={isAiChat ? true : peerOnline}
+          otherUnreadCount={otherUnreadCount}
           onExit={handleExit}
+          onPressUnread={onPressUnread}
           onToggleMenu={() => { setShowMenu((v) => !v); setShowPlusMenu(false); }}
           onPressName={openFriendProfile}
         />
+        {inboxBanner && (
+          <TouchableOpacity
+            style={styles.inboxBanner}
+            activeOpacity={0.9}
+            onPress={() => onOpenInboxFriend?.(inboxBanner.friendId)}
+          >
+            <View style={styles.inboxBannerTextCol}>
+              <Text style={styles.inboxBannerName} numberOfLines={1}>{inboxBanner.name}</Text>
+              <Text style={styles.inboxBannerPreview} numberOfLines={1}>{inboxBanner.preview}</Text>
+            </View>
+            <View style={styles.inboxBannerBadge}>
+              <Text style={styles.inboxBannerBadgeText}>
+                {inboxBanner.count > 99 ? '99+' : inboxBanner.count}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onDismissInboxBanner?.();
+              }}
+              hitSlop={10}
+              style={styles.inboxBannerClose}
+            >
+              <Text style={styles.inboxBannerCloseText}>✕</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        )}
+        </>
       )}
 
       <TopDropdownMenu
@@ -961,6 +1122,8 @@ export default function ChatScreen({
         onClose={() => setShowMenu(false)}
         onReport={handleReport}
         onBlock={handleBlock}
+        onUnblock={() => { void handleUnblock(); }}
+        isBlockedByMe={blockedByMe}
       />
 
       <Pressable style={styles.messagesWrap} onPress={closeMenus}>
@@ -980,6 +1143,7 @@ export default function ChatScreen({
               isSelected={selectedIds.has(msg.id)}
               selectionMode={selectionMode}
               onOpenViewOnce={handleOpenViewOnce}
+              onOpenMedia={handleOpenMedia}
               onLongPress={() => handleMessageLongPress(msg.id)}
               onPress={() => handleMessagePress(msg.id)}
             />
@@ -1020,7 +1184,7 @@ export default function ChatScreen({
           errorMessage={errorMessage}
           showPlusMenu={showPlusMenu}
           coinBalance={coinBalance}
-          canSend={!!inputText.trim() && !isEncrypting}
+          canSend={!!inputText.trim() && !isEncrypting && !messagingBlocked}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           onChangeText={handleInputChange}
@@ -1052,8 +1216,14 @@ export default function ChatScreen({
       <ViewOnceModal
         visible={showViewOnceModal}
         mediaUri={activeViewOnceMsg?.text}
-        mediaType={activeViewOnceMsg?.mediaType}
+        mediaType={activeViewOnceMsg?.mediaType === 'video' ? 'video' : 'image'}
         onClose={closeViewOnceModal}
+      />
+      <MediaFullscreenModal
+        visible={!!fullscreenMedia}
+        mediaUri={fullscreenMedia?.uri}
+        mediaType={fullscreenMedia?.type ?? 'image'}
+        onClose={() => setFullscreenMedia(null)}
       />
       <CameraModal
         visible={showCameraModal}
@@ -1098,8 +1268,15 @@ export default function ChatScreen({
       <FriendProfileModal
         visible={friendProfileVisible}
         profile={friendProfile}
-        peerOnline={!isAiChat ? peerOnline : undefined}
+        peerOnline={isAiChat ? true : peerOnline}
         onClose={() => setFriendProfileVisible(false)}
+        showBlockActions={!isAiChat && !!matchedFriend.id}
+        isBlockedByMe={blockedByMe}
+        onBlock={() => {
+          setFriendProfileVisible(false);
+          handleBlock();
+        }}
+        onUnblock={() => { void handleUnblock(); }}
       />
 
       <ExtensionPromptModal
@@ -1136,4 +1313,33 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary, opacity: 0.4 },
   dotMid: { opacity: 0.7 },
   dotLast: { opacity: 1 },
+  inboxBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 10,
+    marginBottom: 6,
+    marginTop: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: '#1e293b',
+    borderWidth: 1,
+    borderColor: 'rgba(244,63,94,0.35)',
+  },
+  inboxBannerTextCol: { flex: 1, minWidth: 0 },
+  inboxBannerName: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  inboxBannerPreview: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
+  inboxBannerBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inboxBannerBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  inboxBannerClose: { padding: 4 },
+  inboxBannerCloseText: { color: '#94a3b8', fontSize: 14, fontWeight: '700' },
 });

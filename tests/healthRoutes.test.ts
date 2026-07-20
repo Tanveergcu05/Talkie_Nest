@@ -28,9 +28,16 @@ describe('health routes', () => {
   });
 
   it('GET /health returns ok in memory dev mode', async () => {
-    const res = await requestApp<{ status: string }>(app, 'GET', '/health');
+    const res = await requestApp<{ status: string; healthy: boolean }>(app, 'GET', '/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
+    expect(res.body.healthy).toBe(true);
+  });
+
+  it('GET /api/health includes healthy flag', async () => {
+    const res = await requestApp<{ status: string; healthy: boolean }>(app, 'GET', '/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.healthy).toBe(true);
   });
 
   it('GET /ready returns ready after startup', async () => {

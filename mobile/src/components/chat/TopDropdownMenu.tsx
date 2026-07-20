@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
-import { ShieldAlert, Ban } from 'lucide-react-native';
+import { ShieldAlert, Ban, UserCheck } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
 
 interface Props {
@@ -8,6 +8,9 @@ interface Props {
   onClose: () => void;
   onReport: () => void;
   onBlock: () => void;
+  onUnblock?: () => void;
+  /** When true, show Unblock instead of Block. */
+  isBlockedByMe?: boolean;
 }
 
 export default function TopDropdownMenu({
@@ -15,6 +18,8 @@ export default function TopDropdownMenu({
   onClose,
   onReport,
   onBlock,
+  onUnblock,
+  isBlockedByMe = false,
 }: Props) {
   if (!visible) return null;
 
@@ -29,13 +34,23 @@ export default function TopDropdownMenu({
           <ShieldAlert size={14} color="#f87171" />
           <Text style={[styles.itemText, styles.reportText]}>Report</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.item}
-          onPress={() => { onBlock(); onClose(); }}
-        >
-          <Ban size={14} color="#9ca3af" />
-          <Text style={styles.itemText}>Block</Text>
-        </TouchableOpacity>
+        {isBlockedByMe ? (
+          <TouchableOpacity
+            style={styles.item}
+            onPress={() => { onUnblock?.(); onClose(); }}
+          >
+            <UserCheck size={14} color={colors.emerald400} />
+            <Text style={[styles.itemText, styles.unblockText]}>Unblock</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.item}
+            onPress={() => { onBlock(); onClose(); }}
+          >
+            <Ban size={14} color="#9ca3af" />
+            <Text style={styles.itemText}>Block</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </>
   );
@@ -56,4 +71,5 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12 },
   itemText: { fontSize: 12, color: colors.textDark, fontWeight: '600' },
   reportText: { color: colors.red400 },
+  unblockText: { color: colors.emerald400 },
 });

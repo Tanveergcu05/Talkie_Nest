@@ -105,7 +105,7 @@ export async function claimDailyReward(): Promise<{
 export async function sendMedia(
   roomId: string,
   mediaRef: string,
-  mediaType: 'image' | 'video' = 'image',
+  mediaType: 'image' | 'video' | 'audio' = 'image',
   viewOnce = false,
 ): Promise<{
   balance: number;

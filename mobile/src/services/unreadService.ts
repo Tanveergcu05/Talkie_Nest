@@ -1,0 +1,98 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ChatMessage, SavedChatSession } from '../types';
+import { getChatHistory, saveChatSession, sessionIdForFriend } from './chatHistoryService';
+
+const UNREAD_KEY = '@talkienest_unread_counts';
+
+/** friendId → unread count */
+export type UnreadMap = Record<string, number>;
+
+export async function getUnreadMap(): Promise<UnreadMap> {
+  try {
+    const raw = await AsyncStorage.getItem(UNREAD_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as UnreadMap;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeUnreadMap(map: UnreadMap): Promise<void> {
+  await AsyncStorage.setItem(UNREAD_KEY, JSON.stringify(map));
+}
+
+export async function incrementUnread(friendId: string, by = 1): Promise<UnreadMap> {
+  if (!friendId) return getUnreadMap();
+  const map = await getUnreadMap();
+  map[friendId] = (map[friendId] || 0) + Math.max(1, by);
+  await writeUnreadMap(map);
+  return map;
+}
+
+export async function clearUnread(friendId: string): Promise<UnreadMap> {
+  const map = await getUnreadMap();
+  if (!(friendId in map)) return map;
+  delete map[friendId];
+  await writeUnreadMap(map);
+  return map;
+}
+
+export function totalUnread(map: UnreadMap): number {
+  return Object.values(map).reduce((sum, n) => sum + (Number(n) || 0), 0);
+}
+
+export interface InboxMessagePayload {
+  roomId: string;
+  chatId?: string;
+  fromUserId: string;
+  fromName?: string;
+  fromGender?: string;
+  fromAge?: number;
+  preview?: string;
+  message: ChatMessage & { roomId?: string };
+}
+
+/** Merge an inbox message into local chat history so Chats tab preview stays fresh. */
+export async function appendInboxToHistory(payload: InboxMessagePayload): Promise<void> {
+  const { fromUserId, fromName, fromGender, fromAge, roomId, message } = payload;
+  if (!fromUserId || !message?.id) return;
+
+  const history = await getChatHistory();
+  const existing = history.find((s) => s.friendId === fromUserId && !s.isAiChat);
+  const msg: ChatMessage = {
+    id: message.id,
+    sender: 'matched',
+    text: message.text,
+    timestamp: message.timestamp,
+    type: message.type,
+    mediaType: message.mediaType,
+    replyTo: message.replyTo,
+  };
+
+  if (existing) {
+    if (existing.messages.some((m) => m.id === msg.id)) return;
+    await saveChatSession({
+      ...existing,
+      roomId: roomId || existing.roomId,
+      messages: [...existing.messages, msg],
+      savedAt: new Date().toISOString(),
+    });
+    return;
+  }
+
+  const stub: SavedChatSession = {
+    id: sessionIdForFriend(fromUserId),
+    friendId: fromUserId,
+    friendName: fromName || 'Friend',
+    friendGender: fromGender || 'Non-binary',
+    friendAge: fromAge || 24,
+    interests: [],
+    messages: [msg],
+    savedAt: new Date().toISOString(),
+    roomId,
+    isAiChat: false,
+    isLocked: true,
+  };
+  await saveChatSession(stub);
+}

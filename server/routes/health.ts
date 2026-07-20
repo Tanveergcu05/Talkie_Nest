@@ -73,13 +73,13 @@ router.get('/ready', async (_req, res) => {
 });
 
 router.get('/health', async (_req, res) => {
-  const { healthy, ...body } = await healthPayload();
-  res.status(healthy ? 200 : 503).json(body);
+  const body = await healthPayload();
+  res.status(body.healthy ? 200 : 503).json(body);
 });
 
 router.get('/api/health', async (_req, res) => {
-  const { healthy, ...body } = await healthPayload();
-  res.status(healthy ? 200 : 503).json(body);
+  const body = await healthPayload();
+  res.status(body.healthy ? 200 : 503).json(body);
 });
 
 export default router;

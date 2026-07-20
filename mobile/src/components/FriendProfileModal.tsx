@@ -2,7 +2,7 @@ import React from 'react';
 import {
   View, Text, Modal, TouchableOpacity, ScrollView, Image, StyleSheet,
 } from 'react-native';
-import { X, ShieldCheck } from 'lucide-react-native';
+import { X, ShieldCheck, Ban, UserCheck } from 'lucide-react-native';
 import { PublicUserProfile } from '../types';
 import { colors, spacing, radius } from '../theme';
 import InterestScrollBox from './ui/InterestScrollBox';
@@ -13,9 +13,23 @@ interface Props {
   profile: PublicUserProfile | null;
   peerOnline?: boolean;
   onClose: () => void;
+  /** Show Block / Unblock for real peers (not AI). */
+  showBlockActions?: boolean;
+  isBlockedByMe?: boolean;
+  onBlock?: () => void;
+  onUnblock?: () => void;
 }
 
-export default function FriendProfileModal({ visible, profile, peerOnline, onClose }: Props) {
+export default function FriendProfileModal({
+  visible,
+  profile,
+  peerOnline,
+  onClose,
+  showBlockActions,
+  isBlockedByMe,
+  onBlock,
+  onUnblock,
+}: Props) {
   if (!profile) return null;
 
   return (
@@ -60,6 +74,30 @@ export default function FriendProfileModal({ visible, profile, peerOnline, onClo
 
             <Text style={styles.sectionLabel}>Interests</Text>
             <InterestScrollBox interests={profile.interests} variant="bare" style={styles.interestBox} />
+
+            {showBlockActions && (
+              <View style={styles.actions}>
+                {isBlockedByMe ? (
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.unblockBtn]}
+                    onPress={onUnblock}
+                    activeOpacity={0.85}
+                  >
+                    <UserCheck size={16} color={colors.emerald400} />
+                    <Text style={[styles.actionText, styles.unblockText]}>Unblock</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.blockBtn]}
+                    onPress={onBlock}
+                    activeOpacity={0.85}
+                  >
+                    <Ban size={16} color={colors.red400} />
+                    <Text style={[styles.actionText, styles.blockText]}>Block</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -110,9 +148,19 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start', fontSize: 12, fontWeight: '700', color: colors.textGray, marginBottom: spacing.sm,
   },
   interestBox: { alignSelf: 'stretch', marginBottom: spacing.sm },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignSelf: 'stretch' },
-  chip: {
-    backgroundColor: colors.rose50, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.full,
+  actions: { alignSelf: 'stretch', marginTop: spacing.lg },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
   },
-  chipText: { fontSize: 12, fontWeight: '600', color: colors.primary },
+  blockBtn: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
+  unblockBtn: { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' },
+  actionText: { fontSize: 14, fontWeight: '700' },
+  blockText: { color: colors.red400 },
+  unblockText: { color: colors.emerald400 },
 });

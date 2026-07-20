@@ -125,3 +125,64 @@ export async function setNotificationsEnabled(enabled: boolean): Promise<boolean
   await unregisterPushNotifications();
   return false;
 }
+
+export type PushNotificationPayload = {
+  type: 'chat_invite' | 'match_found' | 'gift_received' | 'verification_result' | string;
+  message?: string;
+  status?: string;
+  [key: string]: unknown;
+};
+
+function parseNotificationPayload(
+  data: Record<string, unknown> | undefined | null,
+): PushNotificationPayload | null {
+  if (!data || typeof data.type !== 'string' || !data.type) return null;
+  return {
+    ...data,
+    type: data.type,
+    message: typeof data.message === 'string' ? data.message : undefined,
+    status: typeof data.status === 'string' ? data.status : undefined,
+  };
+}
+
+/** Listen for notification taps while the app is running. Returns unsubscribe. */
+export function setupNotificationListeners(
+  onTap: (data: PushNotificationPayload) => void,
+): () => void {
+  configureNotificationHandler();
+  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const raw = response.notification.request.content.data as Record<string, unknown> | undefined;
+    const payload = parseNotificationPayload(raw);
+    if (payload) onTap(payload);
+  });
+  return () => sub.remove();
+}
+
+/** Re-register Expo push token when the OS rotates the device token. */
+export function watchPushTokenRefresh(): () => void {
+  const sub = Notifications.addPushTokenListener(() => {
+    void getNotificationsEnabled().then((enabled) => {
+      if (enabled) void registerForPushNotifications();
+    });
+  });
+  return () => sub.remove();
+}
+
+/** Handle a notification that opened the app from a killed / background state. */
+export async function consumeInitialNotificationTap(
+  onTap: (data: PushNotificationPayload) => void,
+): Promise<void> {
+  const response = await Notifications.getLastNotificationResponseAsync();
+  if (!response) return;
+
+  const raw = response.notification.request.content.data as Record<string, unknown> | undefined;
+  const payload = parseNotificationPayload(raw);
+
+  try {
+    Notifications.clearLastNotificationResponse();
+  } catch {
+    // best-effort clear so the same tap is not handled twice
+  }
+
+  if (payload) onTap(payload);
+}

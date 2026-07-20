@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet, TextInput, Pressable, Image } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, StyleSheet, TextInput, Pressable, Image, Dimensions, StatusBar, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, Coins, Trash2, Gift, Palette, Eye, X, RotateCcw } from 'lucide-react-native';
 import AvVideo from './AvVideo';
 import { colors } from '../../theme';
@@ -98,27 +99,85 @@ export function ViewOnceModal({
   onClose: () => void;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.viewOnceOverlay}>
-        <TouchableOpacity style={styles.viewOnceClose} onPress={onClose} hitSlop={8}>
+    <MediaFullscreenModal
+      visible={visible}
+      mediaUri={mediaUri}
+      mediaType={mediaType}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Full-screen image/video viewer (WhatsApp-style). */
+export function MediaFullscreenModal({
+  visible,
+  mediaUri,
+  mediaType = 'image',
+  onClose,
+}: {
+  visible: boolean;
+  mediaUri?: string | null;
+  mediaType?: 'image' | 'video';
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = Dimensions.get('window');
+  const mediaHeight = Math.max(height - insets.top - insets.bottom - 56, 280);
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <View style={styles.fullscreenRoot}>
+        <TouchableOpacity
+          style={[styles.fullscreenClose, { top: Math.max(insets.top, 12) + 4 }]}
+          onPress={onClose}
+          hitSlop={12}
+          accessibilityLabel="Close"
+        >
           <X size={24} color="#fff" />
         </TouchableOpacity>
+
         {mediaUri ? (
           mediaType === 'video' ? (
-            <AvVideo
-              uri={mediaUri}
-              style={styles.viewOnceImage}
-              resizeMode="contain"
-              useNativeControls
-              shouldPlay
-            />
+            <View style={[styles.fullscreenMediaWrap, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 16 }]}>
+              <AvVideo
+                uri={mediaUri}
+                style={{ width: width - 16, height: mediaHeight }}
+                resizeMode="contain"
+                useNativeControls
+                shouldPlay
+              />
+            </View>
           ) : (
-            <Image source={{ uri: mediaUri }} style={styles.viewOnceImage} resizeMode="contain" />
+            <ScrollView
+              style={styles.fullscreenScroll}
+              contentContainerStyle={[
+                styles.fullscreenMediaWrap,
+                { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 16, minHeight: height },
+              ]}
+              maximumZoomScale={4}
+              minimumZoomScale={1}
+              showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
+              centerContent
+              bouncesZoom
+            >
+              <Image
+                source={{ uri: mediaUri }}
+                style={{ width: width - 8, height: mediaHeight }}
+                resizeMode="contain"
+                accessibilityLabel="Full screen photo"
+              />
+            </ScrollView>
           )
         ) : (
-          <LinearGradient colors={['#581c87', '#881337']} style={styles.viewOnceImage}>
-            <Text style={styles.viewOnceQuote}>Media unavailable</Text>
-          </LinearGradient>
+          <Text style={styles.fullscreenEmpty}>Media unavailable</Text>
         )}
       </View>
     </Modal>
@@ -337,6 +396,34 @@ export function DeleteModal({
 }
 
 const styles = StyleSheet.create({
+  fullscreenRoot: {
+    flex: 1,
+    backgroundColor: '#000',
+    justifyContent: 'center',
+  },
+  fullscreenClose: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullscreenScroll: { flex: 1 },
+  fullscreenMediaWrap: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullscreenEmpty: {
+    color: '#94a3b8',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
   viewOnceOverlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.95)',
     alignItems: 'center', justifyContent: 'center', padding: 24,

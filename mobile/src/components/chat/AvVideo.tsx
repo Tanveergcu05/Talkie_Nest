@@ -45,10 +45,10 @@ export default function AvVideo({
     <VideoView
       style={style}
       player={player}
-      allowsFullscreen
       allowsPictureInPicture
       nativeControls={useNativeControls}
       contentFit={contentFit}
+      fullscreenOptions={{ enable: true }}
     />
   );
 }

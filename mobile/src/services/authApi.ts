@@ -32,6 +32,8 @@ interface AuthResponse {
 
     isVerified?: boolean;
 
+    verificationStatus?: 'pending' | 'approved' | 'rejected' | null;
+
     avatarUri?: string;
 
   };
@@ -65,6 +67,8 @@ function toProfile(u: AuthResponse['user']): UserProfile {
     welcomeBonusUnlocked: u.welcomeBonusUnlocked,
 
     isVerified: u.isVerified,
+
+    verificationStatus: u.verificationStatus ?? null,
 
     avatarUri: u.avatarUri,
 

@@ -20,7 +20,7 @@ import {
 
   X, ShieldCheck, Shield, Sparkles, Bell, HelpCircle,
 
-  Settings, Star, Info, Share2, Crown, Trash2, ChevronRight, Edit3, Camera, FileText, Mail,
+  Settings, Star, Info, Share2, Crown, Trash2, ChevronRight, Edit3, Camera, FileText, Mail, UserCheck,
 
 } from 'lucide-react-native';
 
@@ -43,6 +43,7 @@ import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatu
 
 import { getChatHistory } from '../services/chatHistoryService';
 import { getUserOnlineStatus } from '../services/matchApi';
+import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
 import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile, deleteAccount } from '../services/authApi';
 import { getNotificationsEnabled, setNotificationsEnabled } from '../services/notificationService';
@@ -51,7 +52,7 @@ import {
 } from '../constants/links';
 import { clearAllChatHistory } from '../services/chatHistoryService';
 import { clearLocalProfile } from '../services/profileStorage';
-import { streakMessage } from '../services/streakService';
+import { recordDailyStreak, streakMessage } from '../services/streakService';
 import { INTEREST_OPTIONS } from '../utils/chatConstants';
 import { validateProfileImage } from '../utils/mediaValidation';
 import VerificationSection from './VerificationSection';
@@ -63,6 +64,8 @@ interface Props {
   userProfile: UserProfile;
 
   onlineCount?: number;
+
+  unreadMap?: Record<string, number>;
 
   onStartSearching: () => void;
 
@@ -89,7 +92,7 @@ const SIDEBAR_WIDTH = 300;
 
 
 export default function ExploreScreen({
-  userProfile, onlineCount = 0, onStartSearching, onNavigate, onResumeChat,
+  userProfile, onlineCount = 0, unreadMap = {}, onStartSearching, onNavigate, onResumeChat,
   onProfileUpdate, intent, onIntentConsumed,
 }: Props) {
 
@@ -123,6 +126,9 @@ export default function ExploreScreen({
   const [editInterests, setEditInterests] = useState<string[]>(userProfile.interests);
   const [avatarUri, setAvatarUri] = useState<string | undefined>(userProfile.avatarUri);
   const [isVerified, setIsVerified] = useState(userProfile.isVerified ?? false);
+  const [verificationStatus, setVerificationStatus] = useState<'pending' | 'approved' | 'rejected' | null>(
+    userProfile.verificationStatus ?? (userProfile.isVerified ? 'approved' : null),
+  );
   const [savedToast, setSavedToast] = useState(false);
   const [profileNotice, setProfileNotice] = useState<{ message: string; variant: 'success' | 'error' } | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -161,7 +167,7 @@ export default function ExploreScreen({
     try {
       await deleteAccount(deletePassword, 'DELETE');
       await clearAllChatHistory().catch(() => {});
-      await clearLocalProfile(userProfile.id).catch(() => {});
+      if (userProfile.id) await clearLocalProfile(userProfile.id).catch(() => {});
       setShowDeleteAccountModal(false);
       setShowSettings(false);
       resetDeleteAccountForm();
@@ -175,6 +181,7 @@ export default function ExploreScreen({
   };
 
   const [notificationsOn, setNotificationsOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
 
   useEffect(() => {
     getNotificationsEnabled().then(setNotificationsOn).catch(() => {});
@@ -198,6 +205,7 @@ export default function ExploreScreen({
 
   const [chatHistory, setChatHistory] = useState<SavedChatSession[]>([]);
   const [peerOnlineMap, setPeerOnlineMap] = useState<Record<string, boolean>>({});
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
 
 
 
@@ -251,7 +259,27 @@ export default function ExploreScreen({
         }),
     );
     setPeerOnlineMap(Object.fromEntries(statusEntries));
+    try {
+      const ids = await fetchBlockedUserIds();
+      setBlockedIds(new Set(ids));
+    } catch {
+      /* keep previous blocked set */
+    }
   }, []);
+
+  const handleUnblockFriend = useCallback(async (friendId: string, friendName: string) => {
+    try {
+      await unblockUser(friendId);
+      setBlockedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(friendId);
+        return next;
+      });
+      showDialog('Unblocked', `${friendName} can message you again, and you can message them.`, 'success');
+    } catch (e: unknown) {
+      showDialog('Unblock failed', e instanceof Error ? e.message : 'Please try again.', 'error');
+    }
+  }, [showDialog]);
 
 
 
@@ -265,9 +293,27 @@ export default function ExploreScreen({
         message: intent.verificationMessage,
         variant: intent.verificationMessage.includes('not approved') ? 'error' : 'success',
       });
+      if (!intent.verificationMessage.includes('not approved')) {
+        setIsVerified(true);
+        setVerificationStatus('approved');
+      } else {
+        setIsVerified(false);
+        setVerificationStatus('rejected');
+      }
     }
     onIntentConsumed?.();
   }, [intent, onIntentConsumed]);
+
+  useEffect(() => {
+    if (userProfile.isVerified) {
+      setIsVerified(true);
+      setVerificationStatus('approved');
+    } else if (userProfile.verificationStatus) {
+      setVerificationStatus(userProfile.verificationStatus);
+      setIsVerified(false);
+    }
+    if (userProfile.avatarUri) setAvatarUri(userProfile.avatarUri);
+  }, [userProfile.isVerified, userProfile.verificationStatus, userProfile.avatarUri]);
 
   useEffect(() => { refreshWallet(); }, [refreshWallet]);
 
@@ -286,7 +332,8 @@ export default function ExploreScreen({
           const local = await getLocalProfile(uid);
           if (cancelled) return;
           if (local.avatarUri) setAvatarUri(local.avatarUri);
-          if (local.isVerified) setIsVerified(true);
+          setIsVerified(!!local.isVerified);
+          setVerificationStatus(local.isVerified ? 'approved' : (local.verificationStatus ?? null));
           if (local.interests?.length) setEditInterests(local.interests);
           return;
         }
@@ -295,18 +342,25 @@ export default function ExploreScreen({
         setEditInterests(serverProfile.interests);
         setAvatarUri(serverProfile.avatarUri);
         setIsVerified(serverProfile.isVerified ?? false);
+        setVerificationStatus(
+          serverProfile.isVerified
+            ? 'approved'
+            : (serverProfile.verificationStatus ?? null),
+        );
         onProfileUpdate?.(serverProfile);
 
         await syncLocalProfileFromServer(uid, {
           avatarUri: serverProfile.avatarUri,
           interests: serverProfile.interests,
           isVerified: serverProfile.isVerified,
+          verificationStatus: serverProfile.verificationStatus ?? null,
         });
       } catch {
         if (cancelled) return;
         const local = await getLocalProfile(uid);
         if (local.avatarUri) setAvatarUri(local.avatarUri);
-        if (local.isVerified) setIsVerified(true);
+        setIsVerified(!!local.isVerified);
+        setVerificationStatus(local.isVerified ? 'approved' : (local.verificationStatus ?? null));
         if (local.interests?.length) setEditInterests(local.interests);
       }
     })();
@@ -785,6 +839,11 @@ export default function ExploreScreen({
                     <Text style={styles.profileVerifiedText}>Verified</Text>
                   </View>
                 )}
+                {!isVerified && verificationStatus === 'pending' && (
+                  <View style={styles.profilePendingBadge}>
+                    <Text style={styles.profilePendingText}>Pending</Text>
+                  </View>
+                )}
               </View>
 
               <Text style={styles.profileId}>{userDisplayId}</Text>
@@ -844,7 +903,7 @@ export default function ExploreScreen({
               <View style={styles.profileBtnRow}>
                 {!isVerified && (
                   <GradientButton
-                    label="Verify"
+                    label={verificationStatus === 'pending' ? 'Review status' : 'Verify'}
                     onPress={() => setShowVerifyScreen(true)}
                     style={styles.profileBtnHalf}
                     textStyle={styles.profileBtnText}
@@ -860,15 +919,19 @@ export default function ExploreScreen({
 
             </View>
 
-            {isVerified && (
+            {(isVerified || verificationStatus === 'pending' || verificationStatus === 'rejected') && (
               <VerificationSection
                 userId={userProfile.id || userProfile.userId || userProfile.fullName}
                 isVerified={isVerified}
-                onVerified={(selfieUri) => {
-                  setIsVerified(true);
+                verificationStatus={verificationStatus}
+                onSubmitted={(selfieUri) => {
+                  setVerificationStatus('pending');
+                  setIsVerified(false);
                   setAvatarUri(selfieUri);
-                  userProfile.isVerified = true;
+                  userProfile.isVerified = false;
+                  userProfile.verificationStatus = 'pending';
                   userProfile.avatarUri = selfieUri;
+                  onProfileUpdate?.({ ...userProfile, isVerified: false, verificationStatus: 'pending', avatarUri: selfieUri });
                 }}
               />
             )}
@@ -910,6 +973,8 @@ export default function ExploreScreen({
                 const lastMsg = session.messages[session.messages.length - 1];
 
                 const preview = lastMsg?.text?.slice(0, 60) || 'No messages';
+                const unread = unreadMap[session.friendId] || 0;
+                const isBlocked = !session.isAiChat && blockedIds.has(session.friendId);
 
                 return (
 
@@ -925,18 +990,27 @@ export default function ExploreScreen({
 
                   >
 
-                    <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.chatAvatar}>
+                    <View style={styles.chatAvatarWrap}>
+                      <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.chatAvatar}>
 
-                      <Text style={styles.chatAvatarText}>{session.friendName.charAt(0)}</Text>
+                        <Text style={styles.chatAvatarText}>{session.friendName.charAt(0)}</Text>
 
-                    </LinearGradient>
+                      </LinearGradient>
+                      {unread > 0 && (
+                        <View style={styles.chatUnreadDot}>
+                          <Text style={styles.chatUnreadDotText}>{unread > 99 ? '99+' : unread}</Text>
+                        </View>
+                      )}
+                    </View>
 
                     <View style={{ flex: 1 }}>
 
                       <View style={styles.chatRowTop}>
 
-                        <Text style={styles.chatName}>{session.friendName}</Text>
-                        {!session.isAiChat && (
+                        <Text style={[styles.chatName, unread > 0 && styles.chatNameUnread]}>{session.friendName}</Text>
+                        {isBlocked ? (
+                          <Text style={styles.chatBlockedBadge}>Blocked</Text>
+                        ) : !session.isAiChat ? (
                           <View style={styles.chatOnlineRow}>
                             <View style={[
                               styles.chatOnlineDot,
@@ -946,11 +1020,13 @@ export default function ExploreScreen({
                               {peerOnlineMap[session.friendId] ? 'Online' : 'Offline'}
                             </Text>
                           </View>
-                        )}
+                        ) : null}
 
                       </View>
 
-                      <Text style={styles.chatPreview} numberOfLines={1}>{preview}</Text>
+                      <Text style={[styles.chatPreview, unread > 0 && styles.chatPreviewUnread]} numberOfLines={1}>
+                        {isBlocked ? 'You blocked this user' : preview}
+                      </Text>
 
                       <Text style={styles.chatDate}>
 
@@ -960,7 +1036,25 @@ export default function ExploreScreen({
 
                     </View>
 
-                    <ChevronRight size={16} color={colors.textLight} />
+                    {isBlocked ? (
+                      <TouchableOpacity
+                        style={styles.chatUnblockBtn}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          void handleUnblockFriend(session.friendId, session.friendName);
+                        }}
+                        hitSlop={8}
+                      >
+                        <UserCheck size={14} color={colors.emerald400} />
+                        <Text style={styles.chatUnblockText}>Unblock</Text>
+                      </TouchableOpacity>
+                    ) : unread > 0 ? (
+                      <View style={styles.chatRowUnreadBadge}>
+                        <Text style={styles.chatRowUnreadText}>{unread > 99 ? '99+' : unread}</Text>
+                      </View>
+                    ) : (
+                      <ChevronRight size={16} color={colors.textLight} />
+                    )}
 
                   </TouchableOpacity>
 
@@ -980,17 +1074,30 @@ export default function ExploreScreen({
 
       <View style={styles.tabBar}>
 
-        {tabs.map(({ key, label, icon: Icon }) => (
+        {tabs.map(({ key, label, icon: Icon }) => {
+          const chatsUnread = key === 'chats'
+            ? Object.values(unreadMap).reduce((s, n) => s + (Number(n) || 0), 0)
+            : 0;
+
+          return (
 
           <TouchableOpacity key={key} onPress={() => setActiveTab(key)} style={styles.tabItem}>
 
-            <Icon size={20} color={activeTab === key ? colors.primary : colors.textLight} />
+            <View style={styles.tabIconWrap}>
+              <Icon size={20} color={activeTab === key ? colors.primary : colors.textLight} />
+              {chatsUnread > 0 && (
+                <View style={styles.tabUnreadBadge}>
+                  <Text style={styles.tabUnreadText}>{chatsUnread > 99 ? '99+' : chatsUnread}</Text>
+                </View>
+              )}
+            </View>
 
             <Text style={[styles.tabLabel, activeTab === key && styles.tabLabelActive]}>{label}</Text>
 
           </TouchableOpacity>
 
-        ))}
+          );
+        })}
 
       </View>
 
@@ -1009,13 +1116,20 @@ export default function ExploreScreen({
             <VerificationSection
               userId={userProfile.id || userProfile.userId || userProfile.fullName}
               isVerified={isVerified}
-              onVerified={(selfieUri) => {
-                setIsVerified(true);
+              verificationStatus={verificationStatus}
+              onSubmitted={(selfieUri) => {
+                setVerificationStatus('pending');
+                setIsVerified(false);
                 setAvatarUri(selfieUri);
-                userProfile.isVerified = true;
+                userProfile.isVerified = false;
+                userProfile.verificationStatus = 'pending';
                 userProfile.avatarUri = selfieUri;
+                onProfileUpdate?.({ ...userProfile, isVerified: false, verificationStatus: 'pending', avatarUri: selfieUri });
                 setShowVerifyScreen(false);
-                setProfileNotice({ message: 'Your profile is now verified', variant: 'success' });
+                setProfileNotice({
+                  message: 'Documents submitted — waiting for admin approval',
+                  variant: 'success',
+                });
               }}
             />
           </ScrollView>
@@ -1681,10 +1795,24 @@ const styles = StyleSheet.create({
   profileName: { fontSize: 22, fontWeight: '800', color: colors.textDark, marginTop: spacing.sm },
   nameVerifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: spacing.sm },
   profileVerifiedBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.emerald400, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.emerald400,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
-  profileVerifiedText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  profileVerifiedText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  profilePendingBadge: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  profilePendingText: { color: '#92400e', fontSize: 11, fontWeight: '800' },
 
   profileId: { fontSize: 13, color: colors.textGray, fontWeight: '600', marginTop: 2 },
 
@@ -1794,6 +1922,25 @@ const styles = StyleSheet.create({
 
   chatAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 
+  chatAvatarWrap: { position: 'relative' },
+
+  chatUnreadDot: {
+    position: 'absolute',
+    top: -2,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#fff',
+  },
+
+  chatUnreadDotText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+
   chatAvatarText: { fontSize: 16, fontWeight: '800', color: '#fff' },
 
   chatRowTop: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
@@ -1803,12 +1950,50 @@ const styles = StyleSheet.create({
   chatOnlineDotOn: { backgroundColor: colors.emerald400 },
   chatOnlineDotOff: { backgroundColor: '#9ca3af' },
   chatOnlineText: { fontSize: 10, fontWeight: '600', color: colors.textGray },
+  chatBlockedBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.red400,
+    backgroundColor: '#fef2f2',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+  },
+  chatUnblockBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.lg,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  chatUnblockText: { fontSize: 11, fontWeight: '700', color: colors.emerald400 },
 
   chatName: { fontSize: 14, fontWeight: '700', color: colors.textDark },
+
+  chatNameUnread: { fontWeight: '800', color: colors.textDark },
 
   aiTag: { fontSize: 9, fontWeight: '800', color: '#6366f1', backgroundColor: '#eef2ff', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
 
   chatPreview: { fontSize: 12, color: colors.textGray, marginTop: 2 },
+
+  chatPreviewUnread: { color: colors.textDark, fontWeight: '600' },
+
+  chatRowUnreadBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  chatRowUnreadText: { color: '#fff', fontSize: 11, fontWeight: '800' },
 
   chatDate: { fontSize: 10, color: colors.textLight, marginTop: 2 },
 
@@ -1825,6 +2010,23 @@ const styles = StyleSheet.create({
   },
 
   tabItem: { flex: 1, alignItems: 'center', gap: 4 },
+
+  tabIconWrap: { position: 'relative', width: 28, height: 22, alignItems: 'center', justifyContent: 'center' },
+
+  tabUnreadBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  tabUnreadText: { color: '#fff', fontSize: 9, fontWeight: '800' },
 
   tabLabel: { fontSize: 10, fontWeight: '600', color: colors.textLight },
 

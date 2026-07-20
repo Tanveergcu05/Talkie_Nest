@@ -7,6 +7,8 @@ import {
   userIdKey,
   generateRoomId,
   isValidCustomUserId,
+  oppositeGender,
+  generateAiPeer,
 } from '../server/utils/ids.js';
 
 describe('Talkie ID utilities', () => {
@@ -62,5 +64,22 @@ describe('Talkie ID utilities', () => {
 
   it('generateRoomId starts with room- prefix', () => {
     expect(generateRoomId()).toMatch(/^room-\d+-[a-z0-9]+$/);
+  });
+
+  it('oppositeGender pairs male↔female', () => {
+    expect(oppositeGender('Male')).toBe('Female');
+    expect(oppositeGender('male')).toBe('Female');
+    expect(oppositeGender('Female')).toBe('Male');
+    expect(oppositeGender('female')).toBe('Male');
+  });
+
+  it('generateAiPeer uses opposite gender of the user', () => {
+    const forBoy = generateAiPeer(['Music'], 'Male');
+    expect(forBoy.gender).toBe('Female');
+    expect(forBoy.name).toMatch(/-F$/);
+    const forGirl = generateAiPeer(['Music'], 'Female');
+    expect(forGirl.gender).toBe('Male');
+    expect(forGirl.name).toMatch(/-M$/);
+    expect(forBoy.id).not.toMatch(/^ai-peer-/);
   });
 });

@@ -7,6 +7,7 @@ import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import * as pushService from '../services/pushService.js';
+import { getUserRowById } from '../services/authService.js';
 import {
   AuthedSocket,
   logSocketAuthFailure,
@@ -20,6 +21,62 @@ const roomSeconds = new Map<string, number>();
 const agreeState = new Map<string, Set<string>>();
 /** Throttle invite spam per user */
 const lastInviteAt = new Map<string, number>();
+
+function inboxPreview(text: string, type?: string, mediaType?: string): string {
+  if (type === 'image' || mediaType === 'image') return '📷 Photo';
+  if (type === 'video' || mediaType === 'video') return '🎬 Video';
+  if (type === 'audio' || mediaType === 'audio') return '🎤 Voice message';
+  if (type === 'view-once') return '👁️ View once';
+  if (text?.startsWith('[GIFT]')) return text.replace('[GIFT]', '🎁').trim();
+  return (text || 'New message').slice(0, 80);
+}
+
+const BLOCKED_MESSAGE_ERROR = 'You cannot message this user';
+
+async function rejectIfMessagingBlocked(
+  socket: AuthedSocket,
+  userId: string,
+  chat: { user_a_id: string; user_b_id: string | null },
+): Promise<boolean> {
+  const peerId = chatService.peerIdFromChat(chat, userId);
+  if (!peerId) return false;
+  if (await chatService.isBlockedEitherWay(userId, peerId)) {
+    socket.emit('error_message', { error: BLOCKED_MESSAGE_ERROR });
+    return true;
+  }
+  return false;
+}
+
+/** Deliver to peer's personal socket so unread badges work even if they aren't in the room. */
+async function notifyPeerInbox(
+  io: Server,
+  chat: { id: string; user_a_id: string; user_b_id: string | null },
+  senderId: string,
+  roomId: string,
+  message: Record<string, unknown>,
+): Promise<void> {
+  const peerId = chatService.peerIdFromChat(chat, senderId);
+  if (!peerId) return;
+  if (await chatService.isBlockedEitherWay(senderId, peerId)) return;
+  const peerSid = await matchService.getSocketId(peerId);
+  if (!peerSid || peerSid === 'http-poll') return;
+
+  const sender = await getUserRowById(senderId);
+  const text = typeof message.text === 'string' ? message.text : '';
+  const type = typeof message.type === 'string' ? message.type : undefined;
+  const mediaType = typeof message.mediaType === 'string' ? message.mediaType : undefined;
+
+  io.to(peerSid).emit('inbox_message', {
+    roomId,
+    chatId: chat.id,
+    fromUserId: senderId,
+    fromName: sender?.display_name || 'Someone',
+    fromGender: sender?.gender || undefined,
+    fromAge: sender?.age || undefined,
+    preview: inboxPreview(text, type, mediaType),
+    message: { ...message, sender: 'matched', roomId },
+  });
+}
 
 function clearRoomTimer(roomId: string) {
   const t = roomTimers.get(roomId);
@@ -129,8 +186,19 @@ async function deliverMatch(
   callerId: string,
   callerResult: matchService.MatchResult,
 ) {
-  const peerId = callerResult.peer.id;
   await matchService.setUserBusy(callerId);
+
+  // Silent AI partner — only notify the human caller
+  if (callerResult.mode === 'ai_test') {
+    callerSocket.emit('match_found', callerResult);
+    callerSocket.join(callerResult.roomId);
+    callerSocket.roomId = callerResult.roomId;
+    startRoomTimer(io, callerResult.roomId);
+    await broadcastPresence(io);
+    return;
+  }
+
+  const peerId = callerResult.peer.id;
   await matchService.setUserBusy(peerId);
 
   callerSocket.emit('match_found', callerResult);
@@ -221,12 +289,16 @@ export function setupSockets(io: Server): void {
       await matchService.setUserFree(userId);
 
       const pending = await matchService.getMatchResult(userId);
-      if (pending && pending.mode === 'p2p') {
+      if (pending && (pending.mode === 'p2p' || pending.mode === 'ai_test')) {
         await deliverMatch(io, socket, userId, pending);
         return;
       }
 
       const result = await matchService.joinQueue(userId, socket.id);
+      if (result && result.mode === 'ai_test') {
+        await deliverMatch(io, socket, userId, result);
+        return;
+      }
       if (result && result.mode === 'p2p') {
         await deliverMatch(io, socket, userId, result);
         const peerPending = await matchService.getMatchResult(result.peer.id);
@@ -238,12 +310,12 @@ export function setupSockets(io: Server): void {
           }
         }
       } else {
-        const pending = await matchService.peekMatchResult(userId);
-        if (pending?.mode === 'p2p') {
+        const pendingAgain = await matchService.peekMatchResult(userId);
+        if (pendingAgain && (pendingAgain.mode === 'p2p' || pendingAgain.mode === 'ai_test')) {
           const consumed = await matchService.getMatchResult(userId);
           if (consumed) await deliverMatch(io, socket, userId, consumed);
         } else {
-          socket.emit('queue_waiting', { message: 'Waiting for a real person...' });
+          socket.emit('queue_waiting', { message: 'Waiting for someone...' });
         }
         await sendChatInvites(io, userId);
         await broadcastPresence(io);
@@ -278,11 +350,20 @@ export function setupSockets(io: Server): void {
         socket.emit('error_message', { error: 'Not authorized for this room' });
         return;
       }
+      const peerId = chatService.peerIdFromChat(chat, userId);
+      const messagingBlocked = peerId
+        ? await chatService.isBlockedEitherWay(userId, peerId)
+        : false;
       socket.join(roomId);
       socket.roomId = roomId;
       await matchService.setUserBusy(userId);
       const messages = await chatService.getMessagesForChat(chat.id, userId);
       socket.emit('chat_history', { messages });
+      socket.emit('chat_block_status', {
+        roomId,
+        blockedEitherWay: messagingBlocked,
+        blockedByMe: peerId ? await chatService.hasBlocked(userId, peerId) : false,
+      });
       if (chat.is_locked) {
         socket.emit('session_locked', {
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
@@ -293,7 +374,6 @@ export function setupSockets(io: Server): void {
       }
 
       socket.to(roomId).emit('peer_status', { userId, online: true });
-      const peerId = chatService.peerIdFromChat(chat, userId);
       if (peerId) {
         const peerOnline = await matchService.isUserOnline(peerId);
         socket.emit('peer_status', { userId: peerId, online: peerOnline });
@@ -316,6 +396,7 @@ export function setupSockets(io: Server): void {
         socket.emit('error_message', { error: 'Not authorized for this room' });
         return;
       }
+      if (await rejectIfMessagingBlocked(socket, userId, chat)) return;
 
       const replySnippet = replyTo?.id
         ? {
@@ -326,22 +407,24 @@ export function setupSockets(io: Server): void {
         }
         : null;
       const msg = await chatService.saveMessage(chat.id, userId, text, 'text', type === 'view-once', replySnippet);
-      const payload = { ...msg, sender: 'user' as const };
+      const payload = { ...msg, sender: 'user' as const, roomId };
       socket.emit('message_ack', payload);
-      io.to(roomId).except(socket.id).emit('new_message', {
+      const forPeer = {
         ...payload,
-        sender: 'matched',
+        sender: 'matched' as const,
         // Flip the reply perspective for the receiver
         replyTo: msg.replyTo
           ? { ...msg.replyTo, sender: msg.replyTo.sender === 'user' ? 'matched' as const : 'user' as const }
           : undefined,
-      });
+      };
+      io.to(roomId).except(socket.id).emit('new_message', forPeer);
+      await notifyPeerInbox(io, chat, userId, roomId, forPeer);
 
       if (chat.mode === 'ai_test') {
         socket.emit('typing', { active: true });
         const aiMsg = await chatService.generateAiResponse(chat.id, roomId, userId);
         socket.emit('typing', { active: false });
-        if (aiMsg) socket.emit('new_message', aiMsg);
+        if (aiMsg) socket.emit('new_message', { ...aiMsg, roomId });
       }
     }));
 
@@ -394,13 +477,14 @@ export function setupSockets(io: Server): void {
     socket.on('send_gift', safeSocketHandler(socket, 'send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat || chat.mode !== 'p2p') {
-        socket.emit('error_message', { error: 'Gifts only work with real people in chat' });
+        socket.emit('error_message', { error: 'Gift could not be sent right now. Please try again.' });
         return;
       }
       if (!chatService.isChatParticipant(chat, userId)) {
         socket.emit('error_message', { error: 'Not authorized for this room' });
         return;
       }
+      if (await rejectIfMessagingBlocked(socket, userId, chat)) return;
       const receiverId = chatService.peerIdFromChat(chat, userId);
       if (!receiverId) return;
 
@@ -413,10 +497,12 @@ export function setupSockets(io: Server): void {
 
       const msgText = `[GIFT] ${giftAmount} coins`;
       const msg = await chatService.saveMessage(chat.id, userId, msgText, 'text');
-      const payload = { ...msg, sender: 'user' as const };
+      const payload = { ...msg, sender: 'user' as const, roomId };
       socket.emit('message_ack', payload);
       socket.emit('gift_sent', { balance: result.balance, amount: giftAmount });
-      io.to(roomId).except(socket.id).emit('new_message', { ...payload, sender: 'matched' });
+      const forPeer = { ...payload, sender: 'matched' as const };
+      io.to(roomId).except(socket.id).emit('new_message', forPeer);
+      await notifyPeerInbox(io, chat, userId, roomId, forPeer);
 
       const recvSid = await matchService.getSocketId(receiverId);
       if (recvSid && recvSid !== 'http-poll') {
