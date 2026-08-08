@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 720" fill="none" role="img" aria-label="TalkieNest Logo Full">
+  <title>TalkieNest</title>
+  <defs>
+    <linearGradient id="bubbleL" x1="148" y1="168" x2="248" y2="332" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6050"/>
+      <stop offset="1" stop-color="#ff4260"/>
+    </linearGradient>
+    <linearGradient id="bubbleR" x1="264" y1="168" x2="364" y2="332" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6050"/>
+      <stop offset="1" stop-color="#ff4260"/>
+    </linearGradient>
+    <linearGradient id="birdL" x1="188" y1="108" x2="236" y2="156" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6050"/>
+      <stop offset="1" stop-color="#ff4260"/>
+    </linearGradient>
+    <linearGradient id="birdR" x1="276" y1="108" x2="324" y2="156" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6050"/>
+      <stop offset="1" stop-color="#ff4260"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="232" y1="228" x2="280" y2="292" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6050"/>
+      <stop offset="1" stop-color="#ff4260"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(64 24)">
+    <g stroke="#ff4260" stroke-width="7" stroke-linecap="round" fill="none">
+      <ellipse cx="256" cy="252" rx="188" ry="176"/>
+      <path d="M88 252 C112 168, 176 108, 256 96 C336 108, 400 168, 424 252"/>
+      <path d="M96 268 C120 340, 180 392, 256 404 C332 392, 392 340, 416 268"/>
+      <path d="M120 196 C156 140, 204 112, 256 108 C308 112, 356 140, 392 196"/>
+      <path d="M132 312 C168 360, 212 388, 256 392 C300 388, 344 360, 380 312"/>
+      <path d="M156 148 C188 120, 220 108, 256 108 C292 108, 324 120, 356 148"/>
+      <path d="M168 356 C200 380, 228 392, 256 392 C284 392, 312 380, 344 356"/>
+      <path d="M108 220 C128 176, 164 144, 208 128"/>
+      <path d="M404 220 C384 176, 348 144, 304 128"/>
+      <path d="M108 284 C128 328, 164 360, 208 376"/>
+      <path d="M404 284 C384 328, 348 360, 304 376"/>
+      <path d="M148 132 C176 116, 212 108, 248 108"/>
+      <path d="M364 132 C336 116, 300 108, 264 108"/>
+      <path d="M148 372 C176 388, 212 396, 248 396"/>
+      <path d="M364 372 C336 388, 300 396, 264 396"/>
+    </g>
+
+    <g fill="#ff4c62">
+      <path d="M108 168 C108 156, 120 148, 128 156 C136 148, 148 156, 148 168 C148 180, 128 196, 128 196 C128 196, 108 180, 108 168Z"/>
+      <path d="M364 168 C364 156, 376 148, 384 156 C392 148, 404 156, 404 168 C404 180, 384 196, 384 196 C384 196, 364 180, 364 168Z"/>
+      <path d="M248 392 C248 384, 256 378, 262 384 C268 378, 276 384, 276 392 C276 400, 262 412, 262 412 C262 412, 248 400, 248 392Z"/>
+    </g>
+
+    <path d="M148 196 C148 168, 172 148, 208 148 C244 148, 268 168, 268 204 C268 240, 244 268, 208 276 L168 288 L176 252 C156 236, 148 216, 148 196Z" fill="url(#bubbleL)" stroke="#ff4260" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M244 196 C244 168, 268 148, 304 148 C340 148, 364 168, 364 204 C364 240, 340 268, 304 276 L264 288 L272 252 C252 236, 244 216, 244 196Z" fill="url(#bubbleR)" stroke="#ff4260" stroke-width="5" stroke-linejoin="round"/>
+
+    <path d="M256 220 C244 204, 224 204, 224 224 C224 244, 256 276, 256 276 C256 276, 288 244, 288 224 C288 204, 268 204, 256 220Z" fill="url(#heart)" stroke="#ff4260" stroke-width="4"/>
+    <g stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none">
+      <path d="M240 236 C236 228, 240 220, 248 220"/>
+      <path d="M264 236 C268 228, 264 220, 256 220"/>
+      <path d="M244 248 C252 254, 260 254, 268 248"/>
+    </g>
+
+    <g stroke="#ff4260" stroke-width="4" stroke-linejoin="round">
+      <ellipse cx="212" cy="132" rx="28" ry="18" fill="url(#birdL)"/>
+      <circle cx="228" cy="120" r="14" fill="url(#birdL)"/>
+      <path d="M236 116 L252 120 L236 126 Z" fill="#ff4260"/>
+      <circle cx="230" cy="118" r="2.5" fill="#ffffff"/>
+      <ellipse cx="300" cy="132" rx="28" ry="18" fill="url(#birdR)"/>
+      <circle cx="284" cy="120" r="14" fill="url(#birdR)"/>
+      <path d="M276 116 L260 120 L276 126 Z" fill="#ff4260"/>
+      <circle cx="282" cy="118" r="2.5" fill="#ffffff"/>
+    </g>
+  </g>
+
+  <text x="320" y="580" text-anchor="middle" fill="#ff4c62" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="56" font-weight="800" letter-spacing="3">TALKIE</text>
+  <text x="320" y="650" text-anchor="middle" fill="#831843" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="56" font-weight="800" letter-spacing="6">NEST</text>
+</svg>
