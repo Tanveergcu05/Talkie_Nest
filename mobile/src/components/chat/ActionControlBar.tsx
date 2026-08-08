@@ -11,30 +11,49 @@ interface Props {
   isSafeZone: boolean;
   continueState: ContinueState;
   theme: ChatTheme;
+  /** Tighter layout when the keyboard is open. */
+  compact?: boolean;
   onSkip: () => void;
   onAgree: () => void;
 }
 
-export default function ActionControlBar({ isSafeZone, continueState, theme, onSkip, onAgree }: Props) {
+export default function ActionControlBar({
+  isSafeZone, continueState, theme, compact, onSkip, onAgree,
+}: Props) {
   if (isSafeZone) return null;
 
   return (
-    <View style={[styles.bar, { backgroundColor: theme.header }]}>
-      {continueState === 'peer_asked' && (
+    <View style={[
+      styles.bar,
+      { backgroundColor: theme.header },
+      compact && styles.barCompact,
+    ]}>
+      {!compact && continueState === 'peer_asked' && (
         <Text style={styles.promptText}>Would you like to continue chat?</Text>
       )}
-      {continueState === 'waiting_peer' && (
+      {!compact && continueState === 'waiting_peer' && (
         <Text style={styles.waitText}>Waiting for them to continue...</Text>
       )}
       <View style={styles.row}>
-        <TouchableOpacity style={[styles.skipBtn, { backgroundColor: theme.bg, borderColor: theme.border }]} onPress={onSkip} activeOpacity={0.8}>
-          <X size={16} color={colors.primary} strokeWidth={3} />
+        <TouchableOpacity
+          style={[
+            styles.skipBtn,
+            compact && styles.btnCompact,
+            { backgroundColor: theme.bg, borderColor: theme.border },
+          ]}
+          onPress={onSkip}
+          activeOpacity={0.8}
+        >
+          <X size={compact ? 14 : 16} color={colors.primary} strokeWidth={3} />
           <Text style={styles.skipText}>SKIP</Text>
         </TouchableOpacity>
         {continueState !== 'waiting_peer' && (
           <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
-            <LinearGradient colors={[colors.primaryLight, colors.primaryDark]} style={styles.agreeBtn}>
-              <Heart size={16} color="#fff" fill="#fff" />
+            <LinearGradient
+              colors={[colors.primaryLight, colors.primaryDark]}
+              style={[styles.agreeBtn, compact && styles.btnCompact]}
+            >
+              <Heart size={compact ? 14 : 16} color="#fff" fill="#fff" />
               <Text style={styles.agreeText}>CONTINUE</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -47,6 +66,9 @@ export default function ActionControlBar({ isSafeZone, continueState, theme, onS
 const styles = StyleSheet.create({
   bar: {
     paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4,
+  },
+  barCompact: {
+    paddingTop: 4, paddingBottom: 2,
   },
   promptText: {
     fontSize: 13, fontWeight: '700', color: colors.primary,
@@ -62,6 +84,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
+  btnCompact: { height: 36 },
   skipText: { fontSize: 11, fontWeight: '700', color: colors.textGray },
   agreeWrap: { flex: 1 },
   agreeBtn: {

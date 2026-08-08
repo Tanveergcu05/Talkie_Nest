@@ -2,6 +2,11 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
 import { adminRateLimiter } from '../middleware/rateLimit.js';
 import * as adminService from '../services/adminService.js';
+import {
+  getAdminAppConfig,
+  updateRuntimeSettings,
+  type AppRuntimeSettings,
+} from '../services/appSettingsService.js';
 
 const router = Router();
 
@@ -24,6 +29,32 @@ router.use(adminRateLimiter);
 
 router.get('/stats', async (_req, res) => {
   res.json(await adminService.getStats());
+});
+
+/** Force-update, OTP/Firebase status, coin product catalog — admin control panel. */
+router.get('/app-config', async (_req, res) => {
+  res.json(await getAdminAppConfig());
+});
+
+router.patch('/app-config', async (req, res) => {
+  try {
+    const body = (req.body || {}) as Partial<AppRuntimeSettings>;
+    const settings = await updateRuntimeSettings({
+      minAppVersion: body.minAppVersion,
+      latestAppVersion: body.latestAppVersion,
+      forceUpdateMessage: body.forceUpdateMessage,
+      androidStoreUrl: body.androidStoreUrl,
+      iosStoreUrl: body.iosStoreUrl,
+    });
+    adminService.logAdminAction('update_app_config', 'app', null, JSON.stringify({
+      minAppVersion: settings.minAppVersion,
+      latestAppVersion: settings.latestAppVersion,
+    }));
+    res.json(await getAdminAppConfig());
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Could not update settings';
+    res.status(400).json({ error: msg });
+  }
 });
 
 router.get('/users', async (req, res) => {

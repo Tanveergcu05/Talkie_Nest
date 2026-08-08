@@ -1,10 +1,13 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ShieldAlert, Ban, UserCheck } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
+import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 
 interface Props {
   visible: boolean;
+  theme?: ChatTheme;
   onClose: () => void;
   onReport: () => void;
   onBlock: () => void;
@@ -15,18 +18,29 @@ interface Props {
 
 export default function TopDropdownMenu({
   visible,
+  theme = DEFAULT_CHAT_THEME,
   onClose,
   onReport,
   onBlock,
   onUnblock,
   isBlockedByMe = false,
 }: Props) {
+  const insets = useSafeAreaInsets();
   if (!visible) return null;
+
+  const isDark = theme.mode === 'dark';
 
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.menu}>
+      <View style={[
+        styles.menu,
+        {
+          top: Math.max(insets.top, 8) + 44,
+          backgroundColor: isDark ? theme.peerBubble : colors.white,
+          borderColor: isDark ? theme.border : colors.rose200,
+        },
+      ]}>
         <TouchableOpacity
           style={styles.item}
           onPress={() => { onReport(); onClose(); }}
@@ -47,8 +61,8 @@ export default function TopDropdownMenu({
             style={styles.item}
             onPress={() => { onBlock(); onClose(); }}
           >
-            <Ban size={14} color="#9ca3af" />
-            <Text style={styles.itemText}>Block</Text>
+            <Ban size={14} color={isDark ? theme.mutedText : '#9ca3af'} />
+            <Text style={[styles.itemText, { color: theme.titleText }]}>Block</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -63,13 +77,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   menu: {
-    position: 'absolute', top: 52, right: 12, width: 180,
-    backgroundColor: colors.white, borderRadius: 16,
-    borderWidth: 1, borderColor: colors.rose200, padding: 8, zIndex: 100,
+    position: 'absolute', right: 12, width: 180,
+    borderRadius: 16,
+    borderWidth: 1, padding: 8, zIndex: 100,
     ...shadows.card,
   },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12 },
-  itemText: { fontSize: 12, color: colors.textDark, fontWeight: '600' },
+  itemText: { fontSize: 12, fontWeight: '600' },
   reportText: { color: colors.red400 },
   unblockText: { color: colors.emerald400 },
 });

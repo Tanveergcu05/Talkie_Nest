@@ -1,16 +1,19 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 import {
 
-  View, Text, TouchableOpacity, ScrollView, Modal, Switch,
+  View, Text, TouchableOpacity, ScrollView, FlatList, Modal, Switch,
 
   StyleSheet, TextInput, Share, Animated, Easing, Pressable, Image, BackHandler, Linking,
+
+  KeyboardAvoidingView, Platform, Alert,
 
 } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as ImagePicker from 'expo-image-picker';
+import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
 
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -20,13 +23,17 @@ import {
 
   X, ShieldCheck, Shield, Sparkles, Bell, HelpCircle,
 
-  Settings, Star, Info, Share2, Crown, Trash2, ChevronRight, Edit3, Camera, FileText, Mail, UserCheck,
+  Settings, Star, Info, Share2, Trash2, ChevronRight, Edit3, FileText, Mail, UserCheck,
+
+  Sun, Moon,
 
 } from 'lucide-react-native';
 
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
 
-import { colors, spacing, radius, typography, shadows } from '../theme';
+import { spacing, radius, typography, shadows, type AppColorPalette } from '../theme';
+
+import { useAppTheme } from '../context/ThemeContext';
 
 import { getGenderSuffix, getGenderLetter } from '../utils/matchUtils';
 
@@ -41,20 +48,22 @@ import CoinsScreen from './CoinsScreen';
 
 import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatus } from '../services/coinsApi';
 
-import { getChatHistory } from '../services/chatHistoryService';
-import { getUserOnlineStatus } from '../services/matchApi';
+import { getChatHistory, clearAllChatHistory, deleteChatSession, formatChatListDate } from '../services/chatHistoryService';
+import { getUserOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
 import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
-import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile } from '../services/profileStorage';
+import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile, clearLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile, deleteAccount } from '../services/authApi';
 import { getNotificationsEnabled, setNotificationsEnabled } from '../services/notificationService';
 import {
-  PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL, SUPPORT_MAILTO, SUPPORT_EMAIL, APP_VERSION,
+  SUPPORT_MAILTO, SUPPORT_EMAIL, APP_VERSION,
 } from '../constants/links';
-import { clearAllChatHistory } from '../services/chatHistoryService';
-import { clearLocalProfile } from '../services/profileStorage';
+import { openPrivacyPolicy, openTermsOfService } from '../services/legalLinks';
+import { getAppDownloadUrl, resolveApiBaseUrl } from '../config';
 import { recordDailyStreak, streakMessage } from '../services/streakService';
 import { INTEREST_OPTIONS } from '../utils/chatConstants';
 import { validateProfileImage } from '../utils/mediaValidation';
+import { sanitizeTalkieIdInput, validateTalkieId } from '../utils/talkieIdPolicy';
+import { toUserMessage } from '../utils/userFacingError';
 import VerificationSection from './VerificationSection';
 
 
@@ -72,6 +81,11 @@ interface Props {
   onNavigate: (s: AppScreen) => void;
 
   onResumeChat: (session: SavedChatSession) => void;
+
+  onChatDeleted?: (friendId: string) => void;
+
+  /** Open chat with a user found via Talkie ID search */
+  onOpenPeerChat?: (peerId: string) => void;
 
   onProfileUpdate?: (profile: UserProfile) => void;
 
@@ -91,12 +105,27 @@ const SIDEBAR_WIDTH = 300;
 
 
 
+
+function chatLastPreview(lastMsg?: { text?: string; type?: string; mediaType?: string }): string {
+  if (!lastMsg) return 'No messages';
+  const kind = lastMsg.type === 'view-once'
+    ? lastMsg.mediaType
+    : (lastMsg.type && lastMsg.type !== 'text' ? lastMsg.type : lastMsg.mediaType);
+  if (kind === 'image') return 'Photo';
+  if (kind === 'video') return 'Video';
+  if (kind === 'audio') return 'Audio';
+  const text = lastMsg.text?.trim();
+  return text ? text.slice(0, 60) : 'No messages';
+}
+
 export default function ExploreScreen({
   userProfile, onlineCount = 0, unreadMap = {}, onStartSearching, onNavigate, onResumeChat,
-  onProfileUpdate, intent, onIntentConsumed,
+  onChatDeleted, onOpenPeerChat, onProfileUpdate, intent, onIntentConsumed,
 }: Props) {
 
   const insets = useSafeAreaInsets();
+  const { colors, mode, setMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [activeTab, setActiveTab] = useState<Tab>('explore');
 
@@ -123,6 +152,7 @@ export default function ExploreScreen({
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [editName, setEditName] = useState(userProfile.fullName);
+  const [editUserId, setEditUserId] = useState(userProfile.userId || '');
   const [editInterests, setEditInterests] = useState<string[]>(userProfile.interests);
   const [avatarUri, setAvatarUri] = useState<string | undefined>(userProfile.avatarUri);
   const [isVerified, setIsVerified] = useState(userProfile.isVerified ?? false);
@@ -173,7 +203,7 @@ export default function ExploreScreen({
       resetDeleteAccountForm();
       onNavigate(AppScreen.WELCOME);
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Could not delete your account. Please try again.';
+      const msg = toUserMessage(e, 'Could not delete your account. Please try again.');
       showDialog('Deletion failed', msg, 'error');
     } finally {
       setDeletingAccount(false);
@@ -181,7 +211,6 @@ export default function ExploreScreen({
   };
 
   const [notificationsOn, setNotificationsOn] = useState(true);
-  const [soundOn, setSoundOn] = useState(true);
 
   useEffect(() => {
     getNotificationsEnabled().then(setNotificationsOn).catch(() => {});
@@ -191,11 +220,10 @@ export default function ExploreScreen({
     setNotificationsOn(value); // optimistic
     const active = await setNotificationsEnabled(value);
     if (value && !active) {
-      // permission denied or push unavailable (emulator / no EAS project)
       setNotificationsOn(false);
       showDialog(
-        'Notifications unavailable',
-        'Allow notifications in your device settings, or try again on a physical device.',
+        'Notifications blocked',
+        'Allow notifications for TalkieNest in your phone Settings → Apps → TalkieNest → Notifications.',
         'info',
       );
     }
@@ -206,6 +234,17 @@ export default function ExploreScreen({
   const [chatHistory, setChatHistory] = useState<SavedChatSession[]>([]);
   const [peerOnlineMap, setPeerOnlineMap] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [talkieSearch, setTalkieSearch] = useState('');
+  const [talkieSearching, setTalkieSearching] = useState(false);
+  const [talkieResult, setTalkieResult] = useState<LookupUserResult | null>(null);
+  const [talkieSearchError, setTalkieSearchError] = useState('');
+  const [openingLookup, setOpeningLookup] = useState(false);
+  /** After ~2s long-press, show trash on this chat row */
+  const [deleteReadyId, setDeleteReadyId] = useState<string | null>(null);
+  const [claimingDaily, setClaimingDaily] = useState(false);
+  const claimingDailyRef = useRef(false);
+  const presenceFetchedAtRef = useRef(0);
+  const presenceRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 
 
@@ -217,11 +256,8 @@ export default function ExploreScreen({
 
 
 
-  const userDisplayId = userProfile.userId?.startsWith('TN-')
-    ? userProfile.userId
-    : userProfile.userId
-      ? `${userProfile.userId}${getGenderSuffix(userProfile.gender)}`
-      : `${userProfile.fullName}${getGenderSuffix(userProfile.gender)}`;
+  const userDisplayId = userProfile.userId
+    || `${userProfile.fullName}${getGenderSuffix(userProfile.gender)}`;
 
 
 
@@ -243,22 +279,36 @@ export default function ExploreScreen({
 
 
 
-  const refreshChats = useCallback(async () => {
+  const refreshChats = useCallback(async (opts?: { forcePresence?: boolean }) => {
     const history = await getChatHistory();
     setChatHistory(history);
-    const statusEntries = await Promise.all(
-      history
-        .filter((s) => !s.isAiChat && s.friendId)
-        .map(async (s) => {
-          try {
-            const online = await getUserOnlineStatus(s.friendId);
-            return [s.friendId, online] as const;
-          } catch {
-            return [s.friendId, false] as const;
-          }
-        }),
-    );
-    setPeerOnlineMap(Object.fromEntries(statusEntries));
+
+    const now = Date.now();
+    const presenceFresh = now - presenceFetchedAtRef.current < 30_000;
+    if (opts?.forcePresence || !presenceFresh) {
+      presenceFetchedAtRef.current = now;
+      const statusEntries = await Promise.all(
+        history
+          .filter((s) => !s.isAiChat && s.friendId)
+          .map(async (s) => {
+            try {
+              const online = await getUserOnlineStatus(s.friendId);
+              return [s.friendId, online] as const;
+            } catch {
+              // Keep prior presence on failure — do not force offline
+              return null;
+            }
+          }),
+      );
+      setPeerOnlineMap((prev) => {
+        const next = { ...prev };
+        for (const entry of statusEntries) {
+          if (entry) next[entry[0]] = entry[1];
+        }
+        return next;
+      });
+    }
+
     try {
       const ids = await fetchBlockedUserIds();
       setBlockedIds(new Set(ids));
@@ -266,6 +316,14 @@ export default function ExploreScreen({
       /* keep previous blocked set */
     }
   }, []);
+
+  const scheduleRefreshChats = useCallback((opts?: { forcePresence?: boolean }) => {
+    if (presenceRefreshTimerRef.current) clearTimeout(presenceRefreshTimerRef.current);
+    presenceRefreshTimerRef.current = setTimeout(() => {
+      presenceRefreshTimerRef.current = null;
+      void refreshChats(opts);
+    }, 250);
+  }, [refreshChats]);
 
   const handleUnblockFriend = useCallback(async (friendId: string, friendName: string) => {
     try {
@@ -277,9 +335,86 @@ export default function ExploreScreen({
       });
       showDialog('Unblocked', `${friendName} can message you again, and you can message them.`, 'success');
     } catch (e: unknown) {
-      showDialog('Unblock failed', e instanceof Error ? e.message : 'Please try again.', 'error');
+      showDialog('Unblock failed', toUserMessage(e, 'Please try again.'), 'error');
     }
   }, [showDialog]);
+
+  const confirmDeleteChat = useCallback((session: SavedChatSession) => {
+    setDialog({
+      visible: true,
+      title: 'Delete chat?',
+      message: `Remove chat with ${session.friendName}? You can always start a new chat later.`,
+      variant: 'error',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      onCancel: () => setDialog((d) => ({ ...d, visible: false })),
+      onConfirm: () => {
+        setDialog((d) => ({ ...d, visible: false }));
+        void (async () => {
+          try {
+            // Instant UI update so the row disappears right away
+            setChatHistory((prev) => prev.filter(
+              (s) => s.id !== session.id
+                && !(session.friendId && s.friendId === session.friendId && !s.isAiChat),
+            ));
+            await deleteChatSession(session.id, session.friendId);
+            onChatDeleted?.(session.friendId);
+            await refreshChats();
+          } catch {
+            await refreshChats();
+            showDialog('Delete failed', 'Could not delete this chat. Please try again.', 'error');
+          }
+        })();
+      },
+    });
+  }, [onChatDeleted, refreshChats, showDialog]);
+
+  const handleTalkieSearch = useCallback(async () => {
+    const q = talkieSearch.trim();
+    setTalkieResult(null);
+    setTalkieSearchError('');
+    if (q.length < 3) {
+      setTalkieSearchError('Enter at least 3 characters of a User ID.');
+      return;
+    }
+    if (coins < ID_SEARCH_COST) {
+      setTalkieSearchError(`Need ${ID_SEARCH_COST} coins to search by ID.`);
+      showDialog(
+        'Not enough coins',
+        `Searching by ID costs ${ID_SEARCH_COST} coins. Get more coins to continue.`,
+        'info',
+      );
+      return;
+    }
+    setTalkieSearching(true);
+    try {
+      const user = await lookupTalkieId(q);
+      setTalkieResult(user);
+      if (typeof user.balance === 'number') {
+        setCoins(user.balance);
+      } else {
+        void refreshWallet();
+      }
+    } catch (e: unknown) {
+      const msg = toUserMessage(e, 'User not found.');
+      setTalkieSearchError(msg);
+      if (/coin/i.test(msg)) {
+        void refreshWallet();
+      }
+    } finally {
+      setTalkieSearching(false);
+    }
+  }, [talkieSearch, coins, showDialog, refreshWallet]);
+
+  const handleOpenLookupChat = useCallback(async () => {
+    if (!talkieResult || !onOpenPeerChat) return;
+    setOpeningLookup(true);
+    try {
+      onOpenPeerChat(talkieResult.id);
+    } finally {
+      setOpeningLookup(false);
+    }
+  }, [talkieResult, onOpenPeerChat]);
 
 
 
@@ -339,15 +474,20 @@ export default function ExploreScreen({
         }
 
         setEditName(serverProfile.fullName);
+        if (serverProfile.userId) setEditUserId(serverProfile.userId);
         setEditInterests(serverProfile.interests);
-        setAvatarUri(serverProfile.avatarUri);
+        const local = await getLocalProfile(uid);
+        if (cancelled) return;
+        // Never clear a saved photo just because /me returned empty
+        const resolvedAvatar = serverProfile.avatarUri || local.avatarUri || undefined;
+        if (resolvedAvatar) setAvatarUri(resolvedAvatar);
         setIsVerified(serverProfile.isVerified ?? false);
         setVerificationStatus(
           serverProfile.isVerified
             ? 'approved'
             : (serverProfile.verificationStatus ?? null),
         );
-        onProfileUpdate?.(serverProfile);
+        onProfileUpdate?.({ ...serverProfile, avatarUri: resolvedAvatar });
 
         await syncLocalProfileFromServer(uid, {
           avatarUri: serverProfile.avatarUri,
@@ -382,6 +522,9 @@ export default function ExploreScreen({
   }, [userProfile]);
 
   const handleClaimDaily = async () => {
+    if (claimingDailyRef.current) return;
+    claimingDailyRef.current = true;
+    setClaimingDaily(true);
     try {
       const result = await claimDailyReward();
       setCoins(result.balance);
@@ -393,8 +536,11 @@ export default function ExploreScreen({
         'success',
       );
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Could not claim your daily reward. Please try again.';
+      const msg = toUserMessage(e, 'Could not claim your daily reward. Please try again.');
       showDialog('Daily reward', msg, 'info');
+    } finally {
+      claimingDailyRef.current = false;
+      setClaimingDaily(false);
     }
   };
 
@@ -407,10 +553,24 @@ export default function ExploreScreen({
   };
 
   useEffect(() => {
+    if (activeTab === 'chats' || activeTab === 'profile') scheduleRefreshChats();
+  }, [activeTab, scheduleRefreshChats]);
 
-    if (activeTab === 'chats' || activeTab === 'profile') refreshChats();
+  useEffect(() => {
+    if (activeTab !== 'chats') setDeleteReadyId(null);
+  }, [activeTab]);
 
-  }, [activeTab, refreshChats]);
+  useEffect(() => {
+    if (!deleteReadyId) return;
+    const t = setTimeout(() => setDeleteReadyId(null), 4000);
+    return () => clearTimeout(t);
+  }, [deleteReadyId]);
+
+  useEffect(() => {
+    return () => {
+      if (presenceRefreshTimerRef.current) clearTimeout(presenceRefreshTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onBackPress = () => {
@@ -444,7 +604,14 @@ export default function ExploreScreen({
         return true;
       }
       if (showEditProfileScreen) {
-        setShowEditProfileScreen(false);
+        if (isEditProfileDirty()) {
+          Alert.alert('Discard changes?', 'You have unsaved profile changes.', [
+            { text: 'Keep editing', style: 'cancel' },
+            { text: 'Discard', style: 'destructive', onPress: discardEditProfile },
+          ]);
+        } else {
+          discardEditProfile();
+        }
         return true;
       }
       if (isSidebarOpen) {
@@ -524,10 +691,29 @@ export default function ExploreScreen({
 
 
 
+  const nameChangeDaysLeft = userProfile.displayNameChangeDaysLeft ?? 0;
+  const canChangeDisplayName = nameChangeDaysLeft <= 0;
+
   const handleSaveProfile = async (): Promise<boolean> => {
     const name = editName.trim();
     if (!name) {
       setProfileNotice({ message: 'Display name is required', variant: 'error' });
+      return false;
+    }
+
+    const nameChanged = name !== (userProfile.fullName || '').trim();
+    if (nameChanged && !canChangeDisplayName) {
+      setProfileNotice({
+        message: `Display name can be changed in ${nameChangeDaysLeft} day${nameChangeDaysLeft === 1 ? '' : 's'}.`,
+        variant: 'error',
+      });
+      return false;
+    }
+
+    const nextUserId = sanitizeTalkieIdInput(editUserId);
+    const idError = validateTalkieId(nextUserId);
+    if (idError) {
+      setProfileNotice({ message: idError, variant: 'error' });
       return false;
     }
 
@@ -540,21 +726,17 @@ export default function ExploreScreen({
         age: userProfile.age,
         gender: userProfile.gender,
         avatarUri: avatarUri,
+        userId: nextUserId,
       });
-      userProfile.fullName = updated.fullName;
-      userProfile.interests = updated.interests;
-      userProfile.age = updated.age;
-      userProfile.gender = updated.gender;
-      userProfile.avatarUri = updated.avatarUri;
-      userProfile.isVerified = updated.isVerified;
-      onProfileUpdate?.(updated);
-      const uid = userProfile.id || userProfile.userId || userProfile.fullName;
+      onProfileUpdate?.({ ...userProfile, ...updated });
+      const uid = updated.id || updated.userId || userProfile.id || userProfile.userId || updated.fullName;
       await saveLocalProfile(uid, {
         avatarUri: updated.avatarUri,
         interests: updated.interests,
         isVerified: updated.isVerified,
       });
       setEditName(updated.fullName);
+      if (updated.userId) setEditUserId(updated.userId);
       setEditInterests(updated.interests);
       if (updated.avatarUri) setAvatarUri(updated.avatarUri);
       setSavedToast(true);
@@ -562,7 +744,7 @@ export default function ExploreScreen({
       return true;
     } catch (e) {
       setProfileNotice({
-        message: e instanceof Error ? e.message : 'Could not save profile. Check your connection.',
+        message: toUserMessage(e, 'Could not save profile. Check your connection.'),
         variant: 'error',
       });
       return false;
@@ -571,30 +753,134 @@ export default function ExploreScreen({
     }
   };
 
-  const pickProfilePhoto = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      showDialog('Permission needed', 'Allow photo access to set a profile picture.', 'info');
+  const openEditProfile = () => {
+    setEditName(userProfile.fullName);
+    setEditUserId(userProfile.userId || userDisplayId);
+    setEditInterests(userProfile.interests);
+    setProfileNotice(null);
+    setSavedToast(false);
+    setShowEditProfileScreen(true);
+  };
+
+  const isEditProfileDirty = () => {
+    const nameChanged = editName.trim() !== (userProfile.fullName || '').trim();
+    const idChanged = sanitizeTalkieIdInput(editUserId) !== (userProfile.userId || userDisplayId);
+    const interestsChanged = JSON.stringify([...editInterests].sort())
+      !== JSON.stringify([...(userProfile.interests || [])].sort());
+    const avatarChanged = (avatarUri || '') !== (userProfile.avatarUri || '');
+    return nameChanged || idChanged || interestsChanged || avatarChanged;
+  };
+
+  const discardEditProfile = () => {
+    setEditName(userProfile.fullName);
+    setEditUserId(userProfile.userId || userDisplayId);
+    setEditInterests(userProfile.interests);
+    setAvatarUri(userProfile.avatarUri);
+    setProfileNotice(null);
+    setSavedToast(false);
+    setShowEditProfileScreen(false);
+  };
+
+  const applyPickedProfilePhoto = async (result: ImagePicker.ImagePickerResult) => {
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    if (!asset.base64) {
+      showDialog('Invalid photo', 'Could not read this photo. Try another image.', 'error');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-      base64: true,
-    });
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+    const mime = asset.mimeType && asset.mimeType.startsWith('image/')
+      ? asset.mimeType
+      : 'image/jpeg';
+    const uri = `data:${mime};base64,${asset.base64}`;
+    try {
+      await validateProfileImage(uri);
+      setAvatarUri(uri);
+      // Persist immediately so photo stays until user changes it
+      setSavingProfile(true);
       try {
-        await validateProfileImage(uri);
-        setAvatarUri(uri);
+        const updated = await updateProfile({
+          displayName: (editName.trim() || userProfile.fullName),
+          interests: editInterests.length ? editInterests : userProfile.interests,
+          age: userProfile.age,
+          gender: userProfile.gender,
+          avatarUri: uri,
+        });
+        onProfileUpdate?.({ ...userProfile, ...updated, avatarUri: updated.avatarUri || uri });
+        const uid = userProfile.id || userProfile.userId || userProfile.fullName;
+        await saveLocalProfile(uid, {
+          avatarUri: updated.avatarUri || uri,
+          interests: updated.interests,
+          isVerified: updated.isVerified,
+        });
+        if (updated.avatarUri) setAvatarUri(updated.avatarUri);
+        setProfileNotice({ message: 'Profile photo saved', variant: 'success' });
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : 'Could not use this photo.';
-        showDialog('Invalid photo', msg, 'error');
+        // Keep local preview + cache even if server temporarily fails
+        const uid = userProfile.id || userProfile.userId || userProfile.fullName;
+        await saveLocalProfile(uid, { avatarUri: uri }).catch(() => {});
+        onProfileUpdate?.({ ...userProfile, avatarUri: uri });
+        const msg = toUserMessage(
+          e,
+          'Photo saved on this device. We will sync when you are back online.',
+        );
+        setProfileNotice({ message: msg, variant: 'error' });
+      } finally {
+        setSavingProfile(false);
       }
+    } catch (e: unknown) {
+      const msg = toUserMessage(e, 'Could not use this photo.');
+      showDialog('Invalid photo', msg, 'error');
     }
+  };
+
+  const pickProfilePhotoFromFiles = async () => {
+    try {
+      const result = await launchGallerySafely({
+        allowsEditing: false,
+        aspect: [1, 1],
+        quality: 0.45,
+        base64: true,
+      });
+      await applyPickedProfilePhoto(result);
+    } catch (e: unknown) {
+      showDialog(
+        'Gallery error',
+        toUserMessage(e, 'Could not open files on this phone. Try taking a new photo.'),
+        'error',
+      );
+    }
+  };
+
+  const pickProfilePhotoFromCamera = async () => {
+    try {
+      const result = await launchCameraSafely({
+        allowsEditing: false,
+        aspect: [1, 1],
+        quality: 0.45,
+        base64: true,
+      });
+      await applyPickedProfilePhoto(result);
+    } catch (e: unknown) {
+      showDialog(
+        'Camera error',
+        toUserMessage(e, 'Could not open camera. Allow camera permission and try again.'),
+        'error',
+      );
+    }
+  };
+
+  const pickProfilePhoto = () => {
+    // Infinix / Transsion: Google Photos Go + Photo Picker often crash.
+    // Offer camera + system Files picker instead of the broken gallery picker.
+    if (Platform.OS === 'android') {
+      Alert.alert('Profile photo', 'Choose how to set your photo', [
+        { text: 'Take photo', onPress: () => { void pickProfilePhotoFromCamera(); } },
+        { text: 'Choose from files', onPress: () => { void pickProfilePhotoFromFiles(); } },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
+    void pickProfilePhotoFromFiles();
   };
 
   const toggleInterest = (tag: string) => {
@@ -606,18 +892,89 @@ export default function ExploreScreen({
 
 
   const handleShare = async () => {
-
     closeSidebar();
-
     try {
-
-      await Share.share({ message: 'TalkieNest — safe anonymous chats. Join me!' });
-
+      // Prefer live API host so the download link works on the friend's phone
+      await resolveApiBaseUrl().catch(() => {});
+      const downloadUrl = getAppDownloadUrl();
+      const message =
+        `Hey! Join me on TalkieNest — safe anonymous chats.\n\n`
+        + `Download the app here:\n${downloadUrl}`;
+      await Share.share({
+        message,
+        title: 'Invite to TalkieNest',
+        url: downloadUrl,
+      });
     } catch { /* cancelled */ }
-
   };
 
 
+
+  const userIdSearchCard = (
+    <View style={styles.userSearchCard}>
+      <TextInput
+        value={talkieSearch}
+        onChangeText={(t) => {
+          setTalkieSearch(t);
+          setTalkieSearchError('');
+          setTalkieResult(null);
+        }}
+        placeholder="Search your spark by ID"
+        placeholderTextColor={colors.textLight}
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={styles.userSearchInputFull}
+        returnKeyType="search"
+        onSubmitEditing={() => { void handleTalkieSearch(); }}
+      />
+      <TouchableOpacity
+        style={[styles.userSearchPayBtn, talkieSearching && styles.userSearchPayBtnDisabled]}
+        onPress={() => { void handleTalkieSearch(); }}
+        disabled={talkieSearching}
+        activeOpacity={0.85}
+      >
+        <Sparkles size={16} color="#fff" />
+        <Text style={styles.userSearchPayBtnText}>
+          {talkieSearching ? 'Searching…' : `Search for ${ID_SEARCH_COST} coins`}
+        </Text>
+      </TouchableOpacity>
+      {!!talkieSearchError && (
+        <Text style={styles.userSearchError}>{talkieSearchError}</Text>
+      )}
+      {talkieResult ? (
+        <View style={styles.userSearchResult}>
+          <View style={styles.userSearchAvatar}>
+            <Text style={styles.userSearchAvatarText}>
+              {talkieResult.displayName.charAt(0).toUpperCase()}
+            </Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.userSearchName} numberOfLines={1}>
+              {talkieResult.displayName}
+            </Text>
+            <Text style={styles.userSearchId} numberOfLines={1}>
+              {talkieResult.userId} · {talkieResult.gender} · {talkieResult.age}
+            </Text>
+            <Text style={[
+              styles.userSearchOnline,
+              { color: talkieResult.online ? colors.emerald600 : colors.textLight },
+            ]}>
+              {talkieResult.online ? 'Online' : 'Offline'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.userSearchChatBtn}
+            onPress={() => { void handleOpenLookupChat(); }}
+            disabled={openingLookup || !onOpenPeerChat}
+          >
+            <Text style={styles.userSearchChatBtnText}>
+              {openingLookup ? '…' : 'Chat'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
+  );
 
   const tabs: { key: Tab; label: string; icon: typeof Compass }[] = [
 
@@ -634,6 +991,12 @@ export default function ExploreScreen({
   const sidebarItems = [
     { icon: HelpCircle, label: 'How it Works', onPress: () => { setShowHowItWorks(true); closeSidebar(); } },
     { icon: Settings, label: 'Settings', onPress: () => { setShowSettings(true); closeSidebar(); } },
+    {
+      icon: Sparkles,
+      label: 'Coins',
+      onPress: () => { setShowCoinsScreen(true); closeSidebar(); },
+      value: coins.toLocaleString(),
+    },
     { icon: Share2, label: 'Invite Friends', onPress: handleShare },
     { icon: Info, label: 'About TalkieNest', onPress: () => { setShowAbout(true); closeSidebar(); } },
   ];
@@ -672,7 +1035,12 @@ export default function ExploreScreen({
 
       <View style={styles.header}>
 
-        <TouchableOpacity onPress={openSidebar} style={styles.headerBtn}>
+        <TouchableOpacity
+          onPress={openSidebar}
+          style={styles.headerBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Open menu"
+        >
 
           <Menu size={22} color={colors.textGray} />
 
@@ -682,32 +1050,147 @@ export default function ExploreScreen({
           <AppBrandLogo variant="header" />
         </View>
 
-        {!isSidebarOpen && (welcomeBonusClaimed ? (
-
-          <TouchableOpacity onPress={() => setShowCoinsScreen(true)} style={styles.coinPill}>
-
+        {!isSidebarOpen && (
+          <TouchableOpacity
+            onPress={() => setShowCoinsScreen(true)}
+            style={styles.coinPill}
+            accessibilityRole="button"
+            accessibilityLabel={`Coins balance ${coins.toLocaleString()}`}
+          >
             <View style={styles.coinDot} />
-
             <Text style={styles.coinText}>{coins.toLocaleString()}</Text>
-
+            {!welcomeBonusClaimed ? (
+              <Text style={styles.upgradeHint}>Upgrade</Text>
+            ) : null}
           </TouchableOpacity>
-
-        ) : (
-
-          <TouchableOpacity onPress={() => setShowCoinsScreen(true)} style={styles.upgradePill}>
-
-            <Crown size={14} color="#fff" />
-
-            <Text style={styles.upgradeText}>Upgrade</Text>
-
-          </TouchableOpacity>
-
-        ))}
+        )}
 
       </View>
 
 
 
+      {activeTab === 'chats' ? (
+        <FlatList
+          style={styles.body}
+          contentContainerStyle={styles.bodyContent}
+          data={chatHistory}
+          keyExtractor={(session) => session.id}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={(
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Recent Chats</Text>
+              {chatHistory.length > 0 ? (
+                <Text style={[styles.emptySub, { textAlign: 'left', marginTop: 4, marginBottom: spacing.sm }]}>
+                  Press & hold a chat to delete
+                </Text>
+              ) : null}
+              {userIdSearchCard}
+            </View>
+          )}
+          ListEmptyComponent={(
+            <View style={styles.emptyChats}>
+              <MessageSquare size={40} color={colors.rose200} />
+              <Text style={styles.emptyTitle}>No chats yet</Text>
+              <Text style={styles.emptySub}>
+                You can chat with many people at once. Chats save automatically — open Chats anytime to switch.
+              </Text>
+              <GradientButton label="Find someone now" onPress={onStartSearching} style={{ marginTop: spacing.md, width: '100%' }} />
+            </View>
+          )}
+          renderItem={({ item: session }) => {
+            const lastMsg = session.messages[session.messages.length - 1];
+            const preview = chatLastPreview(lastMsg);
+            const unread = unreadMap[session.friendId] || 0;
+            const isBlocked = !session.isAiChat && blockedIds.has(session.friendId);
+            const isOnline = !session.isAiChat && !!peerOnlineMap[session.friendId];
+            const dateLabel = formatChatListDate(session.lastMessageAt, lastMsg?.createdAt, session.savedAt);
+            return (
+              <View
+                style={[
+                  styles.chatRow,
+                  shadows.card,
+                  deleteReadyId === session.id && styles.chatRowDeleteReady,
+                ]}
+              >
+                <TouchableOpacity
+                  style={styles.chatRowMain}
+                  onPress={() => {
+                    if (deleteReadyId === session.id) {
+                      setDeleteReadyId(null);
+                      return;
+                    }
+                    setDeleteReadyId(null);
+                    onResumeChat(session);
+                  }}
+                  onLongPress={() => setDeleteReadyId(session.id)}
+                  delayLongPress={450}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.chatAvatarWrap}>
+                    <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.chatAvatar}>
+                      <Text style={styles.chatAvatarText}>{(session.friendName.trim().charAt(0) || '?').toUpperCase()}</Text>
+                    </LinearGradient>
+                    {isOnline ? <View style={styles.chatPresenceDot} /> : null}
+                    {unread > 0 && (
+                      <View style={styles.chatUnreadDot}>
+                        <Text style={styles.chatUnreadDotText}>{unread > 99 ? '99+' : unread}</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.chatRowTop}>
+                      <Text style={[styles.chatName, unread > 0 && styles.chatNameUnread]} numberOfLines={1}>
+                        {session.friendName}
+                      </Text>
+                      {session.isAiChat ? <Text style={styles.aiTag}>AI</Text> : null}
+                      {isBlocked ? (
+                        <Text style={styles.chatBlockedBadge}>Blocked</Text>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.chatPreview, unread > 0 && styles.chatPreviewUnread]} numberOfLines={1}>
+                      {isBlocked ? 'You blocked this user' : preview}
+                    </Text>
+                    {!!dateLabel && (
+                      <Text style={styles.chatDate}>{dateLabel}</Text>
+                    )}
+                  </View>
+                  {deleteReadyId === session.id ? null : unread > 0 && !isBlocked ? (
+                    <View style={styles.chatRowUnreadBadge}>
+                      <Text style={styles.chatRowUnreadText}>{unread > 99 ? '99+' : unread}</Text>
+                    </View>
+                  ) : !isBlocked ? (
+                    <ChevronRight size={16} color={colors.textLight} />
+                  ) : null}
+                </TouchableOpacity>
+                {deleteReadyId === session.id ? (
+                  <TouchableOpacity
+                    style={styles.chatDeleteBtn}
+                    onPress={() => {
+                      setDeleteReadyId(null);
+                      confirmDeleteChat(session);
+                    }}
+                    hitSlop={10}
+                    accessibilityLabel={`Delete chat with ${session.friendName}`}
+                  >
+                    <Trash2 size={18} color={colors.red500} />
+                  </TouchableOpacity>
+                ) : isBlocked ? (
+                  <TouchableOpacity
+                    style={styles.chatUnblockBtn}
+                    onPress={() => {
+                      void handleUnblockFriend(session.friendId, session.friendName);
+                    }}
+                    hitSlop={8}
+                  >
+                    <UserCheck size={14} color={colors.emerald400} />
+                    <Text style={styles.chatUnblockText}>Unblock</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            );
+          }}
+        />
+      ) : (
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
 
         {activeTab === 'explore' && (
@@ -720,32 +1203,41 @@ export default function ExploreScreen({
                 style={[styles.statChip, dailyStatus && !dailyStatus.claimedToday && styles.statChipClaim]}
                 onPress={openStreakInfo}
                 activeOpacity={0.85}
+                disabled={claimingDaily}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  dailyStatus && !dailyStatus.claimedToday
+                    ? `Claim daily reward, ${dailyStatus.nextReward} coins`
+                    : `${streak} day streak`
+                }
               >
 
                 <Star size={14} color={colors.orange400} />
 
                 <Text style={styles.statText}>
-                  {dailyStatus && !dailyStatus.claimedToday
-                    ? `Claim +${dailyStatus.nextReward} coins`
-                    : `${streak} day streak`}
+                  {claimingDaily
+                    ? 'Claiming…'
+                    : dailyStatus && !dailyStatus.claimedToday
+                      ? `Claim +${dailyStatus.nextReward} coins`
+                      : `${streak} day streak`}
                 </Text>
 
               </TouchableOpacity>
 
-              <View style={styles.onlinePill}>
-                <View style={styles.onlineDot} />
-                <Text style={styles.onlinePillText}>
-                  {Math.max(onlineCount, 1).toLocaleString()} online
-                </Text>
-              </View>
+              {typeof onlineCount === 'number' ? (
+                <View style={styles.onlinePill} accessibilityLabel={`${onlineCount} users online`}>
+                  <View style={styles.onlineDot} />
+                  <Text style={styles.onlinePillText}>{onlineCount.toLocaleString()} online</Text>
+                </View>
+              ) : null}
 
             </View>
 
 
 
-            <Text style={styles.sectionTitle}>Find Your Match</Text>
+            <Text style={styles.sectionTitle}>Find someone to talk</Text>
 
-            <Text style={styles.sectionSub}>Someone is waiting to talk — 90 seconds, no pressure.</Text>
+            <Text style={styles.sectionSub}>Chat for 90 seconds. Easy, simple, and private.</Text>
 
 
 
@@ -775,15 +1267,13 @@ export default function ExploreScreen({
 
                 <View style={{ flex: 1 }}>
 
-                  <Text style={styles.privacyTitle}>Safe & private by design</Text>
+                  <Text style={styles.privacyTitle}>Safe and private</Text>
 
-                  <Text style={styles.privacyItem}>• Secure ephemeral chats</Text>
+                  <Text style={styles.privacyItem}>- Chats stay private</Text>
 
-                  <Text style={styles.privacyItem}>• Your identity stays protected</Text>
+                  <Text style={styles.privacyItem}>- Your name stays protected</Text>
 
-                  <Text style={styles.privacyItem}>• Verified real people</Text>
-
-                  <Text style={styles.privacyItem}>• Private — chat on your terms</Text>
+                  <Text style={styles.privacyItem}>- Chat with anonymous people</Text>
 
                 </View>
 
@@ -793,15 +1283,24 @@ export default function ExploreScreen({
 
               <Text style={styles.interestBoxLabel}>Your interests</Text>
               <InterestScrollBox
-                interests={userProfile.interests}
+                interests={editInterests}
                 variant="chips"
                 emptyLabel="No interests selected"
                 style={styles.matchInterestBox}
               />
 
-              <GradientButton label="Start Searching" onPress={onStartSearching} style={styles.searchBtn} />
+              <GradientButton
+                label="Start Searching"
+                onPress={onStartSearching}
+                style={styles.searchBtn}
+                accessibilityLabel="Start Searching"
+              />
 
             </View>
+
+            <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>Find by User ID</Text>
+            <Text style={styles.sectionSub}>Type a User ID to open a chat.</Text>
+            {userIdSearchCard}
 
           </View>
 
@@ -813,41 +1312,61 @@ export default function ExploreScreen({
 
           <View style={styles.section}>
 
+            <AppNotice
+              message={profileNotice?.message || (savedToast ? 'Profile saved successfully' : '')}
+              variant={profileNotice?.variant || 'success'}
+              visible={!!profileNotice || savedToast}
+              onHide={() => { setProfileNotice(null); setSavedToast(false); }}
+              autoHideMs={3200}
+            />
+
             <View style={[styles.profileHero, shadows.card]}>
 
-              <LinearGradient colors={[colors.white, colors.white]} style={styles.profileCover} />
+              <LinearGradient
+                colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.profileCover}
+              >
+                <View style={styles.profileHeaderRow}>
+                  <TouchableOpacity
+                    style={styles.profileAvatarWrap}
+                    onPress={openEditProfile}
+                    activeOpacity={0.85}
+                  >
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={styles.profileAvatarImg} />
+                    ) : (
+                      <View style={styles.profileAvatar}>
+                        <Text style={styles.profileAvatarText}>{(editName.trim().charAt(0) || '?').toUpperCase()}</Text>
+                      </View>
+                    )}
+                    <View style={styles.editPencilBadge}>
+                      <Edit3 size={13} color={colors.textDark} />
+                    </View>
+                  </TouchableOpacity>
 
-              <TouchableOpacity style={styles.profileAvatarWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
-                {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={styles.profileAvatarImg} />
-                ) : (
-                  <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.profileAvatar}>
-                    <Text style={styles.profileAvatarText}>{editName.charAt(0).toUpperCase()}</Text>
-                  </LinearGradient>
-                )}
-                <View style={styles.cameraBadge}>
-                  <Camera size={12} color="#fff" />
+                  <View style={styles.profileIdentity}>
+                    <View style={styles.nameVerifiedRow}>
+                      <Text style={styles.profileName} numberOfLines={1}>{editName}</Text>
+                      {isVerified && (
+                        <View style={styles.profileVerifiedBadge}>
+                          <ShieldCheck size={12} color="#fff" />
+                          <Text style={styles.profileVerifiedText}>Verified</Text>
+                        </View>
+                      )}
+                      {!isVerified && verificationStatus === 'pending' && (
+                        <View style={styles.profilePendingBadge}>
+                          <Text style={styles.profilePendingText}>Pending</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.profileId} numberOfLines={1}>@{userDisplayId}</Text>
+                  </View>
                 </View>
-                <View style={styles.onlineBadge} />
-              </TouchableOpacity>
+              </LinearGradient>
 
-              <View style={styles.nameVerifiedRow}>
-                <Text style={[styles.profileName, { marginTop: 0 }]}>{editName}</Text>
-                {isVerified && (
-                  <View style={styles.profileVerifiedBadge}>
-                    <ShieldCheck size={12} color="#fff" />
-                    <Text style={styles.profileVerifiedText}>Verified</Text>
-                  </View>
-                )}
-                {!isVerified && verificationStatus === 'pending' && (
-                  <View style={styles.profilePendingBadge}>
-                    <Text style={styles.profilePendingText}>Pending</Text>
-                  </View>
-                )}
-              </View>
-
-              <Text style={styles.profileId}>{userDisplayId}</Text>
-
+              <View style={styles.profileBody}>
               <View style={styles.profileMetaRow}>
 
                 <View style={styles.metaPill}><Text style={styles.metaPillText}>{userProfile.age} yrs</Text></View>
@@ -876,6 +1395,16 @@ export default function ExploreScreen({
                 />
               </View>
 
+              <TouchableOpacity
+                style={styles.editProfileTextBtn}
+                onPress={openEditProfile}
+                accessibilityRole="button"
+                accessibilityLabel="Edit profile"
+              >
+                <Edit3 size={14} color={colors.primary} />
+                <Text style={styles.editProfileTextBtnLabel}>Edit profile</Text>
+              </TouchableOpacity>
+
               <View style={styles.profileActions}>
 
                 <TouchableOpacity style={styles.profileActionBtn} onPress={() => setShowCoinsScreen(true)}>
@@ -900,21 +1429,16 @@ export default function ExploreScreen({
 
               </View>
 
-              <View style={styles.profileBtnRow}>
-                {!isVerified && (
+              {!isVerified && (
+                <View style={styles.profileBtnRow}>
                   <GradientButton
                     label={verificationStatus === 'pending' ? 'Review status' : 'Verify'}
                     onPress={() => setShowVerifyScreen(true)}
-                    style={styles.profileBtnHalf}
+                    style={{ flex: 1 }}
                     textStyle={styles.profileBtnText}
                   />
-                )}
-                <GradientButton
-                  label="Update Profile"
-                  onPress={() => setShowEditProfileScreen(true)}
-                  style={!isVerified ? styles.profileBtnHalf : styles.verifyProfileBtn}
-                  textStyle={styles.profileBtnText}
-                />
+                </View>
+              )}
               </View>
 
             </View>
@@ -928,10 +1452,12 @@ export default function ExploreScreen({
                   setVerificationStatus('pending');
                   setIsVerified(false);
                   setAvatarUri(selfieUri);
-                  userProfile.isVerified = false;
-                  userProfile.verificationStatus = 'pending';
-                  userProfile.avatarUri = selfieUri;
-                  onProfileUpdate?.({ ...userProfile, isVerified: false, verificationStatus: 'pending', avatarUri: selfieUri });
+                  onProfileUpdate?.({
+                    ...userProfile,
+                    isVerified: false,
+                    verificationStatus: 'pending',
+                    avatarUri: selfieUri,
+                  });
                 }}
               />
             )}
@@ -942,133 +1468,8 @@ export default function ExploreScreen({
 
 
 
-        {activeTab === 'chats' && (
-
-          <View style={styles.section}>
-
-            <Text style={styles.sectionTitle}>Recent Chats</Text>
-
-            {chatHistory.length === 0 ? (
-
-              <View style={styles.emptyChats}>
-
-                <MessageSquare size={40} color={colors.rose200} />
-
-                <Text style={styles.emptyTitle}>No chats yet</Text>
-
-                <Text style={styles.emptySub}>
-
-                  Chats save automatically after you message someone. Open the Chats tab anytime to continue with a friend.
-
-                </Text>
-
-                <GradientButton label="Find someone now" onPress={onStartSearching} style={{ marginTop: spacing.md, width: '100%' }} />
-
-              </View>
-
-            ) : (
-
-              chatHistory.map((session) => {
-
-                const lastMsg = session.messages[session.messages.length - 1];
-
-                const preview = lastMsg?.text?.slice(0, 60) || 'No messages';
-                const unread = unreadMap[session.friendId] || 0;
-                const isBlocked = !session.isAiChat && blockedIds.has(session.friendId);
-
-                return (
-
-                  <TouchableOpacity
-
-                    key={session.id}
-
-                    style={[styles.chatRow, shadows.card]}
-
-                    onPress={() => onResumeChat(session)}
-
-                    activeOpacity={0.85}
-
-                  >
-
-                    <View style={styles.chatAvatarWrap}>
-                      <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.chatAvatar}>
-
-                        <Text style={styles.chatAvatarText}>{session.friendName.charAt(0)}</Text>
-
-                      </LinearGradient>
-                      {unread > 0 && (
-                        <View style={styles.chatUnreadDot}>
-                          <Text style={styles.chatUnreadDotText}>{unread > 99 ? '99+' : unread}</Text>
-                        </View>
-                      )}
-                    </View>
-
-                    <View style={{ flex: 1 }}>
-
-                      <View style={styles.chatRowTop}>
-
-                        <Text style={[styles.chatName, unread > 0 && styles.chatNameUnread]}>{session.friendName}</Text>
-                        {isBlocked ? (
-                          <Text style={styles.chatBlockedBadge}>Blocked</Text>
-                        ) : !session.isAiChat ? (
-                          <View style={styles.chatOnlineRow}>
-                            <View style={[
-                              styles.chatOnlineDot,
-                              peerOnlineMap[session.friendId] ? styles.chatOnlineDotOn : styles.chatOnlineDotOff,
-                            ]} />
-                            <Text style={styles.chatOnlineText}>
-                              {peerOnlineMap[session.friendId] ? 'Online' : 'Offline'}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                      </View>
-
-                      <Text style={[styles.chatPreview, unread > 0 && styles.chatPreviewUnread]} numberOfLines={1}>
-                        {isBlocked ? 'You blocked this user' : preview}
-                      </Text>
-
-                      <Text style={styles.chatDate}>
-
-                        {new Date(session.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-
-                      </Text>
-
-                    </View>
-
-                    {isBlocked ? (
-                      <TouchableOpacity
-                        style={styles.chatUnblockBtn}
-                        onPress={(e) => {
-                          e.stopPropagation?.();
-                          void handleUnblockFriend(session.friendId, session.friendName);
-                        }}
-                        hitSlop={8}
-                      >
-                        <UserCheck size={14} color={colors.emerald400} />
-                        <Text style={styles.chatUnblockText}>Unblock</Text>
-                      </TouchableOpacity>
-                    ) : unread > 0 ? (
-                      <View style={styles.chatRowUnreadBadge}>
-                        <Text style={styles.chatRowUnreadText}>{unread > 99 ? '99+' : unread}</Text>
-                      </View>
-                    ) : (
-                      <ChevronRight size={16} color={colors.textLight} />
-                    )}
-
-                  </TouchableOpacity>
-
-                );
-
-              })
-
-            )}
-
-          </View>
-
-        )}
-
       </ScrollView>
+      )}
 
 
 
@@ -1076,7 +1477,7 @@ export default function ExploreScreen({
 
         {tabs.map(({ key, label, icon: Icon }) => {
           const chatsUnread = key === 'chats'
-            ? Object.values(unreadMap).reduce((s, n) => s + (Number(n) || 0), 0)
+            ? chatHistory.reduce((s, session) => s + (Number(unreadMap[session.friendId]) || 0), 0)
             : 0;
 
           return (
@@ -1105,7 +1506,7 @@ export default function ExploreScreen({
 
       <Modal visible={showVerifyScreen} animationType="slide" onRequestClose={() => setShowVerifyScreen(false)}>
         <View style={styles.verifyScreen}>
-          <View style={styles.verifyHeader}>
+          <View style={[styles.verifyHeader, { paddingTop: insets.top + spacing.md }]}>
             <TouchableOpacity onPress={() => setShowVerifyScreen(false)} style={styles.verifyBackBtn}>
               <X size={22} color={colors.textGray} />
             </TouchableOpacity>
@@ -1121,10 +1522,12 @@ export default function ExploreScreen({
                 setVerificationStatus('pending');
                 setIsVerified(false);
                 setAvatarUri(selfieUri);
-                userProfile.isVerified = false;
-                userProfile.verificationStatus = 'pending';
-                userProfile.avatarUri = selfieUri;
-                onProfileUpdate?.({ ...userProfile, isVerified: false, verificationStatus: 'pending', avatarUri: selfieUri });
+                onProfileUpdate?.({
+                  ...userProfile,
+                  isVerified: false,
+                  verificationStatus: 'pending',
+                  avatarUri: selfieUri,
+                });
                 setShowVerifyScreen(false);
                 setProfileNotice({
                   message: 'Documents submitted — waiting for admin approval',
@@ -1136,23 +1539,73 @@ export default function ExploreScreen({
         </View>
       </Modal>
 
-      <Modal visible={showEditProfileScreen} animationType="slide" onRequestClose={() => setShowEditProfileScreen(false)}>
-        <View style={styles.verifyScreen}>
-          <View style={styles.verifyHeader}>
-            <TouchableOpacity onPress={() => setShowEditProfileScreen(false)} style={styles.verifyBackBtn}>
+      <Modal visible={showEditProfileScreen} animationType="slide" onRequestClose={() => {
+        if (isEditProfileDirty()) {
+          Alert.alert('Discard changes?', 'You have unsaved profile changes.', [
+            { text: 'Keep editing', style: 'cancel' },
+            { text: 'Discard', style: 'destructive', onPress: discardEditProfile },
+          ]);
+          return;
+        }
+        discardEditProfile();
+      }}>
+        <KeyboardAvoidingView
+          style={styles.verifyScreen}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'android' ? 0 : insets.top}
+        >
+          <View style={[styles.verifyHeader, { paddingTop: insets.top + spacing.md }]}>
+            <TouchableOpacity
+              onPress={() => {
+                if (isEditProfileDirty()) {
+                  Alert.alert('Discard changes?', 'You have unsaved profile changes.', [
+                    { text: 'Keep editing', style: 'cancel' },
+                    { text: 'Discard', style: 'destructive', onPress: discardEditProfile },
+                  ]);
+                  return;
+                }
+                discardEditProfile();
+              }}
+              style={styles.verifyBackBtn}
+            >
               <X size={22} color={colors.textGray} />
             </TouchableOpacity>
             <Text style={styles.verifyTitle}>Update Profile</Text>
             <View style={{ width: 32 }} />
           </View>
-          <ScrollView contentContainerStyle={styles.verifyBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={styles.editProfileBody}
+            contentContainerStyle={styles.editProfileBodyContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
             <Text style={styles.fieldLabel}>Display Name</Text>
             <TextInput
               value={editName}
               onChangeText={setEditName}
-              style={styles.profileInput}
+              style={[styles.profileInput, !canChangeDisplayName && styles.profileInputLocked]}
+              placeholder="Your name"
               placeholderTextColor={colors.textLight}
+              editable={canChangeDisplayName}
             />
+            <Text style={styles.editIdHint}>
+              {canChangeDisplayName
+                ? 'You can change your display name once every 60 days.'
+                : `Display name locked — change available in ${nameChangeDaysLeft} day${nameChangeDaysLeft === 1 ? '' : 's'}.`}
+            </Text>
+
+            <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Username (Talkie ID)</Text>
+            <TextInput
+              value={editUserId}
+              onChangeText={(t) => setEditUserId(sanitizeTalkieIdInput(t))}
+              style={styles.profileInput}
+              placeholder="Choose your unique ID"
+              placeholderTextColor={colors.textLight}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={32}
+            />
+            <Text style={styles.editIdHint}>Letters, numbers, - and _ only · 3–32 characters</Text>
 
             <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Profile Photo</Text>
             <TouchableOpacity style={styles.editPhotoRow} onPress={pickProfilePhoto} activeOpacity={0.85}>
@@ -1160,7 +1613,7 @@ export default function ExploreScreen({
                 <Image source={{ uri: avatarUri }} style={styles.editPhotoThumb} />
               ) : (
                 <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.editPhotoThumb}>
-                  <Text style={styles.editPhotoInitial}>{editName.charAt(0).toUpperCase()}</Text>
+                  <Text style={styles.editPhotoInitial}>{(editName.trim().charAt(0) || '?').toUpperCase()}</Text>
                 </LinearGradient>
               )}
               <Text style={styles.editPhotoHint}>Tap to change photo</Text>
@@ -1172,6 +1625,8 @@ export default function ExploreScreen({
               selected={editInterests}
               maxSelections={5}
               onToggle={toggleInterest}
+              fill
+              style={styles.editInterestsFill}
             />
 
             <GradientButton
@@ -1182,7 +1637,7 @@ export default function ExploreScreen({
                 });
               }}
               disabled={savingProfile}
-              style={{ marginTop: spacing.lg }}
+              style={styles.editSaveBtn}
             />
 
             <AppNotice
@@ -1193,7 +1648,7 @@ export default function ExploreScreen({
               autoHideMs={2800}
             />
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
 
@@ -1247,23 +1702,30 @@ export default function ExploreScreen({
 
 
 
-            <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.sidebarHero}>
-
-              <View style={styles.sidebarAvatar}>
-
-                <Text style={styles.sidebarAvatarText}>{userProfile.fullName.charAt(0).toUpperCase()}</Text>
-
-              </View>
-
-              <View style={{ flex: 1 }}>
-
-                <Text style={styles.sidebarName}>{userProfile.fullName}</Text>
-
-                <Text style={styles.sidebarId}>{userDisplayId}</Text>
-
-              </View>
-
-            </LinearGradient>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => {
+                closeSidebar();
+                setActiveTab('profile');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="View profile"
+            >
+              <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.sidebarHero}>
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={styles.sidebarAvatarImg} />
+                ) : (
+                  <View style={styles.sidebarAvatar}>
+                    <Text style={styles.sidebarAvatarText}>{(userProfile.fullName.trim().charAt(0) || '?').toUpperCase()}</Text>
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.sidebarName} numberOfLines={1}>{userProfile.fullName}</Text>
+                  <Text style={styles.sidebarId} numberOfLines={1}>@{userDisplayId}</Text>
+                </View>
+                <ChevronRight size={18} color={colors.white} />
+              </LinearGradient>
+            </TouchableOpacity>
 
 
 
@@ -1281,33 +1743,55 @@ export default function ExploreScreen({
 
                   <Text style={styles.sidebarItemText}>{item.label}</Text>
 
+                  {'value' in item && item.value ? (
+                    <Text style={styles.sidebarItemValue}>{item.value}</Text>
+                  ) : null}
+
                 </TouchableOpacity>
 
               ))}
 
-
-
-              <TouchableOpacity
-
-                style={[styles.sidebarItem, styles.sidebarLogout]}
-
-                onPress={() => { setShowLogoutModal(true); closeSidebar(); }}
-
-                activeOpacity={0.7}
-
-              >
-
-                <View style={[styles.sidebarIconWrap, { backgroundColor: '#fef2f2' }]}>
-
-                  <LogOut size={18} color={colors.red500} />
-
+              <View style={styles.sidebarThemeBlock}>
+                <View style={styles.sidebarItem}>
+                  <View style={styles.sidebarIconWrap}>
+                    {mode === 'dark'
+                      ? <Moon size={18} color={colors.primary} />
+                      : <Sun size={18} color={colors.primary} />}
+                  </View>
+                  <Text style={styles.sidebarItemText}>Theme</Text>
                 </View>
-
-                <Text style={[styles.sidebarItemText, { color: colors.red500 }]}>Logout</Text>
-
-              </TouchableOpacity>
+                <View style={styles.themeToggleRow}>
+                  <TouchableOpacity
+                    style={[styles.themeToggleBtn, mode === 'light' && styles.themeToggleBtnActive]}
+                    onPress={() => setMode('light')}
+                    activeOpacity={0.85}
+                  >
+                    <Sun size={14} color={mode === 'light' ? colors.white : colors.textGray} />
+                    <Text style={[styles.themeToggleText, mode === 'light' && styles.themeToggleTextActive]}>Light</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.themeToggleBtn, mode === 'dark' && styles.themeToggleBtnActive]}
+                    onPress={() => setMode('dark')}
+                    activeOpacity={0.85}
+                  >
+                    <Moon size={14} color={mode === 'dark' ? colors.white : colors.textGray} />
+                    <Text style={[styles.themeToggleText, mode === 'dark' && styles.themeToggleTextActive]}>Dark</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
             </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.sidebarItem, styles.sidebarLogout]}
+              onPress={() => { setShowLogoutModal(true); closeSidebar(); }}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.sidebarIconWrap, { backgroundColor: mode === 'dark' ? '#2a1518' : '#fef2f2' }]}>
+                <LogOut size={18} color={colors.red500} />
+              </View>
+              <Text style={[styles.sidebarItemText, { color: colors.red500 }]}>Logout</Text>
+            </TouchableOpacity>
 
           </Animated.View>
 
@@ -1316,7 +1800,7 @@ export default function ExploreScreen({
 
 
 
-      <Modal visible={showHowItWorks} transparent animationType="fade">
+      <Modal visible={showHowItWorks} transparent animationType="fade" onRequestClose={() => setShowHowItWorks(false)}>
 
         <View style={styles.modalOverlay}>
 
@@ -1330,13 +1814,13 @@ export default function ExploreScreen({
 
               {[
 
-                'Tap Start Searching to find someone online',
+                'Tap Start Searching to meet someone in the Nest.',
 
-                'Chat for 90 seconds — no personal info needed',
+                'Chat for 90 seconds — keep it simple and private.',
 
-                'If no one is online, AI chat starts automatically',
+                'Like the chat? Choose Safe Zone to keep talking.',
 
-                'Choose Safe Zone to keep talking, or Skip',
+                'You can talk to many people — old chats stay in Chats. Skip only ends that chat.',
 
               ].map((step, i) => (
 
@@ -1362,7 +1846,7 @@ export default function ExploreScreen({
 
 
 
-      <Modal visible={showSettings} transparent animationType="fade">
+      <Modal visible={showSettings} transparent animationType="fade" onRequestClose={() => setShowSettings(false)}>
 
         <View style={styles.modalOverlay}>
 
@@ -1386,23 +1870,9 @@ export default function ExploreScreen({
 
             </View>
 
-            <View style={styles.settingRow}>
-
-              <View style={styles.settingLeft}>
-
-                <Sparkles size={18} color={colors.textGray} />
-
-                <Text style={styles.settingLabel}>Sound effects</Text>
-
-              </View>
-
-              <Switch value={soundOn} onValueChange={setSoundOn} trackColor={{ false: '#e5e7eb', true: colors.rose200 }} thumbColor={soundOn ? colors.primary : '#f4f4f5'} />
-
-            </View>
-
             <TouchableOpacity
               style={styles.settingLinkRow}
-              onPress={() => { void Linking.openURL(PRIVACY_POLICY_URL); }}
+              onPress={() => { void openPrivacyPolicy(); }}
               activeOpacity={0.7}
             >
               <View style={styles.settingLeft}>
@@ -1414,7 +1884,7 @@ export default function ExploreScreen({
 
             <TouchableOpacity
               style={styles.settingLinkRow}
-              onPress={() => { void Linking.openURL(TERMS_OF_SERVICE_URL); }}
+              onPress={() => { void openTermsOfService(); }}
               activeOpacity={0.7}
             >
               <View style={styles.settingLeft}>
@@ -1461,7 +1931,7 @@ export default function ExploreScreen({
 
 
 
-      <Modal visible={showAbout} transparent animationType="fade">
+      <Modal visible={showAbout} transparent animationType="fade" onRequestClose={() => setShowAbout(false)}>
 
         <View style={styles.modalOverlay}>
 
@@ -1477,7 +1947,7 @@ export default function ExploreScreen({
 
             </Text>
 
-            <Text style={styles.versionText}>Version 1.0.0</Text>
+            <Text style={styles.versionText}>Version {APP_VERSION}</Text>
 
             <GradientButton label="Close" onPress={() => setShowAbout(false)} />
 
@@ -1489,7 +1959,7 @@ export default function ExploreScreen({
 
 
 
-      <Modal visible={showDeleteAccountModal} transparent animationType="fade">
+      <Modal visible={showDeleteAccountModal} transparent animationType="fade" onRequestClose={() => { setShowDeleteAccountModal(false); resetDeleteAccountForm(); }}>
 
         <View style={styles.modalOverlay}>
 
@@ -1560,7 +2030,7 @@ export default function ExploreScreen({
 
 
 
-      <Modal visible={showLogoutModal} transparent animationType="fade">
+      <Modal visible={showLogoutModal} transparent animationType="fade" onRequestClose={() => setShowLogoutModal(false)}>
 
         <View style={styles.modalOverlay}>
 
@@ -1600,7 +2070,8 @@ export default function ExploreScreen({
 
 
 
-const styles = StyleSheet.create({
+function createStyles(colors: AppColorPalette) {
+  return StyleSheet.create({
 
   root: { flex: 1, backgroundColor: colors.exploreBg },
 
@@ -1608,9 +2079,9 @@ const styles = StyleSheet.create({
 
     minHeight: 56,
     paddingVertical: 8,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
 
-    borderBottomWidth: 1, borderBottomColor: '#f3f4f6',
+    borderBottomWidth: 1, borderBottomColor: colors.border,
 
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
 
@@ -1659,6 +2130,18 @@ const styles = StyleSheet.create({
 
   upgradeText: { fontSize: 12, fontWeight: '800', color: '#fff' },
 
+  upgradeHint: {
+    fontSize: 10, fontWeight: '800', color: colors.primary,
+    marginLeft: 2, opacity: 0.9,
+  },
+
+  editProfileTextBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 12, marginTop: spacing.sm,
+  },
+
+  editProfileTextBtnLabel: { fontSize: 13, fontWeight: '700', color: colors.primary },
+
   body: { flex: 1 },
 
   bodyContent: { padding: spacing.lg, paddingBottom: 100 },
@@ -1671,20 +2154,20 @@ const styles = StyleSheet.create({
 
     flexDirection: 'row', alignItems: 'center', gap: 6,
 
-    backgroundColor: colors.white, paddingHorizontal: 12, paddingVertical: 8,
+    backgroundColor: colors.card, paddingHorizontal: 12, paddingVertical: 8,
 
-    borderRadius: radius.full, borderWidth: 1, borderColor: '#f3f4f6',
+    borderRadius: radius.full, borderWidth: 1, borderColor: colors.border,
 
   },
 
   statText: { fontSize: 12, fontWeight: '700', color: colors.textDark },
 
-  statChipClaim: { borderWidth: 1, borderColor: colors.orange400, backgroundColor: '#fff7ed' },
+  statChipClaim: { borderWidth: 1, borderColor: colors.orange400, backgroundColor: colors.authBgTop },
 
   onlinePill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#ecfdf5', paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: radius.full, borderWidth: 1, borderColor: '#a7f3d0',
+    backgroundColor: colors.mutedBg, paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: radius.full, borderWidth: 1, borderColor: colors.emerald400,
   },
 
   onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.emerald400 },
@@ -1697,9 +2180,9 @@ const styles = StyleSheet.create({
 
   matchCard: {
 
-    backgroundColor: colors.white, borderRadius: 32, padding: spacing.xl,
+    backgroundColor: colors.card, borderRadius: 32, padding: spacing.xl,
 
-    alignItems: 'center', borderWidth: 1, borderColor: '#fff7ed', marginTop: spacing.sm, overflow: 'hidden',
+    alignItems: 'center', borderWidth: 1, borderColor: colors.rose200, marginTop: spacing.sm, overflow: 'hidden',
 
   },
 
@@ -1717,9 +2200,9 @@ const styles = StyleSheet.create({
 
     flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start',
 
-    backgroundColor: '#f0fdf4', padding: spacing.lg, borderRadius: radius.lg,
+    backgroundColor: colors.mutedBg, padding: spacing.lg, borderRadius: radius.lg,
 
-    borderWidth: 1, borderColor: '#bbf7d0', width: '100%', marginBottom: spacing.md,
+    borderWidth: 1, borderColor: colors.emerald400, width: '100%', marginBottom: spacing.md,
 
   },
 
@@ -1749,31 +2232,43 @@ const styles = StyleSheet.create({
   searchBtn: { marginTop: spacing.lg, width: '100%' },
 
   profileHero: {
-
-    backgroundColor: colors.white, borderRadius: radius.xl, overflow: 'hidden',
-
-    alignItems: 'center', paddingBottom: spacing.lg,
-
+    backgroundColor: colors.card, borderRadius: radius.xl, overflow: 'hidden',
+    paddingBottom: 0,
   },
 
-  profileCover: { width: '100%', height: 120 },
+  profileCover: {
+    width: '100%',
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.lg,
+  },
 
-  profileAvatarWrap: { marginTop: -44, position: 'relative' },
+  profileHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+
+  profileAvatarWrap: { position: 'relative' },
 
   profileAvatar: {
-
-    width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center',
-
-    borderWidth: 4, borderColor: colors.white,
-
+    width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
 
-  profileAvatarText: { fontSize: 32, fontWeight: '800', color: colors.white },
-  profileAvatarImg: { width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: colors.white },
-  cameraBadge: {
+  profileAvatarText: { fontSize: 30, fontWeight: '800', color: colors.white },
+  profileAvatarImg: {
+    width: 84, height: 84, borderRadius: 42,
+    borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)',
+  },
+  editPencilBadge: {
     position: 'absolute', bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: colors.white,
+    backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)',
+    ...shadows.button,
+    shadowOpacity: 0.12,
+    elevation: 2,
   },
   interestEditRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.sm },
   interestEditChip: {
@@ -1785,15 +2280,14 @@ const styles = StyleSheet.create({
   interestEditChipTextActive: { color: colors.white },
 
   onlineBadge: {
-
     position: 'absolute', bottom: 4, right: 4, width: 18, height: 18,
-
     borderRadius: 9, backgroundColor: colors.emerald400, borderWidth: 3, borderColor: colors.white,
-
   },
 
-  profileName: { fontSize: 22, fontWeight: '800', color: colors.textDark, marginTop: spacing.sm },
-  nameVerifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: spacing.sm },
+  profileIdentity: { flex: 1, minWidth: 0, gap: 4 },
+
+  profileName: { fontSize: 22, fontWeight: '800', color: colors.white, flexShrink: 1 },
+  nameVerifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   profileVerifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1805,7 +2299,7 @@ const styles = StyleSheet.create({
   },
   profileVerifiedText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   profilePendingBadge: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: 'rgba(254,243,199,0.95)',
     borderWidth: 1,
     borderColor: '#fde68a',
     paddingHorizontal: 8,
@@ -1814,9 +2308,18 @@ const styles = StyleSheet.create({
   },
   profilePendingText: { color: '#92400e', fontSize: 11, fontWeight: '800' },
 
-  profileId: { fontSize: 13, color: colors.textGray, fontWeight: '600', marginTop: 2 },
+  profileId: { fontSize: 14, color: 'rgba(255,255,255,0.88)', fontWeight: '600' },
 
-  profileMetaRow: { flexDirection: 'row', gap: 8, marginTop: spacing.md, flexWrap: 'wrap', justifyContent: 'center' },
+  profileBody: {
+    width: '100%',
+    paddingBottom: spacing.lg,
+  },
+
+  profileMetaRow: {
+    flexDirection: 'row', gap: 8, marginTop: spacing.md,
+    flexWrap: 'wrap', justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+  },
 
   metaPill: { backgroundColor: colors.exploreBg, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.full },
 
@@ -1880,13 +2383,36 @@ const styles = StyleSheet.create({
   verifyHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.lg, paddingTop: spacing.xxl, paddingBottom: spacing.md,
-    backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.rose200,
+    backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.rose200,
   },
   verifyBackBtn: { padding: 4 },
   verifyTitle: { fontSize: 17, fontWeight: '800', color: colors.textDark },
   verifyBody: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  editProfileBody: {
+    flex: 1,
+  },
+  editProfileBodyContent: {
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+    flexGrow: 1,
+  },
+  editInterestsFill: {
+    flex: 1,
+    marginTop: spacing.xs,
+    minHeight: 180,
+  },
+  editSaveBtn: {
+    marginTop: spacing.md,
+  },
+  editIdHint: {
+    fontSize: 11,
+    color: colors.textLight,
+    fontWeight: '500',
+    marginTop: 6,
+    marginLeft: 2,
+  },
 
-  editCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl },
+  editCard: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.xl },
 
   editHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.md },
 
@@ -1904,6 +2430,10 @@ const styles = StyleSheet.create({
 
   },
 
+  profileInputLocked: {
+    opacity: 0.65,
+  },
+
   savedToast: { color: colors.emerald600, fontWeight: '700', fontSize: 12, marginTop: spacing.sm, textAlign: 'center' },
 
   emptyChats: { alignItems: 'center', padding: spacing.xxl, gap: spacing.md },
@@ -1912,17 +2442,137 @@ const styles = StyleSheet.create({
 
   emptySub: { fontSize: 13, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
 
+  userSearchCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.xl,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+    gap: 10,
+  },
+  userSearchTitle: { fontSize: 14, fontWeight: '800', color: colors.textDark },
+  userSearchHint: { fontSize: 12, color: colors.textLight, lineHeight: 16 },
+  userSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  userSearchInput: {
+    flex: 1,
+    height: 44,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+    paddingHorizontal: spacing.md,
+    fontSize: 14,
+    color: colors.textDark,
+    backgroundColor: colors.rose50,
+  },
+  userSearchInputFull: {
+    width: '100%',
+    height: 48,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.rose200,
+    paddingHorizontal: spacing.md,
+    fontSize: 15,
+    color: colors.textDark,
+    backgroundColor: colors.rose50,
+  },
+  userSearchBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userSearchPayBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  userSearchPayBtnDisabled: { opacity: 0.7 },
+  userSearchPayBtnText: {
+    color: colors.white,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  userSearchError: { fontSize: 12, color: colors.red500, fontWeight: '600', marginTop: 2 },
+  userSearchResult: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+    padding: spacing.sm,
+    borderRadius: radius.lg,
+    backgroundColor: colors.rose50,
+  },
+  userSearchAvatar: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
+  },
+  userSearchAvatarText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  userSearchName: { fontSize: 14, fontWeight: '700', color: colors.textDark },
+  userSearchId: { fontSize: 11, color: colors.textGray, marginTop: 1 },
+  userSearchOnline: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+  userSearchChatBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+  },
+  userSearchChatBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+
   chatRow: {
 
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
 
-    backgroundColor: colors.white, padding: spacing.md, borderRadius: radius.lg, marginBottom: spacing.sm,
+    backgroundColor: colors.card, paddingVertical: spacing.md, paddingLeft: spacing.md, paddingRight: spacing.sm,
+    borderRadius: radius.lg, marginBottom: spacing.sm,
 
+  },
+
+  chatRowDeleteReady: {
+    borderWidth: 1.5,
+    borderColor: colors.rose200,
+    backgroundColor: colors.rose50,
+  },
+
+  chatRowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minWidth: 0,
+  },
+
+  chatDeleteBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.rose50,
   },
 
   chatAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 
   chatAvatarWrap: { position: 'relative' },
+  chatPresenceDot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.emerald400,
+    borderWidth: 2,
+    borderColor: colors.card,
+    zIndex: 2,
+  },
 
   chatUnreadDot: {
     position: 'absolute',
@@ -1967,9 +2617,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: radius.lg,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.mutedBg,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: colors.emerald400,
   },
   chatUnblockText: { fontSize: 11, fontWeight: '700', color: colors.emerald400 },
 
@@ -1977,7 +2627,7 @@ const styles = StyleSheet.create({
 
   chatNameUnread: { fontWeight: '800', color: colors.textDark },
 
-  aiTag: { fontSize: 9, fontWeight: '800', color: '#6366f1', backgroundColor: '#eef2ff', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
+  aiTag: { fontSize: 9, fontWeight: '800', color: colors.purple300, backgroundColor: colors.mutedBg, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
 
   chatPreview: { fontSize: 12, color: colors.textGray, marginTop: 2 },
 
@@ -2001,9 +2651,9 @@ const styles = StyleSheet.create({
 
   tabBar: {
 
-    flexDirection: 'row', backgroundColor: colors.white,
+    flexDirection: 'row', backgroundColor: colors.card,
 
-    borderTopWidth: 1, borderTopColor: '#f3f4f6',
+    borderTopWidth: 1, borderTopColor: colors.border,
 
     paddingBottom: spacing.md, paddingTop: spacing.sm,
 
@@ -2028,7 +2678,7 @@ const styles = StyleSheet.create({
 
   tabUnreadText: { color: '#fff', fontSize: 9, fontWeight: '800' },
 
-  tabLabel: { fontSize: 10, fontWeight: '600', color: colors.textLight },
+  tabLabel: { fontSize: 9, fontWeight: '600', color: colors.textLight, textAlign: 'center', paddingHorizontal: 2 },
 
   tabLabelActive: { color: colors.primary },
 
@@ -2047,7 +2697,7 @@ const styles = StyleSheet.create({
 
     width: SIDEBAR_WIDTH, maxWidth: '82%',
 
-    backgroundColor: colors.white, paddingHorizontal: spacing.lg,
+    backgroundColor: colors.card, paddingHorizontal: spacing.lg,
 
     paddingBottom: spacing.lg,
 
@@ -2063,13 +2713,30 @@ const styles = StyleSheet.create({
 
   sidebarTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark },
 
-  sidebarCloseBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center' },
+  sidebarCloseBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.mutedBg, alignItems: 'center', justifyContent: 'center' },
 
   sidebarHero: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, marginBottom: spacing.lg },
 
   sidebarAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
 
   sidebarAvatarText: { color: colors.white, fontWeight: '800', fontSize: 18 },
+  sidebarAvatarImg: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
+  sidebarEditChip: {
+    width: 30, height: 30, borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  sidebarItemValue: { fontSize: 13, fontWeight: '800', color: colors.primary },
+  sidebarThemeBlock: { marginTop: spacing.sm, marginBottom: spacing.sm },
+  themeToggleRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 4, marginTop: 4 },
+  themeToggleBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, borderRadius: radius.md,
+    backgroundColor: colors.mutedBg, borderWidth: 1, borderColor: colors.border,
+  },
+  themeToggleBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  themeToggleText: { fontSize: 13, fontWeight: '700', color: colors.textGray },
+  themeToggleTextActive: { color: colors.white },
 
   sidebarName: { fontSize: 16, fontWeight: '700', color: colors.white },
 
@@ -2083,11 +2750,11 @@ const styles = StyleSheet.create({
 
   sidebarItemText: { fontSize: 15, fontWeight: '600', color: colors.textDark, flex: 1 },
 
-  sidebarLogout: { marginTop: spacing.md, borderTopWidth: 1, borderTopColor: '#f3f4f6', paddingTop: spacing.md },
+  sidebarLogout: { marginTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md, marginBottom: spacing.sm },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
 
-  modalCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl, width: '100%', maxWidth: 360, alignItems: 'center', gap: spacing.md },
+  modalCard: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.xl, width: '100%', maxWidth: 360, alignItems: 'center', gap: spacing.md },
 
   modalTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark },
 
@@ -2099,7 +2766,7 @@ const styles = StyleSheet.create({
 
   modalActions: { flexDirection: 'row', gap: spacing.md, width: '100%' },
 
-  modalCancel: { flex: 1, height: 48, backgroundColor: '#f3f4f6', borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  modalCancel: { flex: 1, height: 48, backgroundColor: colors.mutedBg, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 
   modalCancelText: { color: colors.textGray, fontWeight: '700' },
 
@@ -2132,7 +2799,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingVertical: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: '#f3f4f6',
+    borderTopColor: colors.border,
     paddingTop: spacing.md,
   },
 
@@ -2144,7 +2811,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 44,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: colors.border,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     fontSize: 14,
@@ -2157,4 +2824,6 @@ const styles = StyleSheet.create({
   versionText: { fontSize: 11, color: colors.textLight, fontWeight: '600' },
 
 });
+}
+
 

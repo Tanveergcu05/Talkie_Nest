@@ -1,6 +1,7 @@
 import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { validateVerificationSubmission } from '../utils/validation.js';
+import { isPhoneVerified } from './otpService.js';
 
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | null;
 
@@ -42,9 +43,22 @@ function toPublicProfile(row: {
 
 export async function submitVerification(
   userId: string,
-  data: { phone: string; idCardBase64: string; selfieBase64: string },
+  data: {
+    phone: string;
+    idCardBase64: string;
+    idCardBackBase64: string;
+    selfieBase64: string;
+  },
 ) {
   const validated = validateVerificationSubmission(data);
+
+  const phoneStatus = await isPhoneVerified(userId);
+  if (!phoneStatus.verified) {
+    throw new Error('Verify your phone number with the OTP code first.');
+  }
+  if (phoneStatus.phone && phoneStatus.phone.replace(/[^\d+]/g, '') !== validated.phone.replace(/[^\d+]/g, '')) {
+    throw new Error('Use the same phone number you verified with OTP.');
+  }
 
   if (useMemoryStore) {
     const user = memoryStore.submitVerification(userId, validated);
@@ -80,10 +94,17 @@ export async function submitVerification(
          verification_status = 'pending',
          verification_phone = $2,
          verification_id_card = $3,
-         verification_selfie = $4,
-         avatar_uri = COALESCE(avatar_uri, $4)
+         verification_id_card_back = $4,
+         verification_selfie = $5,
+         avatar_uri = COALESCE(avatar_uri, $5)
      WHERE id = $1`,
-    [userId, validated.phone, validated.idCardBase64, validated.selfieBase64],
+    [
+      userId,
+      validated.phone,
+      validated.idCardBase64,
+      validated.idCardBackBase64,
+      validated.selfieBase64,
+    ],
   );
 
   return { isVerified: false, verificationStatus: 'pending' as const };

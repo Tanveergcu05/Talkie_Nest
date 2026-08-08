@@ -132,11 +132,13 @@ async function monochromeIconFull(buf, size) {
 
 const outputs = [
   ['logo-mark.png', markPng],
-  ['icon.png', await squareIconFull(fullPng, 1024, 0.56)],
+  // Launcher icons: nest graphic only (no "TalkieNest" wordmark under the logo)
+  ['icon.png', await squareIconFull(markPng, 1024, 0.62)],
+  ['android-icon-foreground.png', await squareIconFull(markPng, 1024, 0.56)],
+  ['android-icon-monochrome.png', await monochromeIconFull(markPng, 1024)],
+  // Unchanged branding surfaces (keep full artwork as before)
   ['splash-icon.png', await squareIconFull(fullPng, 512, 0.56)],
   ['favicon.png', await squareIconFull(fullPng, 192, 0.56)],
-  ['android-icon-foreground.png', await squareIconFull(fullPng, 1024, 0.50)],
-  ['android-icon-monochrome.png', await monochromeIconFull(fullPng, 1024)],
 ];
 
 for (const [name, buf] of outputs) {

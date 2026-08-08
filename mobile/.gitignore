@@ -35,12 +35,16 @@ yarn-error.*
 .env.production
 .env*.local
 
-# Firebase credentials (push notifications)
-google-services.json
+# Firebase iOS plist (Android google-services.json is kept local/untracked for EAS upload)
 GoogleService-Info.plist
 
-# Google Play service account (never commit)
+# Google Play / FCM service accounts (never commit)
 store/google-play-service-account.json
+store/fcm-service-account.json
+*firebase-adminsdk*.json
+store/*.jks
+store/*.p12
+store/keystore-credentials.txt
 
 # typescript
 *.tsbuildinfo

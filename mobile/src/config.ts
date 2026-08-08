@@ -7,7 +7,22 @@ const hostConfig = hostFile as HostConfig;
 const PORT = hostConfig.port || 3000;
 const BAKED_LAN_HOST = hostConfig.host || '';
 const BAKED_USE_HTTPS = hostConfig.useHttps ?? false;
-const ENV_API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || '';
+
+function isUsableApiUrl(url: string | undefined | null): url is string {
+  if (!url) return false;
+  const cleaned = url.replace(/\/$/, '').trim();
+  if (!cleaned) return false;
+  // Placeholder from templates / old .env — never use as the only API host
+  if (/yourdomain\.com/i.test(cleaned)) return false;
+  if (/example\.com/i.test(cleaned)) return false;
+  return true;
+}
+
+const EXTRA_API_URL = (() => {
+  const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
+  const raw = (extra?.apiUrl || process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
+  return isUsableApiUrl(raw) ? raw : '';
+})();
 
 function buildBaseUrl(host: string, port: number, useHttps = false): string {
   const https = useHttps || port === 443;
@@ -32,21 +47,25 @@ function getExpoHost(): string | null {
 }
 
 function candidateBases(): string[] {
-  if (ENV_API_URL) return [ENV_API_URL];
-
-  // Production/preview builds must use EXPO_PUBLIC_API_URL (set in eas.json)
+  // Store/preview builds: only the configured public API URL
   if (IS_STORE_BUILD) {
-    return ENV_API_URL ? [ENV_API_URL] : [];
+    return EXTRA_API_URL ? [EXTRA_API_URL] : [];
   }
 
+  // Dev builds: try configured URL first (LAN for Wi‑Fi APK, localhost for USB),
+  // then USB reverse + baked LAN host as fallbacks.
   const bases: string[] = [];
-  if (BAKED_LAN_HOST) bases.push(buildBaseUrl(BAKED_LAN_HOST, PORT, BAKED_USE_HTTPS));
-  bases.push(buildBaseUrl('localhost', PORT, false));
-  bases.push(buildBaseUrl('127.0.0.1', PORT, false));
+  const push = (url: string) => {
+    if (url && !bases.includes(url)) bases.push(url);
+  };
+
+  if (EXTRA_API_URL) push(EXTRA_API_URL);
+  push(buildBaseUrl('127.0.0.1', PORT, false));
+  push(buildBaseUrl('localhost', PORT, false));
+  if (BAKED_LAN_HOST) push(buildBaseUrl(BAKED_LAN_HOST, PORT, BAKED_USE_HTTPS));
   const expoHost = getExpoHost();
-  if (expoHost && !bases.some((b) => b.includes(expoHost))) {
-    bases.push(buildBaseUrl(expoHost, PORT, false));
-  }
+  if (expoHost) push(buildBaseUrl(expoHost, PORT, false));
+
   return bases;
 }
 
@@ -59,12 +78,27 @@ let resolvedBaseUrl: string | null = null;
 function defaultBaseUrl(): string {
   const bases = candidateBases();
   if (bases[0]) return bases[0];
-  if (IS_STORE_BUILD && ENV_API_URL) return ENV_API_URL;
-  return buildBaseUrl('localhost', PORT, false);
+  if (IS_STORE_BUILD && EXTRA_API_URL) return EXTRA_API_URL;
+  return buildBaseUrl('127.0.0.1', PORT, false);
 }
 
 export function getApiBaseUrl(): string {
   return resolvedBaseUrl ?? defaultBaseUrl();
+}
+
+/** Public page friends can open to install TalkieNest (APK / store). */
+export function getAppDownloadUrl(): string {
+  const override = (process.env.EXPO_PUBLIC_APP_DOWNLOAD_URL || '').replace(/\/$/, '').trim();
+  if (isUsableApiUrl(override)) {
+    return /\/download\/?$/i.test(override) ? override : `${override}/download`;
+  }
+
+  let base = getApiBaseUrl();
+  // Friend's phone cannot open 127.0.0.1 on your PC — use LAN host when available
+  if (/127\.0\.0\.1|localhost/i.test(base) && BAKED_LAN_HOST) {
+    base = buildBaseUrl(BAKED_LAN_HOST, PORT, BAKED_USE_HTTPS);
+  }
+  return `${base.replace(/\/$/, '')}/download`;
 }
 
 export function getWsUrl(): string {
@@ -80,9 +114,7 @@ export async function resolveApiBaseUrl(): Promise<string> {
 
   const bases = candidateBases();
   if (IS_STORE_BUILD && bases.length === 0) {
-    throw new Error(
-      'Production API URL not configured. Set EXPO_PUBLIC_API_URL in eas.json or EAS secrets.',
-    );
+    throw new Error('TalkieNest is temporarily unavailable. Please try again later.');
   }
 
   for (const base of bases) {
@@ -91,7 +123,7 @@ export async function resolveApiBaseUrl(): Promise<string> {
       const isLocal = base.includes('localhost') || base.includes('127.0.0.1');
       const timer = setTimeout(
         () => ctrl.abort(),
-        BAKED_USE_HTTPS || base.startsWith('https') ? 4000 : isLocal ? 2000 : 3000,
+        BAKED_USE_HTTPS || base.startsWith('https') ? 4000 : isLocal ? 2500 : 3500,
       );
       const res = await fetch(`${base}/api/match/online-count`, { signal: ctrl.signal });
       clearTimeout(timer);
@@ -105,9 +137,7 @@ export async function resolveApiBaseUrl(): Promise<string> {
   }
 
   // Do not cache a dead host — caller can retry after server comes up.
-  throw new Error(
-    `Cannot reach TalkieNest server. Start it on your PC (npm run dev) and use the same Wi‑Fi, or USB with npm run phone.`,
-  );
+  throw new Error("Can't connect right now. Check your internet and try again.");
 }
 
 export const API_BASE_URL = defaultBaseUrl();

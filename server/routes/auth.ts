@@ -6,6 +6,7 @@ import { sanitizeError } from '../logging/sanitize.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from '../services/accountService.js';
 import * as authService from '../services/authService.js';
 import * as verificationService from '../services/verificationService.js';
+import * as otpService from '../services/otpService.js';
 import * as pushService from '../services/pushService.js';
 import { deleteUserAccount } from '../services/accountDeletionService.js';
 
@@ -58,19 +59,20 @@ router.get('/me', authMiddleware, async (req, res) => {
 
 router.patch('/me', authMiddleware, async (req, res) => {
   try {
-    const { displayName, fullName, interests, age, gender, avatarUri } = req.body;
+    const { displayName, fullName, interests, age, gender, avatarUri, userId, customUserId } = req.body;
     const result = await authService.updateUserProfile(req.user!.id, {
       displayName: displayName ?? fullName,
       interests,
       age,
       gender,
       avatarUri,
+      userId: userId ?? customUserId,
     });
     res.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Profile update failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Profile update error');
-    const isClientError = /required|maximum|must be|too large|array|interests|display name|age/i.test(msg);
+    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
@@ -99,11 +101,68 @@ router.post('/push-token', authMiddleware, async (req, res) => {
   }
 });
 
+router.post('/verify/phone/send', authMiddleware, verificationRateLimiter, async (req, res) => {
+  try {
+    const result = await otpService.sendVerificationOtp(req.user!.id, String(req.body?.phone || ''));
+    res.json(result);
+  } catch (err) {
+    sendRouteError(res, err, 'Could not send code');
+  }
+});
+
+router.post('/verify/phone/confirm', authMiddleware, verificationRateLimiter, async (req, res) => {
+  try {
+    const result = await otpService.confirmVerificationOtp(req.user!.id, String(req.body?.code || ''));
+    res.json(result);
+  } catch (err) {
+    sendRouteError(res, err, 'Could not verify code');
+  }
+});
+
+/** Firebase Phone Auth — client verifies SMS, then posts Firebase ID token. */
+router.post('/verify/phone/firebase', authMiddleware, verificationRateLimiter, async (req, res) => {
+  try {
+    const result = await otpService.confirmFirebasePhoneAuth(
+      req.user!.id,
+      String(req.body?.idToken || ''),
+    );
+    res.json(result);
+  } catch (err) {
+    sendRouteError(res, err, 'Could not verify phone with Firebase');
+  }
+});
+
+/** Dev/local only: confirm Firebase Console test phone + code without native SMS. */
+router.post('/verify/phone/test-confirm', authMiddleware, verificationRateLimiter, async (req, res) => {
+  try {
+    const result = await otpService.confirmFirebaseTestPhone(
+      req.user!.id,
+      String(req.body?.phone || ''),
+      String(req.body?.code || ''),
+    );
+    res.json(result);
+  } catch (err) {
+    sendRouteError(res, err, 'Could not verify test phone');
+  }
+});
+
+router.get('/verify/phone/status', authMiddleware, async (req, res) => {
+  try {
+    const result = await otpService.isPhoneVerified(req.user!.id);
+    res.json(result);
+  } catch (err) {
+    sendRouteError(res, err, 'Could not load phone status');
+  }
+});
+
 router.post('/verify', authMiddleware, verificationRateLimiter, async (req, res) => {
   try {
-    const { phone, idCardBase64, selfieBase64 } = req.body;
+    const { phone, idCardBase64, idCardBackBase64, selfieBase64 } = req.body;
     const result = await verificationService.submitVerification(req.user!.id, {
-      phone, idCardBase64, selfieBase64,
+      phone,
+      idCardBase64,
+      idCardBackBase64,
+      selfieBase64,
     });
     res.json(result);
   } catch (err) {

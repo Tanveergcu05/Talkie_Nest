@@ -44,7 +44,9 @@ export async function connectSocket(): Promise<Socket> {
     auth: { token },
     autoConnect: true,
     reconnection: true,
-    reconnectionAttempts: 3,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 8000,
   });
 
   connectPromise = connectWithRetry(wsUrl, token, 0);
@@ -83,7 +85,9 @@ function connectWithRetry(wsUrl: string, token: string, attempt: number): Promis
               auth: { token },
               autoConnect: true,
               reconnection: true,
-              reconnectionAttempts: 3,
+              reconnectionAttempts: Infinity,
+              reconnectionDelay: 1000,
+              reconnectionDelayMax: 8000,
             });
             connectPromise = connectWithRetry(nextUrl, token, 1);
             connectPromise.then(resolve).catch(reject);
@@ -136,9 +140,11 @@ export function offSocket(event: string, cb?: EventCallback): void {
   socket?.off(event);
 }
 
-export function emitSocket(event: string, data?: unknown): void {
-  if (!socket?.connected) return;
+/** Returns false if the socket is missing/disconnected (emit was not sent). */
+export function emitSocket(event: string, data?: unknown): boolean {
+  if (!socket?.connected) return false;
   socket.emit(event, data);
+  return true;
 }
 
 export function joinQueue(): void {
@@ -168,9 +174,14 @@ export function sendSocketMessage(
   text: string,
   type?: string,
   replyTo?: { id: string; text: string; sender: 'user' | 'matched' },
-): void {
-  if (!roomId) return;
-  emitSocket('send_message', { roomId, text, type, replyTo });
+  clientTempId?: string,
+): boolean {
+  if (!roomId) return false;
+  return emitSocket('send_message', { roomId, text, type, replyTo, clientTempId });
+}
+
+export function isSocketConnected(): boolean {
+  return !!socket?.connected;
 }
 
 export function emitTyping(roomId: string, active: boolean): void {
@@ -188,20 +199,24 @@ export function sendDecision(roomId: string, decision: 'agree' | 'skip'): void {
   emitSocket('decision', { roomId, decision });
 }
 
-export function sendGift(roomId: string, amount: number): void {
-  if (!roomId) return;
-  emitSocket('send_gift', { roomId, amount });
+export function sendGift(roomId: string, amount: number): boolean {
+  if (!roomId) return false;
+  return emitSocket('send_gift', { roomId, amount });
 }
 
 export function deleteSocketMessage(messageId: string, scope: 'me' | 'everyone'): void {
   emitSocket('delete_message', { messageId, scope });
 }
 
-export function reportUser(reportedUserId: string, chatId: string, reason?: string): Promise<void> {
+export function reportUser(reportedUserId: string, chatId: string, reason: string): Promise<void> {
   return import('./apiClient').then(({ apiFetch }) =>
     apiFetch('/api/chat/report', {
       method: 'POST',
-      body: JSON.stringify({ reportedUserId, chatId, reason }),
+      body: JSON.stringify({
+        reportedUserId,
+        chatId: chatId || undefined,
+        reason,
+      }),
     }),
   );
 }

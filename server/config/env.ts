@@ -47,6 +47,25 @@ export const env = {
   applePrivateKeyPath: process.env.APPLE_PRIVATE_KEY_PATH || '',
   /** Support contact shown in legal pages and Play Store listing. */
   supportEmail: process.env.SUPPORT_EMAIL || 'support@talkienest.com',
+  /**
+   * Minimum mobile app version allowed (semver, e.g. 1.0.1).
+   * Clients below this see a blocking force-update screen. Empty = no force.
+   */
+  minAppVersion: (process.env.MIN_APP_VERSION || '').trim(),
+  /** Latest published app version (informational; optional). */
+  latestAppVersion: (process.env.LATEST_APP_VERSION || process.env.MIN_APP_VERSION || '').trim(),
+  androidStoreUrl: (process.env.ANDROID_STORE_URL || 'https://play.google.com/store/apps/details?id=com.talkienest.app').trim(),
+  iosStoreUrl: (process.env.IOS_STORE_URL || '').trim(),
+  forceUpdateMessage: (process.env.FORCE_UPDATE_MESSAGE || 'A new version of TalkieNest is required. Please update to continue.').trim(),
+  /**
+   * Phone OTP provider: firebase | twilio | dev
+   * firebase = client Firebase Phone Auth + server ID token verify
+   * twilio = server-sent SMS (legacy)
+   * dev = log code to server console
+   */
+  otpProvider: (process.env.OTP_PROVIDER || 'firebase').trim().toLowerCase() as 'firebase' | 'twilio' | 'dev',
+  /** Firebase Admin SDK service account JSON path (phone OTP token verify). */
+  firebaseServiceAccountPath: (process.env.FIREBASE_SERVICE_ACCOUNT_PATH || 'mobile/store/fcm-service-account.json').trim(),
   /** Pino log level: trace | debug | info | warn | error | fatal */
   logLevel: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
   /** Sentry DSN — leave empty to disable error reporting */

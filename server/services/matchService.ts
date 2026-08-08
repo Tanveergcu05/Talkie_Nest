@@ -213,7 +213,12 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
   };
   const redis = getRedis();
   await redis.set(`match:result:${userId}`, JSON.stringify(result), 'EX', 120);
-  await redis.set(`user:busy:${userId}`, '1', 'EX', 600);
+  await redis.set(
+    `chat:ai-peer:${chatId}`,
+    JSON.stringify({ name: aiPeer.name, interests: aiPeer.interests, gender: aiPeer.gender }),
+    'EX',
+    3600,
+  );
   return result;
 }
 
@@ -245,6 +250,12 @@ export async function getOnlineCount(): Promise<number> {
   return redis.scard(KEYS.onlineUsers);
 }
 
+export async function getOnlineUserIds(): Promise<string[]> {
+  if (useMemoryStore) return memoryStore.getOnlineUserIds();
+  const redis = getRedis();
+  return redis.smembers(KEYS.onlineUsers);
+}
+
 export async function getFreeUserIds(): Promise<string[]> {
   if (useMemoryStore) return memoryStore.getFreeUserIds();
   const redis = getRedis();
@@ -255,6 +266,56 @@ export async function getFreeUserIds(): Promise<string[]> {
     if (!busy) free.push(id);
   }
   return free;
+}
+
+export type OnlinePreviewUser = {
+  id: string;
+  userId: string;
+  displayName: string;
+  gender: string;
+  label: 'boy' | 'girl' | 'other';
+  age: number;
+  online: true;
+};
+
+function genderLabel(gender?: string | null): 'boy' | 'girl' | 'other' {
+  const g = (gender || '').toLowerCase();
+  if (g === 'male') return 'boy';
+  if (g === 'female') return 'girl';
+  return 'other';
+}
+
+/** Top N online users for searching HUD (excludes self + blocked). */
+export async function getOnlinePreview(
+  viewerId: string,
+  limit = 20,
+): Promise<OnlinePreviewUser[]> {
+  const capped = Math.min(Math.max(limit, 1), 20);
+  const onlineIds = await getOnlineUserIds();
+  const candidates = onlineIds.filter((id) => id !== viewerId);
+  // Shuffle lightly so list feels live
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+
+  const out: OnlinePreviewUser[] = [];
+  for (const id of candidates) {
+    if (out.length >= capped) break;
+    if (await isBlockedEitherWay(viewerId, id)) continue;
+    const row = await getUserRowById(id);
+    if (!row) continue;
+    out.push({
+      id: row.id,
+      userId: row.user_id,
+      displayName: row.display_name,
+      gender: row.gender || 'Non-binary',
+      label: genderLabel(row.gender),
+      age: row.age || 18,
+      online: true,
+    });
+  }
+  return out;
 }
 
 export async function setUserOnline(userId: string, socketId: string): Promise<void> {

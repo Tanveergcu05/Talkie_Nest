@@ -6,6 +6,7 @@ import UsersPage from './pages/UsersPage';
 import ReportsPage from './pages/ReportsPage';
 import TransactionsPage from './pages/TransactionsPage';
 import VerificationsPage from './pages/VerificationsPage';
+import SettingsPage from './pages/SettingsPage';
 import AuditPage from './pages/AuditPage';
 import { adminApi, getStoredAdminKey, clearStoredAdminKey } from './api';
 import type { AdminPage, AdminStats, AdminUser, AdminReport, AdminTransaction, AdminAuditEntry } from './types';
@@ -90,6 +91,7 @@ export default function AdminApp() {
       {page === 'verifications' && (
         <VerificationsPage adminKey={adminKey} users={verifications} onRefresh={() => loadData(adminKey)} />
       )}
+      {page === 'settings' && <SettingsPage adminKey={adminKey} />}
       {page === 'audit' && <AuditPage entries={auditEntries} />}
     </AdminLayout>
   );

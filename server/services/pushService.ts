@@ -76,6 +76,12 @@ async function sendExpoPush(
         data: message.data ?? {},
         sound: 'default',
         priority: 'high',
+        channelId:
+          typeof message.data?.type === 'string' && message.data.type === 'new_message'
+            ? 'messages'
+            : typeof message.data?.type === 'string'
+              ? message.data.type
+              : 'default',
       }),
     });
     if (!res.ok) return false;

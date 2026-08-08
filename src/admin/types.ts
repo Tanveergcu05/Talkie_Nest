@@ -5,6 +5,29 @@ export interface AdminStats {
   flaggedUsers: number;
   totalReports: number;
   totalMessages: number;
+  pendingVerifications: number;
+}
+
+export interface AdminAppSettings {
+  minAppVersion: string;
+  latestAppVersion: string;
+  forceUpdateMessage: string;
+  androidStoreUrl: string;
+  iosStoreUrl: string;
+}
+
+export interface AdminAppConfig {
+  minVersion: string;
+  latestVersion: string;
+  forceUpdateEnabled: boolean;
+  androidStoreUrl: string;
+  iosStoreUrl: string;
+  message: string;
+  otpProvider: string;
+  firebaseReady: boolean;
+  settings: AdminAppSettings;
+  coinProducts: { productId: string; coins: number; fallbackPrice: string }[];
+  envDefaults: AdminAppSettings;
 }
 
 export interface AdminUser {
@@ -92,4 +115,11 @@ export interface AdminAuditEntry {
   createdAt: string;
 }
 
-export type AdminPage = 'dashboard' | 'users' | 'reports' | 'transactions' | 'verifications' | 'audit';
+export type AdminPage =
+  | 'dashboard'
+  | 'users'
+  | 'reports'
+  | 'transactions'
+  | 'verifications'
+  | 'settings'
+  | 'audit';

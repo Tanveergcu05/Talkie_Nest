@@ -16,20 +16,23 @@ interface Props {
 
 export default function ChatSelectionBar({ count, theme, onCancel, onInfo, onReply, onDelete }: Props) {
   const insets = useSafeAreaInsets();
+  const iconColor = theme.titleText;
+  const mutedIcon = theme.mutedText;
+
   return (
     <View style={[styles.header, { backgroundColor: theme.header, borderBottomColor: theme.border, paddingTop: insets.top }]}>
       <TouchableOpacity onPress={onCancel} style={styles.iconBtn} hitSlop={8}>
-        <ArrowLeft size={20} color={colors.textGray} />
+        <ArrowLeft size={20} color={iconColor} />
       </TouchableOpacity>
       <Text style={[styles.count, { color: theme.titleText }]}>{count}</Text>
       <View style={styles.actions}>
         {onReply && (
           <TouchableOpacity onPress={onReply} style={styles.iconBtn} hitSlop={8} disabled={count !== 1}>
-            <Reply size={20} color={count === 1 ? colors.textGray : '#4b5563'} />
+            <Reply size={20} color={count === 1 ? iconColor : mutedIcon} />
           </TouchableOpacity>
         )}
         <TouchableOpacity onPress={onInfo} style={styles.iconBtn} hitSlop={8} disabled={count !== 1}>
-          <Info size={20} color={count === 1 ? colors.textGray : '#4b5563'} />
+          <Info size={20} color={count === 1 ? iconColor : mutedIcon} />
         </TouchableOpacity>
         <TouchableOpacity onPress={onDelete} style={styles.iconBtn} hitSlop={8}>
           <Trash2 size={20} color={colors.red400} />

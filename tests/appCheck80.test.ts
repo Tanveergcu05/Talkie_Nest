@@ -876,7 +876,7 @@ describe('TalkieNest App Check — 80 cases', () => {
 
   it('TC79 validateVerificationSubmission + password policy', () => {
     expect(() =>
-      validateVerificationSubmission({ phone: 'bad', idCardBase64: 'x', selfieBase64: 'y' }),
+      validateVerificationSubmission({ phone: 'bad', idCardBase64: 'x', idCardBackBase64: 'x', selfieBase64: 'y' }),
     ).toThrow();
     expect(() =>
       validateVerificationSubmission({

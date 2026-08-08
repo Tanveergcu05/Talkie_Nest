@@ -36,6 +36,10 @@ interface AuthResponse {
 
     avatarUri?: string;
 
+    displayNameChangedAt?: string | null;
+
+    displayNameChangeDaysLeft?: number;
+
   };
 
 }
@@ -71,6 +75,10 @@ function toProfile(u: AuthResponse['user']): UserProfile {
     verificationStatus: u.verificationStatus ?? null,
 
     avatarUri: u.avatarUri,
+
+    displayNameChangedAt: u.displayNameChangedAt ?? null,
+
+    displayNameChangeDaysLeft: u.displayNameChangeDaysLeft ?? 0,
 
   };
 
@@ -157,6 +165,8 @@ export async function updateProfile(data: {
   gender?: string;
 
   avatarUri?: string;
+
+  userId?: string;
 
 }): Promise<UserProfile> {
 

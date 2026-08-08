@@ -29,10 +29,13 @@
 - [ ] Health check passing: `https://api.yourdomain.com/health`
 - [ ] Privacy page: `https://api.yourdomain.com/privacy-policy`
 
-## Before Production Track
-- [ ] Google Play products created: `coins_500`, `coins_1200`, `coins_3000`
-- [ ] Server `GOOGLE_PLAY_SERVICE_ACCOUNT_PATH` configured for receipt verification
+## Before Production Track (Coins / Play IAP)
+- [ ] Google Play consumables created (same IDs): `coins_500`, `coins_1200`, `coins_3000`
+- [ ] Activate products for package `com.talkienest.app`
+- [ ] Server `GOOGLE_PLAY_SERVICE_ACCOUNT_PATH` (or JSON) configured — Android Publisher access
 - [ ] License testers added in Play Console for sandbox payment test
+- [ ] Internal/closed track build (not Expo Go) — Buy Coins shows live Play prices
 - [ ] Real payments verified: one receipt credits coins only once
+- [ ] Other payment methods (JazzCash etc.) — later; app uses Google Play only for now
 - [ ] Push notifications (Phase 5) if using invites
 - [ ] Support email monitored

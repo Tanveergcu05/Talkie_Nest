@@ -30,6 +30,7 @@ import adminRoutes from './routes/admin.js';
 
 import healthRoutes from './routes/health.js';
 import legalRoutes from './routes/legal.js';
+import appConfigRoutes from './routes/appConfig.js';
 
 import { globalErrorHandler } from './middleware/errors.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
@@ -129,6 +130,8 @@ export async function createAppServer() {
   app.use(healthRoutes);
   app.use(legalRoutes);
 
+  app.use('/api/app', appConfigRoutes);
+
   app.use('/api/auth', authRoutes);
 
   app.use('/api/match', matchRoutes);
@@ -145,6 +148,33 @@ export async function createAppServer() {
   });
 
   setupSockets(io);
+
+  // Local-only: share Wi-Fi testing APK to phones on the same LAN
+  if (env.nodeEnv !== 'production') {
+    const apkFile = path.join(process.cwd(), 'TalkieNest-wifi.apk');
+    app.get('/download/TalkieNest-wifi.apk', (_req, res) => {
+      res.download(apkFile, 'TalkieNest-wifi.apk', (err) => {
+        if (err && !res.headersSent) {
+          res.status(404).type('text').send('TalkieNest-wifi.apk not found. Build it first.');
+        }
+      });
+    });
+    app.get(['/download', '/download/'], (_req, res) => {
+      res.type('html').send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>TalkieNest APK</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:2rem;background:#fffaf9;color:#1f2937}
+a.btn{display:inline-block;margin-top:1rem;padding:1rem 1.4rem;background:#e11d48;color:#fff;text-decoration:none;border-radius:12px;font-weight:700}
+p{line-height:1.5;color:#4b5563}
+</style></head><body>
+<h1>TalkieNest install</h1>
+<p>Same Wi‑Fi as PC required. Tap below to download APK, then Install.</p>
+<a class="btn" href="/download/TalkieNest-wifi.apk">Download TalkieNest-wifi.apk</a>
+</body></html>`);
+    });
+  }
 
   if (env.nodeEnv !== 'production') {
 

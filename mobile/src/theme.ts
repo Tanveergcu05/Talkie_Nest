@@ -1,4 +1,46 @@
-﻿export const colors = {
+﻿export type AppColorPalette = {
+  primary: string;
+  primaryDark: string;
+  primaryLight: string;
+  accent: string;
+  textDark: string;
+  textGray: string;
+  textLight: string;
+  /** Literal white — text/icons on primary buttons */
+  white: string;
+  /** Screen / card surface (theme-aware) */
+  card: string;
+  /** Subtle borders / dividers */
+  border: string;
+  /** Muted chip / icon well background */
+  mutedBg: string;
+  welcomeBgTop: string;
+  welcomeBgMid: string;
+  welcomeBgBottom: string;
+  authBgTop: string;
+  authBgMid: string;
+  authBgBottom: string;
+  exploreBg: string;
+  emerald400: string;
+  emerald600: string;
+  chatBg: string;
+  chatHeader: string;
+  chatBorder: string;
+  chatBubblePeer: string;
+  chatInputBg: string;
+  darkCard: string;
+  rose50: string;
+  rose100: string;
+  rose200: string;
+  orange400: string;
+  yellow400: string;
+  red400: string;
+  red500: string;
+  purple300: string;
+  cyan300: string;
+};
+
+export const lightColors: AppColorPalette = {
   primary: '#ff4c62',
   primaryDark: '#ff4260',
   primaryLight: '#ff6050',
@@ -7,6 +49,9 @@
   textGray: '#6b7280',
   textLight: '#9ca3af',
   white: '#ffffff',
+  card: '#ffffff',
+  border: '#f3f4f6',
+  mutedBg: '#f3f4f6',
   welcomeBgTop: '#fffaf9',
   welcomeBgMid: '#fff5f4',
   welcomeBgBottom: '#ffeceb',
@@ -32,6 +77,47 @@
   purple300: '#c4b5fd',
   cyan300: '#67e8f9',
 };
+
+export const darkColors: AppColorPalette = {
+  primary: '#ff4c62',
+  primaryDark: '#ff4260',
+  primaryLight: '#ff6050',
+  accent: '#ff5252',
+  textDark: '#f3f4f6',
+  textGray: '#9ca3af',
+  textLight: '#6b7280',
+  white: '#ffffff',
+  card: '#111722',
+  border: '#1b2536',
+  mutedBg: '#1a2333',
+  welcomeBgTop: '#0b0f17',
+  welcomeBgMid: '#0f141f',
+  welcomeBgBottom: '#121826',
+  authBgTop: '#0b0f17',
+  authBgMid: '#0f141f',
+  authBgBottom: '#121826',
+  exploreBg: '#0b0f17',
+  emerald400: '#34d399',
+  emerald600: '#34d399',
+  chatBg: '#0b0f17',
+  chatHeader: '#111722',
+  chatBorder: '#1b2536',
+  chatBubblePeer: '#18202d',
+  chatInputBg: '#1a2333',
+  darkCard: '#18202d',
+  rose50: '#1a1520',
+  rose100: '#241820',
+  rose200: '#3a2430',
+  orange400: '#fb923c',
+  yellow400: '#fbbf24',
+  red400: '#f87171',
+  red500: '#ef4444',
+  purple300: '#c4b5fd',
+  cyan300: '#67e8f9',
+};
+
+/** Default light palette for modules that still import statically */
+export const colors = lightColors;
 
 export const spacing = {
   xs: 4,

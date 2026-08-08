@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  LayoutDashboard, Users, Flag, Coins, ShieldCheck, ScrollText,
+  LayoutDashboard, Users, Flag, Coins, ShieldCheck, ScrollText, Settings,
   LogOut, RefreshCw, Menu,
 } from 'lucide-react';
 import type { AdminPage } from '../types';
@@ -11,6 +11,7 @@ const NAV: { id: AdminPage; label: string; icon: React.ElementType }[] = [
   { id: 'reports', label: 'Reports', icon: Flag },
   { id: 'transactions', label: 'Purchases', icon: Coins },
   { id: 'verifications', label: 'Verifications', icon: ShieldCheck },
+  { id: 'settings', label: 'Settings', icon: Settings },
   { id: 'audit', label: 'Audit Log', icon: ScrollText },
 ];
 

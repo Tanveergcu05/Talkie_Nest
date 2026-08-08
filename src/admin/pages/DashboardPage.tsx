@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, Wifi, MessageSquare, Flag, AlertTriangle, MessagesSquare } from 'lucide-react';
+import { Users, Wifi, MessageSquare, Flag, AlertTriangle, MessagesSquare, ShieldCheck } from 'lucide-react';
 import { StatCard } from '../components/AdminLayout';
 import type { AdminStats } from '../types';
 
@@ -14,6 +14,7 @@ export default function DashboardPage({ stats }: { stats: AdminStats | null }) {
         <StatCard label="Active Chats" value={stats.activeChats} color="text-blue-400" />
         <StatCard label="Flagged Users" value={stats.flaggedUsers} color="text-red-400" />
         <StatCard label="Total Reports" value={stats.totalReports} color="text-amber-400" />
+        <StatCard label="Pending Verifications" value={stats.pendingVerifications ?? 0} color="text-amber-300" />
         <StatCard label="Total Messages" value={stats.totalMessages} />
       </div>
 
@@ -46,7 +47,8 @@ export default function DashboardPage({ stats }: { stats: AdminStats | null }) {
           </h3>
           <div className="grid grid-cols-2 gap-2 text-sm">
             {[
-              { icon: Flag, label: 'Review Reports', hint: `${stats.totalReports} pending` },
+              { icon: Flag, label: 'Review Reports', hint: `${stats.totalReports} total` },
+              { icon: ShieldCheck, label: 'Pending Verifications', hint: `${stats.pendingVerifications ?? 0} awaiting admin` },
               { icon: Wifi, label: 'Monitor Online', hint: `${stats.onlineUsers} users` },
               { icon: MessageSquare, label: 'Active Chats', hint: `${stats.activeChats} rooms` },
               { icon: MessagesSquare, label: 'Messages', hint: `${stats.totalMessages} total` },

@@ -23,7 +23,8 @@
         "simulator": true
       },
       "env": {
-        "APP_VARIANT": "development"
+        "APP_VARIANT": "development",
+        "GOOGLE_SERVICES_JSON": "./google-services.json"
       }
     },
     "preview": {
@@ -35,9 +36,7 @@
       },
       "env": {
         "APP_VARIANT": "preview",
-        "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com",
-        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy",
-        "EXPO_PUBLIC_TERMS_OF_SERVICE_URL": "https://api.yourdomain.com/terms-of-service",
+        "EXPO_PUBLIC_API_URL": "http://192.168.100.120:3000",
         "EXPO_PUBLIC_SUPPORT_EMAIL": "support@talkienest.com",
         "GOOGLE_SERVICES_JSON": "./google-services.json"
       }
@@ -55,9 +54,6 @@
       },
       "env": {
         "APP_VARIANT": "production",
-        "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com",
-        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy",
-        "EXPO_PUBLIC_TERMS_OF_SERVICE_URL": "https://api.yourdomain.com/terms-of-service",
         "EXPO_PUBLIC_SUPPORT_EMAIL": "support@talkienest.com",
         "GOOGLE_SERVICES_JSON": "./google-services.json"
       }

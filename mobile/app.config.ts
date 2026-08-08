@@ -12,6 +12,12 @@ export default ({ config }: ConfigContext) => ({
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
+  updates: {
+    url: 'https://u.expo.dev/6d894ec8-8d21-4e8d-8eca-b7b6123abc8e',
+  },
+  runtimeVersion: {
+    policy: 'appVersion',
+  },
   splash: {
     image: './assets/splash-icon.png',
     resizeMode: 'contain',
@@ -40,11 +46,10 @@ export default ({ config }: ConfigContext) => ({
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     package: 'com.talkienest.app',
-    // FCM credentials for push notifications (required in production builds).
-    // Set GOOGLE_SERVICES_JSON to the file path, e.g. ./google-services.json
-    ...(process.env.GOOGLE_SERVICES_JSON
-      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
-      : {}),
+    // Always bundle Firebase config for Phone Auth + FCM (dev/preview/prod).
+    googleServicesFile:
+      process.env.GOOGLE_SERVICES_JSON
+      || './google-services.json',
     predictiveBackGestureEnabled: false,
     softwareKeyboardLayoutMode: 'pan',
     permissions: [
@@ -61,11 +66,22 @@ export default ({ config }: ConfigContext) => ({
     favicon: './assets/favicon.png',
   },
   plugins: [
+    '@react-native-firebase/app',
+    '@react-native-firebase/auth',
+    'expo-dev-client',
     // react-native-iap v15 has no Expo config plugin — native module is autolinked
     'expo-sharing',
     'expo-video',
     'expo-secure-store',
     'expo-status-bar',
+    [
+      'expo-splash-screen',
+      {
+        backgroundColor: '#fffaf9',
+        image: './assets/splash-icon.png',
+        imageWidth: 200,
+      },
+    ],
     [
       'expo-notifications',
       {
@@ -78,16 +94,30 @@ export default ({ config }: ConfigContext) => ({
     [
       'expo-build-properties',
       {
+        ios: {
+          useFrameworks: 'static',
+          forceStaticLinking: [
+            'RNFBApp',
+            'RNFBAuth',
+          ],
+        },
         android: {
           compileSdkVersion: 36,
           targetSdkVersion: 35,
           minSdkVersion: 24,
           buildToolsVersion: '36.0.0',
-          usesCleartextTraffic: !isStoreBuild,
+          // Must stay aligned with react-native; local builds use C:\Android\Sdk (no spaces).
+          ndkVersion: '27.1.12297006',
+          // Allow HTTP for development + local preview APKs (LAN/USB). HTTPS-only in production.
+          usesCleartextTraffic: !isProduction,
         },
       },
     ],
   ],
+  androidStatusBar: {
+    backgroundColor: '#fffaf9',
+    barStyle: 'dark-content',
+  },
   extra: {
     appVariant: variant,
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
@@ -97,8 +127,11 @@ export default ({ config }: ConfigContext) => ({
     billingTestMode: process.env.EXPO_PUBLIC_BILLING_TEST_MODE === 'true'
       || process.env.EXPO_PUBLIC_BILLING_TEST_MODE === '1',
     eas: {
-      projectId: process.env.EAS_PROJECT_ID ?? config.extra?.eas?.projectId,
+      projectId:
+        process.env.EAS_PROJECT_ID
+        ?? config.extra?.eas?.projectId
+        ?? '6d894ec8-8d21-4e8d-8eca-b7b6123abc8e',
     },
   },
-  owner: process.env.EXPO_OWNER,
+  owner: process.env.EXPO_OWNER ?? 'adeel90',
 });

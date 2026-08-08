@@ -34,9 +34,11 @@ describe('security hardening', () => {
       interests: ['Art'],
       passwordHash: hashPassword('pass1234'),
     });
+    memoryStore.markPhoneVerified(user.id, '+12025551234');
     const result = await submitVerification(user.id, {
       phone: '+12025551234',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     });
     expect(result.isVerified).toBe(false);
@@ -54,7 +56,7 @@ describe('security hardening', () => {
     expect(() => validateVerificationSubmission({ phone: '123', idCardBase64: SAMPLE_IMAGE, selfieBase64: SAMPLE_IMAGE }))
       .toThrow(/phone/i);
     expect(() => validateVerificationSubmission({ phone: '+12025551234', idCardBase64: '', selfieBase64: SAMPLE_IMAGE }))
-      .toThrow(/ID card/i);
+      .toThrow(/front of your ID card/i);
   });
 
   it('isChatParticipant restricts room access to chat members', () => {

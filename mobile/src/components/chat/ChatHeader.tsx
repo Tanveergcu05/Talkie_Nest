@@ -4,11 +4,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, MoreVertical, ShieldCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
-import { ChatTheme } from '../../theme/chatThemes';
+import { ChatTheme, isLightChatTheme } from '../../theme/chatThemes';
 import { formatTimer } from '../../utils/matchUtils';
 
 interface Props {
   friendName: string;
+  /** Talkie ID shown under the display name */
+  talkieId?: string;
   avatarUri?: string;
   secondsLeft: number;
   isSafeZone: boolean;
@@ -26,6 +28,7 @@ interface Props {
 
 export default function ChatHeader({
   friendName,
+  talkieId,
   avatarUri,
   secondsLeft,
   isSafeZone,
@@ -42,6 +45,7 @@ export default function ChatHeader({
   const urgent = !isSafeZone && secondsLeft <= 15;
   const initial = friendName.trim().charAt(0).toUpperCase() || '?';
   const unreadLabel = otherUnreadCount > 99 ? '99+' : String(otherUnreadCount);
+  const showTalkieId = !!talkieId && talkieId !== friendName;
 
   return (
     <View style={[
@@ -68,13 +72,16 @@ export default function ChatHeader({
         disabled={!onPressName}
         activeOpacity={0.75}
       >
-        {avatarUri ? (
-          <Image source={{ uri: avatarUri }} style={styles.avatar} />
-        ) : (
-          <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </LinearGradient>
-        )}
+        <View style={styles.avatarWrap}>
+          {avatarUri ? (
+            <Image source={{ uri: avatarUri }} style={styles.avatar} />
+          ) : (
+            <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.avatar}>
+              <Text style={styles.avatarText}>{initial}</Text>
+            </LinearGradient>
+          )}
+          {peerOnline === true && <View style={styles.onlineBadge} />}
+        </View>
 
         <View style={styles.nameCol}>
           <View style={styles.nameRow}>
@@ -86,19 +93,19 @@ export default function ChatHeader({
               </View>
             )}
           </View>
+          {showTalkieId ? (
+            <Text style={styles.talkieId} numberOfLines={1}>{talkieId}</Text>
+          ) : null}
           {peerOnline !== undefined && (
-            <View style={styles.statusRow}>
-              <View style={[styles.liveDot, peerOnline === false && styles.offlineDot]} />
-              <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>
-                {peerOnline ? 'Online' : 'Offline'}
-              </Text>
-            </View>
+            <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>
+              {peerOnline ? 'Online' : 'Offline'}
+            </Text>
           )}
         </View>
       </TouchableOpacity>
 
       {!isSafeZone && (
-        <View style={[styles.timerBadge, urgent && styles.timerUrgent, theme.id === 'nest' && styles.timerBadgeLight]}>
+        <View style={[styles.timerBadge, urgent && styles.timerUrgent, isLightChatTheme(theme) && styles.timerBadgeLight]}>
           <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
           <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
             {formatTimer(secondsLeft)}
@@ -156,6 +163,11 @@ const styles = StyleSheet.create({
     gap: 10,
     minWidth: 0,
   },
+  avatarWrap: {
+    position: 'relative',
+    width: 40,
+    height: 40,
+  },
   avatar: {
     width: 40,
     height: 40,
@@ -164,12 +176,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  onlineBadge: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.emerald400,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
   nameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   friendName: {
     fontSize: 16,
     fontWeight: '700',
     flexShrink: 1,
+  },
+  talkieId: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textLight,
+    marginTop: 1,
   },
   verifiedBadge: {
     flexDirection: 'row',
@@ -186,10 +215,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
   },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.emerald400 },
-  offlineDot: { backgroundColor: '#6b7280' },
-  statusText: { fontSize: 12, fontWeight: '600' },
+  statusText: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   onlineText: { color: colors.emerald400 },
   offlineText: { color: '#9ca3af' },
   timerBadge: {

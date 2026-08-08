@@ -1,27 +1,59 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Clock3 } from 'lucide-react-native';
 import { colors, spacing, radius } from '../../theme';
+import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 
 interface Props {
   visible: boolean;
   round: number;
+  theme?: ChatTheme;
   onYes: () => void;
   onNo: () => void;
 }
 
-export default function ExtensionPromptModal({ visible, round, onYes, onNo }: Props) {
-  const remaining = Math.max(0, 2 - round);
+const MAX_EXTENSIONS = 2;
+
+export default function ExtensionPromptModal({
+  visible, round, theme = DEFAULT_CHAT_THEME, onYes, onNo,
+}: Props) {
+  const [busy, setBusy] = useState(false);
+  // After accepting this prompt, how many extensions remain
+  const remaining = Math.max(0, MAX_EXTENSIONS - (round + 1));
+  const isDark = theme.mode === 'dark';
+
+  useEffect(() => {
+    if (!visible) setBusy(false);
+  }, [visible]);
+
+  const pressYes = () => {
+    if (busy) return;
+    setBusy(true);
+    onYes();
+  };
+
+  const pressNo = () => {
+    if (busy) return;
+    setBusy(true);
+    onNo();
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={pressNo}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[
+          styles.card,
+          {
+            backgroundColor: isDark ? theme.peerBubble : colors.white,
+            borderColor: isDark ? theme.border : colors.rose200,
+          },
+        ]}>
           <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.iconWrap}>
             <Clock3 size={26} color="#fff" />
           </LinearGradient>
-          <Text style={styles.title}>Need more time?</Text>
-          <Text style={styles.sub}>
+          <Text style={[styles.title, { color: theme.titleText }]}>Need more time?</Text>
+          <Text style={[styles.sub, { color: theme.mutedText }]}>
             {round === 0
               ? 'Your first 90 seconds are up. Add 5 more minutes to keep chatting?'
               : `Extension ${round} of 2 is ending. Add another 5 minutes?`}
@@ -32,10 +64,27 @@ export default function ExtensionPromptModal({ visible, round, onYes, onNo }: Pr
               : 'This is your last extension'}
           </Text>
           <View style={styles.row}>
-            <TouchableOpacity style={styles.noBtn} onPress={onNo} activeOpacity={0.85}>
-              <Text style={styles.noText}>Leave chat</Text>
+            <TouchableOpacity
+              style={[
+                styles.noBtn,
+                {
+                  borderColor: isDark ? theme.border : colors.rose200,
+                  backgroundColor: isDark ? theme.bg : colors.rose50,
+                  opacity: busy ? 0.55 : 1,
+                },
+              ]}
+              onPress={pressNo}
+              activeOpacity={0.85}
+              disabled={busy}
+            >
+              <Text style={[styles.noText, { color: theme.mutedText }]}>Leave chat</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.yesBtn} onPress={onYes} activeOpacity={0.9}>
+            <TouchableOpacity
+              style={[styles.yesBtn, busy && { opacity: 0.55 }]}
+              onPress={pressYes}
+              activeOpacity={0.9}
+              disabled={busy}
+            >
               <Text style={styles.yesText}>+5 minutes</Text>
             </TouchableOpacity>
           </View>
@@ -51,25 +100,24 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', padding: spacing.xl,
   },
   card: {
-    width: '100%', maxWidth: 340, backgroundColor: colors.white,
+    width: '100%', maxWidth: 340,
     borderRadius: radius.xl, padding: spacing.xl, gap: spacing.sm,
-    borderWidth: 1, borderColor: colors.rose200,
+    borderWidth: 1,
     alignItems: 'center',
   },
   iconWrap: {
     width: 56, height: 56, borderRadius: 28,
     alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs,
   },
-  title: { fontSize: 20, fontWeight: '800', color: colors.textDark, textAlign: 'center' },
-  sub: { fontSize: 14, color: colors.textGray, lineHeight: 21, textAlign: 'center' },
+  title: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  sub: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
   hint: { fontSize: 11, color: colors.primary, fontWeight: '700', textAlign: 'center' },
   row: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md, width: '100%' },
   noBtn: {
     flex: 1, height: 48, borderRadius: radius.full,
-    borderWidth: 1, borderColor: colors.rose200, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.rose50,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
   },
-  noText: { fontSize: 14, fontWeight: '700', color: colors.textGray },
+  noText: { fontSize: 14, fontWeight: '700' },
   yesBtn: {
     flex: 1, height: 48, borderRadius: radius.full,
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',

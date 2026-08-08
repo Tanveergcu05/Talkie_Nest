@@ -29,6 +29,15 @@ let errorSub: ReturnType<typeof purchaseErrorListener> | null = null;
 let pendingPurchase: PurchaseCallback | null = null;
 let cachedProducts: Product[] = [];
 
+export type IapStatus = {
+  connected: boolean;
+  /** At least one Play/App Store product SKU resolved for our catalog. */
+  productsReady: boolean;
+  productCount: number;
+  /** True when a real store purchase can be started (or __DEV__ simulation). */
+  canPurchase: boolean;
+};
+
 function isUserCancelled(error: PurchaseError): boolean {
   return error.code === ErrorCode.UserCancelled;
 }
@@ -103,9 +112,27 @@ export function getCachedStoreProducts(): Product[] {
   return cachedProducts;
 }
 
+export function areStoreProductsReady(): boolean {
+  return cachedProducts.some((p) => COIN_PRODUCT_IDS.includes(p.id as CoinProductId));
+}
+
+export function getIapStatus(): IapStatus {
+  const productsReady = areStoreProductsReady();
+  return {
+    connected,
+    productsReady,
+    productCount: cachedProducts.length,
+    canPurchase: productsReady || shouldUseDevSimulation() || (__DEV__ && !connected),
+  };
+}
+
 export function getLocalizedPrice(productId: CoinProductId, fallback: string): string {
   const product = cachedProducts.find((p) => p.id === productId);
   return product?.displayPrice || fallback;
+}
+
+function productAvailableInStore(productId: CoinProductId): boolean {
+  return cachedProducts.some((p) => p.id === productId);
 }
 
 export async function initIapService(): Promise<boolean> {
@@ -164,8 +191,20 @@ export async function purchaseCoinProduct(productId: CoinProductId): Promise<Ver
     const ready = await initIapService();
     if (!ready) {
       if (__DEV__) return simulateDevPurchase(productId);
-      throw new Error('In-app purchases are not available on this device.');
+      throw new Error(
+        'Google Play Billing is not available on this build. Install from Play Store or wait until store billing is connected.',
+      );
     }
+  }
+
+  if (!productAvailableInStore(productId)) {
+    await refreshStoreProducts();
+  }
+  if (!productAvailableInStore(productId)) {
+    if (__DEV__) return simulateDevPurchase(productId);
+    throw new Error(
+      `Store product "${productId}" is not available yet. Create it in Google Play Console, then try again.`,
+    );
   }
 
   if (pendingPurchase) {

@@ -30,9 +30,22 @@ function legalPage(title: string, bodyHtml: string): string {
 </html>`;
 }
 
-function privacyBody(): string {
+function publicBase(reqHost?: string): string {
+  const configured = env.appUrl.replace(/\/$/, '').trim();
+  if (configured && !/yourdomain\.com|example\.com|localhost/i.test(configured)) {
+    return configured;
+  }
+  if (reqHost) {
+    const host = reqHost.replace(/\/$/, '');
+    const https = env.nodeEnv === 'production';
+    return `${https ? 'https' : 'http'}://${host}`;
+  }
+  return configured || '';
+}
+
+function privacyBody(reqHost?: string): string {
   const support = env.supportEmail;
-  const appUrl = env.appUrl.replace(/\/$/, '');
+  const appUrl = publicBase(reqHost);
 
   return `
   <h1>TalkieNest Privacy Policy</h1>
@@ -85,9 +98,9 @@ function privacyBody(): string {
 `;
 }
 
-function termsBody(): string {
+function termsBody(reqHost?: string): string {
   const support = env.supportEmail;
-  const appUrl = env.appUrl.replace(/\/$/, '');
+  const appUrl = publicBase(reqHost);
 
   return `
   <h1>TalkieNest Terms of Service</h1>
@@ -129,12 +142,14 @@ function termsBody(): string {
 `;
 }
 
-router.get('/privacy-policy', (_req, res) => {
-  res.type('html').send(legalPage('TalkieNest Privacy Policy', privacyBody()));
+router.get('/privacy-policy', (req, res) => {
+  const host = req.get('x-forwarded-host') || req.get('host') || undefined;
+  res.type('html').send(legalPage('TalkieNest Privacy Policy', privacyBody(host)));
 });
 
-router.get('/terms-of-service', (_req, res) => {
-  res.type('html').send(legalPage('TalkieNest Terms of Service', termsBody()));
+router.get('/terms-of-service', (req, res) => {
+  const host = req.get('x-forwarded-host') || req.get('host') || undefined;
+  res.type('html').send(legalPage('TalkieNest Terms of Service', termsBody(host)));
 });
 
 export default router;

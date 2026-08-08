@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ViewStyle } from 'react-native';
 import { colors, radius, spacing } from '../../theme';
 
 const ROW_HEIGHT = 36;
@@ -11,6 +11,9 @@ interface Props {
   maxSelections: number;
   onToggle: (tag: string) => void;
   fieldError?: string;
+  /** Grow to fill remaining screen space (Update Profile). */
+  fill?: boolean;
+  style?: ViewStyle;
 }
 
 export default function InterestEditScrollBox({
@@ -19,14 +22,16 @@ export default function InterestEditScrollBox({
   maxSelections,
   onToggle,
   fieldError,
+  fill = false,
+  style,
 }: Props) {
   return (
-    <View>
-      <View style={[styles.box, fieldError && styles.boxError]}>
+    <View style={[fill && styles.fillWrap, style]}>
+      <View style={[styles.box, fill && styles.boxFill, fieldError && styles.boxError]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled
-          style={{ maxHeight: ROW_HEIGHT * VISIBLE_ROWS + spacing.md }}
+          style={fill ? styles.scrollFill : { maxHeight: ROW_HEIGHT * VISIBLE_ROWS + spacing.md }}
           contentContainerStyle={styles.scrollContent}
         >
           <View style={styles.chipWrap}>
@@ -65,6 +70,7 @@ export default function InterestEditScrollBox({
 }
 
 const styles = StyleSheet.create({
+  fillWrap: { flex: 1, minHeight: 160 },
   box: {
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -74,8 +80,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     overflow: 'hidden',
   },
+  boxFill: {
+    flex: 1,
+  },
   boxError: { borderColor: colors.red500 },
-  scrollContent: { paddingBottom: spacing.xs },
+  scrollFill: { flex: 1 },
+  scrollContent: { paddingBottom: spacing.xs, flexGrow: 1 },
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',

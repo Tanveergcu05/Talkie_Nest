@@ -23,6 +23,10 @@ export interface UserProfile {
   isVerified?: boolean;
   /** pending until admin approves; approved | rejected | null */
   verificationStatus?: 'pending' | 'approved' | 'rejected' | null;
+  /** ISO time of last display-name change (60-day cooldown). */
+  displayNameChangedAt?: string | null;
+  /** Days until display name can be changed again (0 = allowed). */
+  displayNameChangeDaysLeft?: number;
 }
 
 export interface MatchedFriend {
@@ -62,8 +66,12 @@ export interface ChatMessage {
   readAt?: string;
   /** Quoted message this one replies to. */
   replyTo?: { id: string; text: string; sender: 'user' | 'matched' };
-  /** Delivery state for own messages (read receipts). */
-  status?: 'sent' | 'seen';
+  /** Delivery state for own messages (pending/retry + read receipts). */
+  status?: 'pending' | 'sent' | 'seen' | 'failed';
+  /** Local id used to match server message_ack before server id arrives. */
+  clientTempId?: string;
+  /** Server ISO time — used to sort after merge. */
+  createdAt?: string;
 }
 
 export interface SavedChatSession {
@@ -75,6 +83,8 @@ export interface SavedChatSession {
   interests: string[];
   messages: ChatMessage[];
   savedAt: string;
+  /** ISO time of last real message — used for WhatsApp-style chat list sort. */
+  lastMessageAt?: string;
   roomId?: string;
   isAiChat?: boolean;
   /** True when both users agreed to Safe Zone (server room stays open). */

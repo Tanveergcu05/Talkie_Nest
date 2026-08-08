@@ -8,8 +8,9 @@ import { apiFetch } from './apiClient';
 const ENABLED_KEY = '@talkienest_notifications_enabled';
 
 let handlerConfigured = false;
+const lastLocalAt = new Map<string, number>();
 
-/** Show notifications while the app is foregrounded (banner, no badge). */
+/** Show notifications while the app is foregrounded (banner + sound). */
 export function configureNotificationHandler(): void {
   if (handlerConfigured) return;
   handlerConfigured = true;
@@ -40,34 +41,49 @@ async function setEnabledPref(enabled: boolean): Promise<void> {
   }
 }
 
-async function getExpoPushToken(): Promise<string | null> {
-  if (!Device.isDevice) return null; // emulators have no push support
+async function ensureAndroidChannels(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const channels: Array<{ id: string; name: string }> = [
+    { id: 'default', name: 'General' },
+    { id: 'messages', name: 'Messages' },
+    { id: 'chat_invite', name: 'Chat invites' },
+    { id: 'match_found', name: 'Match found' },
+    { id: 'gift_received', name: 'Gifts' },
+    { id: 'verification_result', name: 'Verification' },
+  ];
+  for (const ch of channels) {
+    await Notifications.setNotificationChannelAsync(ch.id, {
+      name: ch.name,
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#e11d48',
+      sound: 'default',
+    });
+  }
+}
 
+/** Request OS permission. Returns true when granted. */
+export async function ensureNotificationPermission(): Promise<boolean> {
+  configureNotificationHandler();
+  if (!Device.isDevice) {
+    // Emulators often can't get Expo push, but local notifications may still work
+  }
   const { status: existing } = await Notifications.getPermissionsAsync();
   let status = existing;
   if (existing !== 'granted') {
     const req = await Notifications.requestPermissionsAsync();
     status = req.status;
   }
-  if (status !== 'granted') return null;
+  if (status !== 'granted') return false;
+  await ensureAndroidChannels();
+  return true;
+}
 
-  if (Platform.OS === 'android') {
-    const channels: Array<{ id: string; name: string }> = [
-      { id: 'default', name: 'General' },
-      { id: 'chat_invite', name: 'Chat invites' },
-      { id: 'match_found', name: 'Match found' },
-      { id: 'gift_received', name: 'Gifts' },
-      { id: 'verification_result', name: 'Verification' },
-    ];
-    for (const ch of channels) {
-      await Notifications.setNotificationChannelAsync(ch.id, {
-        name: ch.name,
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#e11d48',
-      });
-    }
-  }
+async function getExpoPushToken(): Promise<string | null> {
+  if (!Device.isDevice) return null;
+
+  const allowed = await ensureNotificationPermission();
+  if (!allowed) return null;
 
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ??
@@ -79,34 +95,47 @@ async function getExpoPushToken(): Promise<string | null> {
     );
     return result.data;
   } catch {
-    // No EAS project configured yet (e.g. local dev before `eas init`)
+    // No FCM / EAS credentials — local notifications can still work
     return null;
   }
 }
 
 /**
- * Register for push and send the token to the server.
- * Returns true when push is active.
+ * Register for push and enable local alerts.
+ * Returns true when permission is granted (local alerts work even if Expo push fails).
  */
 export async function registerForPushNotifications(): Promise<boolean> {
   configureNotificationHandler();
-  const token = await getExpoPushToken();
-  if (!token) return false;
-  try {
-    await apiFetch('/api/auth/push-token', {
-      method: 'POST',
-      body: JSON.stringify({ token }),
-    });
-    await setEnabledPref(true);
-    return true;
-  } catch {
+  const allowed = await ensureNotificationPermission();
+  if (!allowed) {
+    await setEnabledPref(false);
     return false;
   }
+
+  await setEnabledPref(true);
+
+  const token = await getExpoPushToken();
+  if (token) {
+    try {
+      await apiFetch('/api/auth/push-token', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      });
+    } catch {
+      // Prefer stays on — socket-driven local alerts still work
+    }
+  }
+  return true;
 }
 
 /** Remove the token from the server (logout or toggle off). */
 export async function unregisterPushNotifications(): Promise<void> {
   await setEnabledPref(false);
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  } catch {
+    // ignore
+  }
   try {
     await apiFetch('/api/auth/push-token', {
       method: 'POST',
@@ -127,9 +156,12 @@ export async function setNotificationsEnabled(enabled: boolean): Promise<boolean
 }
 
 export type PushNotificationPayload = {
-  type: 'chat_invite' | 'match_found' | 'gift_received' | 'verification_result' | string;
+  type: 'chat_invite' | 'match_found' | 'gift_received' | 'verification_result' | 'new_message' | string;
   message?: string;
   status?: string;
+  fromUserId?: string;
+  roomId?: string;
+  chatId?: string;
   [key: string]: unknown;
 };
 
@@ -142,7 +174,45 @@ function parseNotificationPayload(
     type: data.type,
     message: typeof data.message === 'string' ? data.message : undefined,
     status: typeof data.status === 'string' ? data.status : undefined,
+    fromUserId: typeof data.fromUserId === 'string' ? data.fromUserId : undefined,
+    roomId: typeof data.roomId === 'string' ? data.roomId : undefined,
+    chatId: typeof data.chatId === 'string' ? data.chatId : undefined,
   };
+}
+
+/** Immediate local banner (works without Expo push when app/process is alive). */
+export async function presentLocalNotification(opts: {
+  title: string;
+  body: string;
+  data: PushNotificationPayload;
+  channelId?: string;
+  throttleKey?: string;
+  throttleMs?: number;
+}): Promise<void> {
+  if (!(await getNotificationsEnabled())) return;
+
+  const key = opts.throttleKey || opts.data.type || 'default';
+  const now = Date.now();
+  const gap = opts.throttleMs ?? 2500;
+  if (now - (lastLocalAt.get(key) ?? 0) < gap) return;
+  lastLocalAt.set(key, now);
+
+  const allowed = await ensureNotificationPermission();
+  if (!allowed) return;
+
+  const channelId = opts.channelId
+    || (opts.data.type === 'new_message' ? 'messages' : opts.data.type === 'chat_invite' ? 'chat_invite' : 'default');
+
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: opts.title,
+      body: opts.body,
+      data: opts.data,
+      sound: true,
+      ...(Platform.OS === 'android' ? { channelId } : {}),
+    },
+    trigger: null,
+  });
 }
 
 /** Listen for notification taps while the app is running. Returns unsubscribe. */

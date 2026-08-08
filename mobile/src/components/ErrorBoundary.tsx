@@ -27,8 +27,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <View style={styles.wrap}>
         <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.msg} numberOfLines={8}>
-          {this.state.error.message}
+        <Text style={styles.msg}>
+          Please try again.
         </Text>
         <TouchableOpacity
           style={styles.btn}

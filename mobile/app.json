@@ -1,6 +1,17 @@
 {
   "expo": {
     "name": "TalkieNest",
-    "slug": "talkienest"
+    "slug": "talkienest",
+    "extra": {
+      "appVariant": "development",
+      "apiUrl": "",
+      "privacyPolicyUrl": "",
+      "termsOfServiceUrl": "",
+      "supportEmail": "support@talkienest.com",
+      "billingTestMode": false,
+      "eas": {
+        "projectId": "6d894ec8-8d21-4e8d-8eca-b7b6123abc8e"
+      }
+    }
   }
 }

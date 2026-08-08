@@ -1,4 +1,5 @@
 import { getChatApiUrl, resolveApiBaseUrl } from '../config';
+import { getToken } from './apiClient';
 import { ChatMessage } from '../types';
 
 interface ChatRequest {
@@ -7,29 +8,42 @@ interface ChatRequest {
   matchedTags: string[];
 }
 
-const FALLBACK_RESPONSES = [
-  'Sahi baat hai! It\'s so cool here.',
-  'That sounds amazing! What are your thoughts on this?',
-  'Haha, totally agree with you on that.',
-  'Chalo let\'s test this security. Ephemeral protocols are awesome!',
-  'Mujhe toh lagta hai yeh best space hai safe talk ke liye.',
-];
+function getSimulatedReply(lastText: string, matchedName = 'Aliza'): string {
+  const lower = (lastText || '').toLowerCase().trim();
+  const name = matchedName || 'Aliza';
 
-function getSimulatedReply(lastText: string): string {
-  const lower = lastText.toLowerCase();
-  if (lower.includes('suna hai') || lower.includes('signals') || lower.includes('save')) {
-    return 'Bilkul! 90 seconds and poof. Ghost identity forever.';
+  if (!lower) return `Hey, main ${name} — batao kya chal raha hai?`;
+  if (/\b(hi|hello|hey|salam|assalam|helo)\b/.test(lower)) {
+    return `Heyy! Main ${name} 😊 Tumhara din kaisa ja raha hai?`;
   }
-  if (lower.includes('safe') || lower.includes('skip') || lower.includes('agree')) {
-    return 'Let\'s agree and lock the connection to move to the safe zone! Click on Agree to Continue!';
+  if (/kya\s*hal|kese\s*ho|kaisa\s*ho|kaise\s*ho|how\s*are/.test(lower)) {
+    return 'Main theek hoon, shukriya! Tum sunao — aaj mood kaisa hai?';
   }
-  if (lower.includes('hello') || lower.includes('hi') || lower.includes('helo')) {
-    return 'Hey there! Happy matching. What\'s up?';
+  if (/naam|name\b|kon\s*ho|who\s*are/.test(lower)) {
+    return `Main ${name} hoon 😄 Tumhara naam kya hai?`;
   }
-  if (lower.includes('kya hal') || lower.includes('kese ho') || lower.includes('kaisa')) {
-    return 'Main bilkul thik! Aap sunao, TalkieNest pe pehli baar?';
+  if (/music|gaana|song/.test(lower)) {
+    return 'Music sunna mera favourite hai 🎧 Tum konsa scene sunte ho?';
   }
-  return FALLBACK_RESPONSES[Math.floor(Math.random() * FALLBACK_RESPONSES.length)];
+  if (/movie|film|netflix|drama/.test(lower)) {
+    return 'Movies / dramas mein interest same! Koi recent recommendation?';
+  }
+  if (/food|khana|biryani|pizza|chai|coffee/.test(lower)) {
+    return 'Ab hunger lag gayi 😂 Tumhara comfort food kya hai?';
+  }
+  if (/joke|funny|haha|lol|😂|😄/.test(lower)) {
+    return 'Hahaha bilkul 😂 Aur sunao, mood light kar diya.';
+  }
+  if (/bye|allah\s*hafiz|good\s*night|gn\b/.test(lower)) {
+    return 'Theek hai, milte hain phir 👋 Take care!';
+  }
+  if (/\?/.test(lower)) {
+    return 'Achha sawal — mere khayal se depend karta hai. Tumhara take kya hai?';
+  }
+  if (lower.length < 18) {
+    return `Hmm samajh gayi — thoda aur batao, interested hoon.`;
+  }
+  return `Sahi baat — "${lastText.trim().slice(0, 40)}${lastText.trim().length > 40 ? '…' : ''}" pe agree. Aur kya chal raha?`;
 }
 
 export async function fetchChatReply(
@@ -42,20 +56,27 @@ export async function fetchChatReply(
     matchedName,
     matchedTags,
   };
+  const fallback = () => getSimulatedReply(messages[messages.length - 1]?.text || '', matchedName);
 
   try {
     await resolveApiBaseUrl();
+    const token = await getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const response = await fetch(getChatApiUrl(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
 
     if (!response.ok) throw new Error('API error');
     const data = await response.json();
-    return data.text || getSimulatedReply(messages[messages.length - 1]?.text || '');
+    const text = typeof data.text === 'string' ? data.text.trim() : '';
+    if (!text || /as an ai|i'm an ai|language model/i.test(text)) return fallback();
+    return text;
   } catch {
-    await new Promise((r) => setTimeout(r, 800));
-    return getSimulatedReply(messages[messages.length - 1]?.text || '');
+    await new Promise((r) => setTimeout(r, 700 + Math.floor(Math.random() * 500)));
+    return fallback();
   }
 }

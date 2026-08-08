@@ -37,10 +37,14 @@ Social
 chat, anonymous, social, meet people, stranger chat, safe chat, ephemeral
 
 ## Privacy Policy URL
-https://api.yourdomain.com/privacy-policy
+# Use your LIVE API host (same as EXPO_PUBLIC_API_URL) — pages are served by the server:
+#   https://<your-live-api>/privacy-policy
+# Example after DNS: https://api.talkienest.com/privacy-policy
+# Do not submit yourdomain.com / example.com placeholders to Play Console.
 
 ## Terms of Service URL
-https://api.yourdomain.com/terms-of-service
+#   https://<your-live-api>/terms-of-service
+
 
 ## Contact Email
 support@talkienest.com

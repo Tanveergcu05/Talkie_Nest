@@ -38,6 +38,15 @@ async function dependencyChecks() {
     }
   }
 
+  try {
+    const { isFirebaseAdminReady } = await import('../services/firebaseAdmin.js');
+    const { getOtpProvider } = await import('../services/otpService.js');
+    checks.otpProvider = getOtpProvider();
+    checks.firebaseAdmin = isFirebaseAdminReady() ? 'ok' : 'not_configured';
+  } catch {
+    checks.firebaseAdmin = 'error';
+  }
+
   return { checks, healthy };
 }
 

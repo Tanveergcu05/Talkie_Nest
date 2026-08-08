@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import {
   generateRoomId, generateAiPeer,
-  formatSequentialUserId, validateTalkieId, normalizeUserId, userIdKey,
+  formatSequentialUserId, validateTalkieId, normalizeUserId, userIdKey, talkieIdLookupKeys,
 } from '../utils/ids.js';
 import { verifyPassword } from '../utils/password.js';
 import {
@@ -32,7 +32,9 @@ export interface MemUser {
   is_verified: boolean;
   verification_status?: string | null;
   verification_phone?: string | null;
+  verification_phone_verified_at?: string | null;
   verification_id_card?: string | null;
+  verification_id_card_back?: string | null;
   verification_selfie?: string | null;
   avatar_uri?: string | null;
   last_daily_claim?: string | null;
@@ -40,6 +42,7 @@ export interface MemUser {
   push_token?: string | null;
   push_enabled?: boolean;
   created_at?: string;
+  display_name_changed_at?: string | null;
 }
 
 export interface MessageReplyTo {
@@ -79,6 +82,8 @@ export interface MemChat {
   expires_at: string | null;
   user_a_agreed: boolean;
   user_b_agreed: boolean;
+  ai_peer_name?: string;
+  ai_peer_interests?: string[];
 }
 
 export interface MemMessage {
@@ -102,7 +107,7 @@ const matchQueue: string[] = [];
 /** When each user first entered the match queue (for AI timeout). */
 const queueJoinedAt = new Map<string, number>();
 const onlineUsers = new Set<string>();
-/** Users currently in an active chat — no invites while busy */
+/** Optional busy flag (invites). Multi-chat: matching no longer keeps users busy. */
 const busyUsers = new Set<string>();
 const socketMap = new Map<string, string>();
 const matchResults = new Map<string, string>();
@@ -165,6 +170,7 @@ export const memoryStore = {
       is_verified: false, verification_phone: null, verification_id_card: null,
       verification_selfie: null, avatar_uri: null,
       last_daily_claim: null, daily_streak: 0, created_at: new Date().toISOString(),
+      display_name_changed_at: new Date().toISOString(),
     };
     users.set(id, user);
     return user;
@@ -185,6 +191,20 @@ export const memoryStore = {
   },
 
   getUser(id: string) { return users.get(id) || null; },
+
+  findByTalkieId(talkieId: string) {
+    const keys = new Set(talkieIdLookupKeys(talkieId));
+    if (!keys.size) return null;
+    for (const u of users.values()) {
+      const uid = (u.user_id || '').toUpperCase();
+      if (keys.has(uid)) return u;
+    }
+    return null;
+  },
+
+  getOnlineUserIds() {
+    return [...onlineUsers];
+  },
 
   setPushToken(userId: string, token: string | null) {
     const u = users.get(userId);
@@ -213,10 +233,16 @@ export const memoryStore = {
     age?: number;
     gender?: string;
     avatarUri?: string | null;
+    userId?: string;
+    touchDisplayNameChangedAt?: boolean;
   }) {
     const u = users.get(userId);
     if (!u) return null;
     if (data.displayName !== undefined) u.display_name = data.displayName;
+    if (data.touchDisplayNameChangedAt) {
+      (u as { display_name_changed_at?: string }).display_name_changed_at = new Date().toISOString();
+    }
+    if (data.userId !== undefined) u.user_id = data.userId;
     if (data.interests !== undefined) u.interests = data.interests;
     if (data.age !== undefined) u.age = data.age;
     if (data.gender !== undefined) u.gender = data.gender;
@@ -233,7 +259,10 @@ export const memoryStore = {
   },
 
   submitVerification(userId: string, data: {
-    phone: string; idCardBase64: string; selfieBase64: string;
+    phone: string;
+    idCardBase64: string;
+    idCardBackBase64: string;
+    selfieBase64: string;
   }) {
     const u = users.get(userId);
     if (!u) throw new Error('User not found');
@@ -244,6 +273,9 @@ export const memoryStore = {
           : 'Your account is already verified.',
       );
     }
+    if (!u.verification_phone_verified_at) {
+      throw new Error('Verify your phone number with the OTP code first.');
+    }
     for (const other of users.values()) {
       if (other.id !== userId && other.verification_phone === data.phone
         && (other.verification_status === 'pending' || other.is_verified)) {
@@ -252,10 +284,25 @@ export const memoryStore = {
     }
     u.verification_phone = data.phone;
     u.verification_id_card = data.idCardBase64;
+    u.verification_id_card_back = data.idCardBackBase64;
     u.verification_selfie = data.selfieBase64;
     u.verification_status = 'pending';
     u.is_verified = false;
     return u;
+  },
+
+  setVerificationPhonePending(userId: string, phone: string) {
+    const u = users.get(userId);
+    if (!u) return;
+    u.verification_phone = phone;
+    u.verification_phone_verified_at = null;
+  },
+
+  markPhoneVerified(userId: string, phone: string) {
+    const u = users.get(userId);
+    if (!u) throw new Error('User not found');
+    u.verification_phone = phone;
+    u.verification_phone_verified_at = new Date().toISOString();
   },
 
   getCoinBalance(id: string) { return users.get(id)?.coins_balance ?? 0; },
@@ -458,8 +505,7 @@ export const memoryStore = {
       const candidateUser = users.get(candidate)!;
       const joiningUser = users.get(userId)!;
       memoryStore.createChat(candidate, userId, 'p2p', joiningUser, candidateUser);
-      busyUsers.add(candidate);
-      busyUsers.add(userId);
+      // Multi-chat: leave queue only — do not mark busy so users can match again later
 
       const raw = matchResults.get(userId);
       if (raw) {
@@ -515,14 +561,19 @@ export const memoryStore = {
     memoryStore.leaveQueue(userId);
     const ai = generateAiPeer(user.interests, user.gender || undefined);
     ai.displayId = ai.name;
-    busyUsers.add(userId);
-    return memoryStore.createChat(userId, null, 'ai_test', {
+    const result = memoryStore.createChat(userId, null, 'ai_test', {
       id: ai.id, user_id: ai.name, display_name: ai.name, gender: ai.gender,
       age: ai.age, interests: ai.interests, coins_balance: 0, has_purchased_coins: false,
       welcome_bonus_claimed: false, welcome_bonus_unlocked: false,
       password_hash: null, is_flagged: false, is_verified: false,
       verification_phone: null, verification_id_card: null, verification_selfie: null, avatar_uri: null,
     });
+    const chat = chats.get(result.roomId);
+    if (chat) {
+      chat.ai_peer_name = ai.name;
+      chat.ai_peer_interests = ai.interests;
+    }
+    return result;
   },
 
   getMatchResult(userId: string) {
@@ -665,7 +716,23 @@ export const memoryStore = {
             sender: m.reply_to.senderId === userId ? 'user' as const : 'matched' as const,
           }
           : undefined,
+        status: m.sender_id === userId
+          ? (m.read_at ? 'seen' as const : 'sent' as const)
+          : undefined,
+        createdAt: m.created_at,
       }));
+  },
+
+  markMessagesSeen(readerId: string, messageIds: string[]) {
+    const updated: string[] = [];
+    const idSet = new Set(messageIds);
+    for (const m of messages) {
+      if (!idSet.has(m.id)) continue;
+      if (!m.sender_id || m.sender_id === readerId) continue;
+      if (!m.read_at) m.read_at = new Date().toISOString();
+      updated.push(m.id);
+    }
+    return updated;
   },
 
   recordDecision(roomId: string, userId: string, decision: 'agree' | 'skip') {
@@ -929,7 +996,7 @@ export const memoryStore = {
     u.is_verified = verified;
     u.verification_status = verified ? 'approved' : null;
     if (verified && u.verification_selfie) {
-      u.avatar_uri = u.verification_selfie;
+      u.avatar_uri = u.avatar_uri || u.verification_selfie;
     }
     return true;
   },
@@ -1065,6 +1132,16 @@ export const memoryStore = {
   },
 
   adminStats() {
+    const pendingVerifications = [...users.values()].filter(
+      (u) =>
+        u.verification_status === 'pending'
+        || (
+          !u.is_verified
+          && u.verification_status !== 'approved'
+          && u.verification_status !== 'rejected'
+          && (!!u.verification_selfie || !!u.verification_id_card)
+        ),
+    ).length;
     return {
       totalUsers: users.size,
       onlineUsers: onlineUsers.size,
@@ -1072,6 +1149,7 @@ export const memoryStore = {
       flaggedUsers: [...users.values()].filter((u) => u.is_flagged).length,
       totalReports: reports.length,
       totalMessages: messages.length,
+      pendingVerifications,
     };
   },
 };

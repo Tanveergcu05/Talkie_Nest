@@ -1,4 +1,5 @@
 import { getApiBaseUrl, resolveApiBaseUrl, resetApiBaseUrl } from '../config';
+import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 
 const TOKEN_KEY = 'talkienest_token';
 
@@ -78,15 +79,24 @@ export async function apiFetch<T>(
     try {
       res = await doFetch(path, options, headers);
     } catch {
-      throw new Error(
-        `Cannot reach server at ${getApiBaseUrl()}. Start the server on your PC (npm run dev) and use the same Wi‑Fi, or USB with npm run phone.`,
-      );
+      throw new Error(USER_ERROR.connection);
     }
   }
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error || 'Request failed');
+    const err = await res.json().catch(() => ({ error: '' }));
+    const raw = typeof err?.error === 'string' ? err.error : '';
+    const fallback =
+      res.status === 401
+        ? 'Please sign in again.'
+        : res.status === 402
+          ? 'Not enough coins.'
+          : res.status === 403
+            ? "You can't do that right now."
+            : res.status === 404
+              ? 'Not found.'
+              : USER_ERROR.generic;
+    throw new Error(toUserMessage(raw || fallback, fallback));
   }
   return res.json() as Promise<T>;
 }

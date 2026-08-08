@@ -93,11 +93,25 @@ export const adminApi = {
     adminFetch<{ ok: boolean }>(`/users/${userId}/reject-verification`, key, { method: 'POST' }),
 
   getVerificationDocs: (key: string, userId: string) =>
-    adminFetch<{ docs: { phone: string | null; idCardDataUrl: string | null; selfieDataUrl: string | null } }>(
+    adminFetch<{ docs: {
+      phone: string | null;
+      idCardDataUrl: string | null;
+      idCardBackDataUrl: string | null;
+      selfieDataUrl: string | null;
+    } }>(
       `/users/${userId}/verification-docs`,
       key,
     ),
 
   getAuditLog: (key: string) =>
     adminFetch<{ entries: import('./types').AdminAuditEntry[] }>('/audit-log', key),
+
+  getAppConfig: (key: string) =>
+    adminFetch<import('./types').AdminAppConfig>('/app-config', key),
+
+  updateAppConfig: (key: string, settings: Partial<import('./types').AdminAppSettings>) =>
+    adminFetch<import('./types').AdminAppConfig>('/app-config', key, {
+      method: 'PATCH',
+      body: JSON.stringify(settings),
+    }),
 };

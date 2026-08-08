@@ -156,6 +156,10 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
         </div>
       )}
 
+      <p className="text-sm text-gray-500">
+        Verified badge is admin-controlled only (Approve / Unverify). Phone OTP never auto-verifies.
+      </p>
+
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />

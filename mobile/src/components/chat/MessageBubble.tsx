@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Pressable, StyleSheet, Image } from 'react-native';
+import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck } from 'lucide-react-native';
+import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { colors } from '../../theme';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 import AvVideo from './AvVideo';
+import ProtectedChatImage from './ProtectedChatImage';
 
 interface Props {
   message: ChatMessage;
@@ -16,22 +17,58 @@ interface Props {
   onOpenMedia?: (message: ChatMessage) => void;
   onLongPress?: () => void;
   onPress?: () => void;
+  onRetry?: (message: ChatMessage) => void;
 }
 
 function isViewOnceOpened(message: ChatMessage): boolean {
   return message.viewOnceState === 'viewed' || !!message.readAt || message.text === 'VIEW ONCE';
 }
 
-function MessageMeta({ message, theme }: { message: ChatMessage; theme: ChatTheme }) {
+function MessageMeta({
+  message, theme, onRetry,
+}: {
+  message: ChatMessage;
+  theme: ChatTheme;
+  onRetry?: (message: ChatMessage) => void;
+}) {
   const isUser = message.sender === 'user';
+  if (!isUser) {
+    return (
+      <View style={styles.metaRow}>
+        <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
+      </View>
+    );
+  }
+
+  if (message.status === 'pending') {
+    return (
+      <View style={styles.metaRow}>
+        <Clock size={12} color={theme.mutedText} />
+        <Text style={[styles.timestamp, { color: theme.mutedText }]}>Pending</Text>
+      </View>
+    );
+  }
+
+  if (message.status === 'failed') {
+    return (
+      <TouchableOpacity
+        style={styles.metaRow}
+        onPress={() => onRetry?.(message)}
+        hitSlop={8}
+        activeOpacity={0.7}
+      >
+        <RotateCcw size={12} color={colors.red500} />
+        <Text style={styles.failedHint}>Not sent · Tap to retry</Text>
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <View style={styles.metaRow}>
       <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
-      {isUser && (
-        message.status === 'seen'
-          ? <CheckCheck size={13} color={colors.primary} />
-          : <Check size={13} color={theme.mutedText} />
-      )}
+      {message.status === 'seen'
+        ? <CheckCheck size={13} color={colors.primary} />
+        : <Check size={13} color={theme.mutedText} />}
     </View>
   );
 }
@@ -66,26 +103,38 @@ function ChatMedia({ uri, isVideo, onOpen }: { uri: string; isVideo: boolean; on
     );
   }
   return (
-    <Pressable onPress={onOpen} disabled={!onOpen}>
-      <Image source={{ uri }} style={styles.chatImage} resizeMode="cover" />
-    </Pressable>
+    <ProtectedChatImage
+      uri={uri}
+      style={styles.chatImage}
+      resizeMode="cover"
+      onPress={onOpen}
+    />
   );
 }
 
 export default function MessageBubble({
   message, theme = DEFAULT_CHAT_THEME, isSelected,
-  selectionMode, onOpenViewOnce, onOpenMedia, onLongPress, onPress,
+  selectionMode, onOpenViewOnce, onOpenMedia, onLongPress, onPress, onRetry,
 }: Props) {
   if (message.sender === 'system') {
+    const isDark = theme.mode === 'dark';
     return (
       <View style={styles.systemWrap}>
-        <Text style={styles.systemText}>{message.text}</Text>
+        <Text style={[
+          styles.systemText,
+          isDark
+            ? { color: '#6ee7b7', backgroundColor: 'rgba(6,78,59,0.35)', borderColor: 'rgba(52,211,153,0.35)' }
+            : { color: colors.emerald600, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
+        ]}>
+          {message.text}
+        </Text>
       </View>
     );
   }
 
   const isUser = message.sender === 'user';
   const opened = isViewOnceOpened(message);
+  const specialOnLightPeer = !isUser && theme.mode === 'light';
 
   if (message.type === 'image' || message.type === 'video' || message.type === 'audio') {
     const isVideo = message.type === 'video' || message.mediaType === 'video';
@@ -118,7 +167,7 @@ export default function MessageBubble({
           ) : (
             <ChatMedia uri={message.text} isVideo={isVideo} onOpen={openMedia} />
           )}
-          {!selectionMode && <MessageMeta message={message} theme={theme} />}
+          {!selectionMode && <MessageMeta message={message} theme={theme} onRetry={onRetry} />}
         </View>
       </Pressable>
     );
@@ -175,38 +224,51 @@ export default function MessageBubble({
   if (text.startsWith('[AUDIO]')) {
     content = (
       <View style={styles.specialRow}>
-        <Volume2 size={16} color="#fde68a" />
+        <Volume2 size={16} color={specialOnLightPeer ? colors.primary : '#fde68a'} />
         <View>
-          <Text style={styles.specialLabel}>AUDIO</Text>
-          <Text style={styles.specialBody}>{text.replace('[AUDIO]', '').trim()}</Text>
+          <Text style={[styles.specialLabel, specialOnLightPeer && styles.specialLabelLight]}>AUDIO</Text>
+          <Text style={[styles.specialBody, specialOnLightPeer && styles.specialBodyLight]}>
+            {text.replace('[AUDIO]', '').trim()}
+          </Text>
         </View>
       </View>
     );
   } else if (text.startsWith('[LOCATION]')) {
     content = (
       <View style={styles.specialRow}>
-        <MapPin size={16} color={colors.cyan300} />
+        <MapPin size={16} color={specialOnLightPeer ? colors.primary : colors.cyan300} />
         <View>
-          <Text style={[styles.specialLabel, { color: colors.cyan300 }]}>ENCRYPTED NODE MAP</Text>
-          <Text style={styles.specialBody}>{text.replace('[LOCATION]', '').trim()}</Text>
+          <Text style={[
+            styles.specialLabel,
+            { color: specialOnLightPeer ? colors.primary : colors.cyan300 },
+          ]}>
+            ENCRYPTED NODE MAP
+          </Text>
+          <Text style={[styles.specialBody, specialOnLightPeer && styles.specialBodyLight]}>
+            {text.replace('[LOCATION]', '').trim()}
+          </Text>
         </View>
       </View>
     );
   } else if (text.startsWith('[GIFT]')) {
     content = (
       <View style={styles.specialRow}>
-        <Gift size={24} color="#fef08a" />
+        <Gift size={24} color={specialOnLightPeer ? '#ca8a04' : '#fef08a'} />
         <View>
-          <Text style={styles.giftLabel}>COIN TRANSFER</Text>
-          <Text style={styles.giftBody}>{text.replace('[GIFT]', '').trim()}</Text>
+          <Text style={[styles.giftLabel, specialOnLightPeer && styles.giftLabelLight]}>COIN TRANSFER</Text>
+          <Text style={[styles.giftBody, specialOnLightPeer && styles.giftBodyLight]}>
+            {text.replace('[GIFT]', '').trim()}
+          </Text>
         </View>
       </View>
     );
   } else if (text.startsWith('[GAME]')) {
     content = (
       <View>
-        <Text style={styles.gameLabel}>TRUTH OR DARE</Text>
-        <Text style={styles.gameBody}>"{text.replace('[GAME]', '').trim()}"</Text>
+        <Text style={[styles.gameLabel, specialOnLightPeer && styles.gameLabelLight]}>TRUTH OR DARE</Text>
+        <Text style={[styles.gameBody, specialOnLightPeer && styles.gameBodyLight]}>
+          &quot;{text.replace('[GAME]', '').trim()}&quot;
+        </Text>
       </View>
     );
   }
@@ -225,7 +287,7 @@ export default function MessageBubble({
             {content}
           </View>
         )}
-        {!selectionMode && <MessageMeta message={message} theme={theme} />}
+        {!selectionMode && <MessageMeta message={message} theme={theme} onRetry={onRetry} />}
       </View>
     </Pressable>
   );
@@ -238,9 +300,9 @@ const styles = StyleSheet.create({
   selected: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   systemWrap: { alignItems: 'center', marginVertical: 8 },
   systemText: {
-    fontSize: 10, color: colors.emerald600, backgroundColor: '#f0fdf4',
+    fontSize: 10,
     paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999,
-    borderWidth: 1, borderColor: '#bbf7d0', fontWeight: '700',
+    borderWidth: 1, fontWeight: '700',
   },
   userBubble: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopRightRadius: 4 },
   peerBubble: {
@@ -251,6 +313,7 @@ const styles = StyleSheet.create({
   peerText: { fontSize: 14, lineHeight: 20 },
   timestamp: { fontSize: 9, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  failedHint: { fontSize: 10, color: colors.red500, fontWeight: '600' },
   replyQuote: {
     borderLeftWidth: 3, borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 6, marginBottom: 6,
@@ -316,9 +379,15 @@ const styles = StyleSheet.create({
   viewOnceLabel: { fontSize: 10, fontWeight: '700', color: colors.textGray, letterSpacing: 1 },
   specialRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   specialLabel: { fontSize: 9, fontWeight: '700', color: '#fde68a' },
+  specialLabelLight: { color: colors.primary },
   specialBody: { fontSize: 11, color: '#fff' },
+  specialBodyLight: { color: colors.textDark },
   giftLabel: { fontSize: 9, fontWeight: '700', color: '#fef08a' },
+  giftLabelLight: { color: '#a16207' },
   giftBody: { fontSize: 13, fontWeight: '800', color: '#fff' },
-  gameLabel: { fontSize: 9, fontWeight: '700', color: colors.purple300 },
+  giftBodyLight: { color: colors.textDark },
+  gameLabel: { fontSize: 9, fontWeight: '700', color: '#c4b5fd' },
+  gameLabelLight: { color: '#7c3aed' },
   gameBody: { fontSize: 12, color: '#e5e7eb', fontStyle: 'italic' },
+  gameBodyLight: { color: colors.textDark },
 });

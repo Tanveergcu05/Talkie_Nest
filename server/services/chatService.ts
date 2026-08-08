@@ -26,6 +26,9 @@ export interface MessagePayload {
   type?: 'text' | 'image' | 'video' | 'audio' | 'view-once';
   mediaType?: 'image' | 'video' | 'audio';
   replyTo?: MessageReplySnippet;
+  /** Own messages: sent | seen (read receipts). */
+  status?: 'sent' | 'seen';
+  createdAt?: string;
 }
 
 function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
@@ -78,6 +81,8 @@ export async function saveMessage(
       type: messageTypeFromRow(contentType, isViewOnce),
       mediaType: mediaTypeFromRow(contentType),
       replyTo: replyTo ?? undefined,
+      status: 'sent',
+      createdAt: m.created_at,
     };
   }
   const result = await query<{ id: string; created_at: string }>(
@@ -95,6 +100,8 @@ export async function saveMessage(
     type: messageTypeFromRow(contentType, isViewOnce),
     mediaType: mediaTypeFromRow(contentType),
     replyTo: replyTo ?? undefined,
+    status: 'sent',
+    createdAt: row.created_at,
   };
 }
 
@@ -115,6 +122,7 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
     is_view_once: boolean;
     is_deleted: boolean;
     deleted_for: string | null;
+    read_at: string | null;
     created_at: string;
     reply_to: { id: string; text: string; senderId: string | null } | null;
   }>(
@@ -135,6 +143,8 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
         type: messageTypeFromRow(m.content_type, m.is_view_once),
         mediaType: mediaTypeFromRow(m.content_type),
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
+        status: isSelf ? (m.read_at ? 'seen' as const : 'sent' as const) : undefined,
+        createdAt: m.created_at,
         replyTo: m.reply_to
           ? {
             id: m.reply_to.id,
@@ -144,6 +154,30 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
           : undefined,
       };
     });
+}
+
+/** Mark peer-authored messages as read by this reader; returns ids that were updated. */
+export async function markMessagesSeenByReader(
+  readerId: string,
+  messageIds: string[],
+): Promise<string[]> {
+  const ids = [...new Set(messageIds.filter(Boolean))].slice(0, 200);
+  if (!ids.length) return [];
+
+  if (useMemoryStore) {
+    return memoryStore.markMessagesSeen(readerId, ids);
+  }
+
+  const result = await query<{ id: string }>(
+    `UPDATE messages
+     SET read_at = COALESCE(read_at, NOW())
+     WHERE id = ANY($1::uuid[])
+       AND sender_id IS NOT NULL
+       AND sender_id != $2
+     RETURNING id`,
+    [ids, readerId],
+  );
+  return result.rows.map((r) => r.id);
 }
 
 export async function recordDecision(
@@ -227,11 +261,16 @@ export async function generateAiResponse(
   if (!chat || chat.mode !== 'ai_test') return null;
 
   if (useMemoryStore) {
+    const memChat = memoryStore.getChat(roomId);
     const messages = memoryStore.getMessages(chatId, userId);
+    const peerName = memChat?.ai_peer_name || 'Aliza';
+    const interests = memChat?.ai_peer_interests?.length
+      ? memChat.ai_peer_interests
+      : ['Music', 'Travel'];
     const replyText = await generateAiReply(
       messages.map((m) => ({ sender: m.sender, text: m.text })),
-      'TN-AI-PEER',
-      ['Travel', 'Coffee'],
+      peerName,
+      interests,
     );
     const m = memoryStore.saveMessage(chatId, null, replyText);
     return {
@@ -243,7 +282,18 @@ export async function generateAiResponse(
   const messages = await getMessagesForChat(chatId, userId);
   const user = await getUserRowById(userId);
   const interests = user && Array.isArray(user.interests) ? user.interests : ['Travel', 'Coffee'];
-  const peerName = 'TN-AI-PEER';
+
+  let peerName = 'Aliza';
+  try {
+    const { getRedis } = await import('../redis/client.js');
+    const raw = await getRedis().get(`chat:ai-peer:${chatId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { name?: string; interests?: string[] };
+      if (parsed.name) peerName = parsed.name;
+    }
+  } catch {
+    /* keep default */
+  }
 
   const apiMessages = messages.map((m) => ({
     sender: m.sender === 'user' ? 'user' : 'matched',

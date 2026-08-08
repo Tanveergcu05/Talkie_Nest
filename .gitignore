@@ -1,4 +1,5 @@
 node_modules/
+.local-deps/
 tools/
 android-sdk-link/
 .tmp/
@@ -9,6 +10,7 @@ tmp/
 mobile/android/app/build/
 mobile/android/build/
 mobile/android/.gradle/
+mobile/android/local.properties
 mobile/dist/
 build/
 dist/

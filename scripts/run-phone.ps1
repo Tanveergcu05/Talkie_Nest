@@ -268,12 +268,25 @@ Write-Host "Pehli build 5-15 min; baad wali tez." -ForegroundColor Yellow
 
 Set-Location $mobileDir
 
+# Force local API over USB reverse — ignore any stale yourdomain.com in shell env
+$env:APP_VARIANT = "development"
+$env:EXPO_PUBLIC_API_URL = "http://127.0.0.1:3000"
+$env:EXPO_PUBLIC_PRIVACY_POLICY_URL = "http://127.0.0.1:3000/privacy-policy"
+$env:EXPO_PUBLIC_TERMS_OF_SERVICE_URL = "http://127.0.0.1:3000/terms-of-service"
+Write-Host "API URL for this build: $($env:EXPO_PUBLIC_API_URL) (USB reverse)" -ForegroundColor Cyan
+
 try {
     # debuggableVariants=[] in build.gradle embeds JS - Metro not required on phone
     $expoArgs = @("expo", "run:android", "--no-bundler")
     if ($deviceName) { $expoArgs += @("--device", $deviceName) }
     & npx @expoArgs
     $code = $LASTEXITCODE
+
+    # Keep USB reverse after install (expo/adb can drop it during build)
+    foreach ($id in $deviceIds) {
+        & $adb -s $id reverse tcp:3000 tcp:3000 | Out-Null
+        & $adb -s $id reverse tcp:8081 tcp:8081 | Out-Null
+    }
 
     # Install on every connected phone
     $apk = Join-Path $mobileDir "android\app\build\outputs\apk\debug\app-debug.apk"

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, SavedChatSession } from '../types';
-import { getChatHistory, saveChatSession, sessionIdForFriend } from './chatHistoryService';
+import { getChatHistory, saveChatSession, sessionIdForFriend, isChatHidden } from './chatHistoryService';
 
 const UNREAD_KEY = '@talkienest_unread_counts';
 
@@ -58,8 +58,12 @@ export async function appendInboxToHistory(payload: InboxMessagePayload): Promis
   const { fromUserId, fromName, fromGender, fromAge, roomId, message } = payload;
   if (!fromUserId || !message?.id) return;
 
+  // Respect "delete chat" — do not resurrect hidden conversations from inbox
+  if (await isChatHidden(fromUserId)) return;
+
   const history = await getChatHistory();
   const existing = history.find((s) => s.friendId === fromUserId && !s.isAiChat);
+  const now = new Date().toISOString();
   const msg: ChatMessage = {
     id: message.id,
     sender: 'matched',
@@ -68,6 +72,7 @@ export async function appendInboxToHistory(payload: InboxMessagePayload): Promis
     type: message.type,
     mediaType: message.mediaType,
     replyTo: message.replyTo,
+    createdAt: message.createdAt || now,
   };
 
   if (existing) {
@@ -76,7 +81,8 @@ export async function appendInboxToHistory(payload: InboxMessagePayload): Promis
       ...existing,
       roomId: roomId || existing.roomId,
       messages: [...existing.messages, msg],
-      savedAt: new Date().toISOString(),
+      savedAt: now,
+      lastMessageAt: msg.createdAt || now,
     });
     return;
   }
@@ -89,7 +95,8 @@ export async function appendInboxToHistory(payload: InboxMessagePayload): Promis
     friendAge: fromAge || 24,
     interests: [],
     messages: [msg],
-    savedAt: new Date().toISOString(),
+    savedAt: now,
+    lastMessageAt: msg.createdAt || now,
     roomId,
     isAiChat: false,
     isLocked: true,

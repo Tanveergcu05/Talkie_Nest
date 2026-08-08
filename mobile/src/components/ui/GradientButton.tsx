@@ -2,6 +2,7 @@ import React from 'react';
 import { TouchableOpacity, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, shadows } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 
 interface Props {
   label: string;
@@ -10,6 +11,7 @@ interface Props {
   style?: ViewStyle;
   textStyle?: TextStyle;
   disabled?: boolean;
+  accessibilityLabel?: string;
 }
 
 export default function GradientButton({
@@ -19,16 +21,27 @@ export default function GradientButton({
   style,
   textStyle,
   disabled,
+  accessibilityLabel,
 }: Props) {
+  const { colors: theme } = useAppTheme();
+  const a11y = accessibilityLabel ?? label;
+
   if (variant === 'outline') {
     return (
       <TouchableOpacity
         onPress={onPress}
         disabled={disabled}
         activeOpacity={0.85}
-        style={[styles.outline, disabled && styles.disabled, style]}
+        accessibilityRole="button"
+        accessibilityLabel={a11y}
+        style={[
+          styles.outline,
+          { borderColor: theme.rose200, backgroundColor: theme.card },
+          disabled && styles.disabled,
+          style,
+        ]}
       >
-        <Text style={[styles.outlineText, textStyle]}>{label}</Text>
+        <Text style={[styles.outlineText, { color: theme.accent }, textStyle]}>{label}</Text>
       </TouchableOpacity>
     );
   }
@@ -39,6 +52,8 @@ export default function GradientButton({
         onPress={onPress}
         disabled={disabled}
         activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={a11y}
         style={[styles.dark, disabled && styles.disabled, style]}
       >
         <Text style={[styles.darkText, textStyle]}>{label}</Text>
@@ -47,7 +62,14 @@ export default function GradientButton({
   }
 
   return (
-    <TouchableOpacity onPress={onPress} disabled={disabled} activeOpacity={0.9} style={[shadows.button, style]}>
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      style={[shadows.button, style]}
+    >
       <LinearGradient
         colors={[colors.primaryLight, colors.primaryDark]}
         start={{ x: 0, y: 0 }}
@@ -78,14 +100,11 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: radius.full,
     borderWidth: 1.5,
-    borderColor: colors.rose200,
-    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
   outlineText: {
-    color: colors.accent,
     fontWeight: '700',
     fontSize: 15,
   },

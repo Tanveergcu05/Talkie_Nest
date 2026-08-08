@@ -9,6 +9,11 @@ web-build/
 *.key
 *.mobileprovision
 store/google-play-service-account.json
+store/fcm-service-account.json
+store/keystore-credentials.txt
+*firebase-adminsdk*.json
+.env
+.env.production
 .env*.local
 android/
 ios/

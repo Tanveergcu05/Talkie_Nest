@@ -73,13 +73,16 @@ describe('Talkie ID utilities', () => {
     expect(oppositeGender('female')).toBe('Male');
   });
 
-  it('generateAiPeer uses opposite gender of the user', () => {
+  it('generateAiPeer uses opposite gender and a human first name', () => {
     const forBoy = generateAiPeer(['Music'], 'Male');
     expect(forBoy.gender).toBe('Female');
-    expect(forBoy.name).toMatch(/-F$/);
+    expect(forBoy.name).toMatch(/^[A-Za-z]+$/);
+    expect(forBoy.name).not.toMatch(/^TN-/);
+    expect(forBoy.displayId).toBe(forBoy.name);
     const forGirl = generateAiPeer(['Music'], 'Female');
     expect(forGirl.gender).toBe('Male');
-    expect(forGirl.name).toMatch(/-M$/);
+    expect(forGirl.name).toMatch(/^[A-Za-z]+$/);
+    expect(forGirl.name).not.toMatch(/^TN-/);
     expect(forBoy.id).not.toMatch(/^ai-peer-/);
   });
 });

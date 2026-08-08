@@ -98,7 +98,7 @@ router.post('/respond', authMiddleware, chatRespondRateLimiter, async (req, res)
     }
     const text = await generateAiReply(
       messages,
-      typeof matchedName === 'string' ? matchedName : 'TN-48291X',
+      typeof matchedName === 'string' && matchedName.trim() ? matchedName.trim() : 'Aliza',
       Array.isArray(matchedTags) ? matchedTags : [],
     );
     res.json({ text });

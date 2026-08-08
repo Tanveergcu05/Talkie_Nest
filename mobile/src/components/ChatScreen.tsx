@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, StatusBar, Pressable, TouchableOpacity,
   ScrollView, Keyboard, Platform, KeyboardEvent, Dimensions, BackHandler,
@@ -7,27 +7,40 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
-import { saveChatSession, sessionIdForFriend } from '../services/chatHistoryService';
+import { saveChatSession, sessionIdForFriend, firstValidIso } from '../services/chatHistoryService';
 import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
   onSocket, offSocket, reportUser, blockUser, unblockUser, fetchBlockStatus,
   connectSocket, sendGift, emitSocket, emitTyping, markMessagesSeen,
+  isSocketConnected,
 } from '../services/socketService';
 import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
 import { colors } from '../theme';
-import { CHAT_THEMES, DEFAULT_CHAT_THEME } from '../theme/chatThemes';
+import { getChatThemeById } from '../theme/chatThemes';
+import { useAppTheme } from '../context/ThemeContext';
+import { useNetwork } from '../context/NetworkContext';
+import { useChatScreenProtection, useChatScreenshotAlert } from '../hooks/useChatScreenProtection';
 import ChatHeader from './chat/ChatHeader';
 import MessageBubble from './chat/MessageBubble';
 import ActionControlBar, { ContinueState } from './chat/ActionControlBar';
 import TopDropdownMenu from './chat/TopDropdownMenu';
+import ReportReasonModal from './chat/ReportReasonModal';
+import type { ReportReasonId } from '../constants/reportReasons';
 import ChatInputBar from './chat/ChatInputBar';
-import { ViewOnceModal, CameraModal, DeleteModal, GiftModal, ThemePickerModal, PhotoPreviewModal, MediaFullscreenModal } from './chat/ChatModals';
+import { ViewOnceModal, CameraModal, DeleteModal, GiftModal, PhotoPreviewModal, MediaFullscreenModal } from './chat/ChatModals';
 import FriendProfileModal from './FriendProfileModal';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import { fetchPublicProfile } from '../services/verificationApi';
 import { getUserOnlineStatus } from '../services/matchApi';
-import { dedupeSafeZoneNotices, isSafeZoneNotice, stripSafeZoneNotices } from '../utils/chatConstants';
+import {
+  compareChatMessagesByTime,
+  dedupeSafeZoneNotices,
+  isSafeZoneNotice,
+  looksLikePhoneNumber,
+  stripSafeZoneNotices,
+} from '../utils/chatConstants';
+import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 
 import ChatSelectionBar from './chat/ChatSelectionBar';
 import ExtensionPromptModal from './chat/ExtensionPromptModal';
@@ -37,6 +50,11 @@ const CHAT_SECONDS = 90;
 const EXTENSION_SECONDS = 300;
 const MAX_EXTENSIONS = 2;
 const PHOTO_COST = 50;
+const EXTENSION_NOTICE = '⏱ +5 minutes added. Keep chatting!';
+
+function isExtensionNoticeText(text?: string): boolean {
+  return !!text && text.includes('+5 minutes added');
+}
 
 interface Props {
   userProfile: UserProfile;
@@ -45,6 +63,8 @@ interface Props {
   onSkip: () => void;
   initialMessages?: ChatMessage[];
   savedSessionId?: string;
+  /** True when the resumed session is already Safe-Zone locked. */
+  sessionIsLocked?: boolean;
   otherUnreadCount?: number;
   onPressUnread?: () => void;
   inboxBanner?: {
@@ -55,24 +75,39 @@ interface Props {
   } | null;
   onOpenInboxFriend?: (friendId: string) => void;
   onDismissInboxBanner?: () => void;
+  /** Leave chat and open the coins / upgrade flow on Explore. */
+  onOpenCoins?: () => void;
+}
+
+function resolveInitialSafeZone(
+  sessionIsLocked?: boolean,
+  initialMessages?: ChatMessage[],
+): boolean {
+  if (sessionIsLocked) return true;
+  if (initialMessages?.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return true;
+  return false;
 }
 
 export default function ChatScreen({
   userProfile, matchedFriend, onExit, onSkip,
-  initialMessages, savedSessionId,
+  initialMessages, savedSessionId, sessionIsLocked,
   otherUnreadCount = 0,
   onPressUnread,
   inboxBanner,
   onOpenInboxFriend,
   onDismissInboxBanner,
+  onOpenCoins,
 }: Props) {
+  // Block screenshots + screen recording for the whole chat session (incl. media viewers)
+  useChatScreenProtection(true);
+
   const insets = useSafeAreaInsets();
   const roomId = matchedFriend.roomId;
   const isAiChat = matchedFriend.mode === 'ai_test';
   const isResumedSession = !!savedSessionId;
   const sessionId = savedSessionId || sessionIdForFriend(matchedFriend.id, isAiChat);
   const [secondsLeft, setSecondsLeft] = useState(CHAT_SECONDS);
-  const [isSafeZone, setIsSafeZone] = useState(!!savedSessionId || !!(initialMessages?.length));
+  const [isSafeZone, setIsSafeZone] = useState(() => resolveInitialSafeZone(sessionIsLocked, initialMessages));
   const [continueState, setContinueState] = useState<ContinueState>('idle');
   const [isEncrypting, setIsEncrypting] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
@@ -82,6 +117,8 @@ export default function ChatScreen({
   const [activeViewOnceMsg, setActiveViewOnceMsg] = useState<ChatMessage | null>(null);
   const [fullscreenMedia, setFullscreenMedia] = useState<{ uri: string; type: 'image' | 'video' } | null>(null);
   const [showMenu, setShowMenu] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
   const [showPhotoPreview, setShowPhotoPreview] = useState(false);
   const [pendingMediaUri, setPendingMediaUri] = useState<string | null>(null);
@@ -96,12 +133,17 @@ export default function ChatScreen({
   const [showDeleteOverlay, setShowDeleteOverlay] = useState(false);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [showGiftModal, setShowGiftModal] = useState(false);
-  const [showThemeModal, setShowThemeModal] = useState(false);
   const [friendProfileVisible, setFriendProfileVisible] = useState(false);
   const [friendProfile, setFriendProfile] = useState<PublicUserProfile | null>(null);
+  const [friendProfileLoading, setFriendProfileLoading] = useState(false);
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [messagingBlocked, setMessagingBlocked] = useState(false);
-  const [chatTheme, setChatTheme] = useState(DEFAULT_CHAT_THEME);
+  const { mode: appThemeMode } = useAppTheme();
+  const { isOnline } = useNetwork();
+  const chatTheme = useMemo(() => getChatThemeById(appThemeMode), [appThemeMode]);
+  const flushingRef = useRef(false);
+  const inFlightSendIdsRef = useRef<Set<string>>(new Set());
+  const giftSendingRef = useRef(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showExtensionPrompt, setShowExtensionPrompt] = useState(false);
@@ -118,6 +160,8 @@ export default function ChatScreen({
   const sessionEndHandledRef = useRef(false);
   const extensionCountRef = useRef(0);
   const inExtensionRef = useRef(false);
+  const ackTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const ACK_TIMEOUT_MS = 12_000;
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     if (!initialMessages?.length) return roomId ? [] : [];
     if (savedSessionId) return stripSafeZoneNotices(initialMessages);
@@ -134,13 +178,29 @@ export default function ChatScreen({
     message: string,
     variant: AppDialogConfig['variant'] = 'info',
     onConfirm?: () => void,
+    options?: {
+      confirmLabel?: string;
+      cancelLabel?: string;
+      onCancel?: () => void;
+    },
   ) => {
     setDialog({
       visible: true, title, message, variant,
+      confirmLabel: options?.confirmLabel,
+      cancelLabel: options?.cancelLabel,
       onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); onConfirm?.(); },
-      onCancel: () => setDialog((d) => ({ ...d, visible: false })),
+      onCancel: () => {
+        setDialog((d) => ({ ...d, visible: false }));
+        options?.onCancel?.();
+      },
     });
   }, []);
+
+  const onScreenshotAlert = useCallback(() => {
+    setErrorMessage('Screenshots are blocked in chat for privacy.');
+    setTimeout(() => setErrorMessage(''), 4000);
+  }, []);
+  useChatScreenshotAlert(onScreenshotAlert);
 
   const endChatSession = useCallback((reason: string, autoLeave = false) => {
     if (sessionEndHandledRef.current) return;
@@ -164,13 +224,53 @@ export default function ChatScreen({
   }, [extensionCount, secondsLeft]);
 
   const keyboardOpen = keyboardHeight > 0;
-  const friendName = matchedFriend.name || userProfile.fullName;
+  const displayName = matchedFriend.name || matchedFriend.displayId || userProfile.fullName;
+  const talkieId = matchedFriend.displayId || undefined;
+  const friendName = displayName;
+
+  const clearAckTimeout = useCallback((tempId: string) => {
+    const t = ackTimeoutsRef.current.get(tempId);
+    if (t) {
+      clearTimeout(t);
+      ackTimeoutsRef.current.delete(tempId);
+    }
+  }, []);
+
+  const markMessageFailed = useCallback((tempId: string, notice?: string) => {
+    clearAckTimeout(tempId);
+    inFlightSendIdsRef.current.delete(tempId);
+    setMessages((prev) => prev.map((m) => (
+      (m.id === tempId || m.clientTempId === tempId) && m.status === 'pending'
+        ? { ...m, status: 'failed' as const }
+        : m
+    )));
+    if (notice) {
+      setErrorMessage(notice);
+      setTimeout(() => setErrorMessage(''), 4500);
+    }
+  }, [clearAckTimeout]);
+
+  const scheduleAckTimeout = useCallback((tempId: string) => {
+    clearAckTimeout(tempId);
+    inFlightSendIdsRef.current.add(tempId);
+    const t = setTimeout(() => {
+      markMessageFailed(tempId, 'Message not delivered. Tap to retry.');
+    }, ACK_TIMEOUT_MS);
+    ackTimeoutsRef.current.set(tempId, t);
+  }, [clearAckTimeout, markMessageFailed]);
 
   const persistSession = useCallback(async () => {
-    const conversation = messagesRef.current.filter(
+    // Keep pending like WhatsApp — send when network returns
+    const durable = messagesRef.current;
+    const conversation = durable.filter(
       (m) => m.sender === 'user' || m.sender === 'matched',
     );
     if (conversation.length === 0) return;
+    const last = conversation[conversation.length - 1];
+    const lastMessageAt = firstValidIso(last.createdAt) || new Date().toISOString();
+    const cleaned = savedSessionId
+      ? stripSafeZoneNotices(dedupeSafeZoneNotices(durable))
+      : dedupeSafeZoneNotices(durable);
     await saveChatSession({
       id: sessionId,
       friendId: matchedFriend.id,
@@ -178,10 +278,9 @@ export default function ChatScreen({
       friendGender: matchedFriend.gender,
       friendAge: matchedFriend.age,
       interests: matchedFriend.interests,
-      messages: savedSessionId
-        ? stripSafeZoneNotices(dedupeSafeZoneNotices(messagesRef.current))
-        : dedupeSafeZoneNotices(messagesRef.current),
+      messages: cleaned,
       savedAt: new Date().toISOString(),
+      lastMessageAt,
       roomId: matchedFriend.roomId,
       isAiChat,
       isLocked: isSafeZoneRef.current,
@@ -267,20 +366,91 @@ export default function ChatScreen({
     if (!roomId) return;
 
     let mounted = true;
-    connectSocket().then(() => {
-      if (mounted) joinRoom(roomId);
-    }).catch(() => {});
+    const flushPendingSends = () => {
+      if (!mounted || flushingRef.current || isAiChat) return;
+      const queued = messagesRef.current.filter((m) => {
+        if (m.sender !== 'user' || (m.type && m.type !== 'text')) return false;
+        if (m.status !== 'pending' && m.status !== 'failed') return false;
+        const tempId = m.clientTempId || m.id;
+        // Skip messages already waiting on an in-flight emit / ack
+        if (m.status === 'pending' && inFlightSendIdsRef.current.has(tempId)) return false;
+        return true;
+      });
+      if (queued.length === 0) return;
+      flushingRef.current = true;
+      // Re-queue as pending (WhatsApp-style) then emit
+      setMessages((prev) => prev.map((m) => (
+        queued.some((q) => q.id === m.id)
+          ? { ...m, status: 'pending' as const, clientTempId: m.clientTempId || m.id }
+          : m
+      )));
+      for (const m of queued) {
+        const tempId = m.clientTempId || m.id;
+        if (inFlightSendIdsRef.current.has(tempId)) continue;
+        clearAckTimeout(tempId);
+        const sent = sendSocketMessage(
+          roomId,
+          m.text,
+          undefined,
+          m.replyTo
+            ? { id: m.replyTo.id, text: m.replyTo.text, sender: m.replyTo.sender }
+            : undefined,
+          tempId,
+        );
+        if (sent) scheduleAckTimeout(tempId);
+      }
+      flushingRef.current = false;
+    };
+    const rejoin = () => {
+      if (!mounted) return;
+      joinRoom(roomId);
+      flushPendingSends();
+    };
+    const onDisconnectSoft = () => {
+      // Keep bubbles pending (WhatsApp-style); clear ack timers so we don't mark failed
+      for (const [id, t] of ackTimeoutsRef.current) {
+        clearTimeout(t);
+        ackTimeoutsRef.current.delete(id);
+      }
+    };
+    connectSocket().then(rejoin).catch(() => {});
+    // After offline → online, re-join + auto-send queued messages
+    onSocket('connect', rejoin);
+    onSocket('disconnect', onDisconnectSoft);
 
     const onTimer = (data: { secondsLeft: number }) => {
-      if (isSafeZoneRef.current || inExtensionRef.current || extensionCountRef.current > 0) return;
-      const secs = Math.max(0, Math.min(CHAT_SECONDS, data.secondsLeft));
-      setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, secs)));
+      if (isSafeZoneRef.current) return;
+      const secs = Math.max(0, data.secondsLeft);
+      // Local +5min extensions are client-only (no server extend API).
+      // Don't let base-window ticks shrink an active extension, but still
+      // adopt a higher server value if the room was re-synced.
+      if (inExtensionRef.current || extensionCountRef.current > 0) {
+        setSecondsLeft((prev) => (secs > prev ? secs : prev));
+        return;
+      }
+      const capped = Math.min(CHAT_SECONDS, secs);
+      setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, capped)));
     };
     const onNewMsg = (msg: ChatMessage & { roomId?: string }) => {
       // Ignore messages belonging to another room (handled as inbox unread in App)
       if (msg.roomId && roomId && msg.roomId !== roomId) return;
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
+        // Peer extension ping — show as system notice + adopt local +5 (no server extend API)
+        if (isExtensionNoticeText(msg.text)) {
+          timerEndedRef.current = false;
+          setShowExtensionPrompt(false);
+          setSecondsLeft((s) => Math.max(s, EXTENSION_SECONDS));
+          if (prev.some((m) => m.sender === 'system' && isExtensionNoticeText(m.text))) {
+            return prev;
+          }
+          return [...prev, {
+            ...msg,
+            sender: 'system' as const,
+            text: EXTENSION_NOTICE,
+            createdAt: msg.createdAt || new Date().toISOString(),
+          }];
+        }
         return [...prev, msg];
       });
       // Chat is open, so the incoming message is seen immediately
@@ -291,18 +461,31 @@ export default function ChatScreen({
     const onHistory = (data: { messages: ChatMessage[] }) => {
       if (!data.messages?.length) return;
       setMessages((prev) => {
-        if (isResumedSession && prev.length >= data.messages.length) return prev;
-        if (!prev.length) return data.messages;
-        const seen = new Set(prev.map((m) => m.id));
-        const merged = [...prev];
-        for (const m of data.messages) {
-          if (!seen.has(m.id)) merged.push(m);
+        const map = new Map<string, ChatMessage>();
+        for (const m of prev) {
+          if (m?.id) map.set(m.id, m);
         }
-        return merged;
+        for (const m of data.messages) {
+          if (!m?.id) continue;
+          const old = map.get(m.id);
+          if (!old) {
+            map.set(m.id, m);
+            continue;
+          }
+          map.set(m.id, {
+            ...old,
+            ...m,
+            status:
+              m.status === 'seen' || old.status === 'seen'
+                ? 'seen'
+                : (m.status || old.status),
+          });
+        }
+        return Array.from(map.values()).sort(compareChatMessagesByTime);
       });
       if (!isAiChat) {
         const peerIds = data.messages.filter((m) => m.sender === 'matched').map((m) => m.id);
-        markMessagesSeen(roomId, peerIds);
+        if (peerIds.length) markMessagesSeen(roomId, peerIds);
       }
     };
     const onMessagesSeen = (data: { messageIds?: string[] }) => {
@@ -357,15 +540,50 @@ export default function ChatScreen({
     };
     const onGiftSent = (data: { balance: number }) => setCoinBalance(data.balance);
     const onCoinsUpdated = (data: { balance: number }) => setCoinBalance(data.balance);
-    const onError = (data: { error?: string }) => {
+    const onError = (data: { error?: string; clientTempId?: string }) => {
+      if (data.clientTempId) {
+        markMessageFailed(data.clientTempId, toUserMessage(data.error, USER_ERROR.generic));
+        return;
+      }
       if (!data.error) return;
-      setErrorMessage(data.error);
+      // No temp id — fail newest pending text message if any
+      const pending = [...messagesRef.current].reverse().find(
+        (m) => m.sender === 'user' && m.status === 'pending' && (!m.type || m.type === 'text'),
+      );
+      if (pending) {
+        markMessageFailed(pending.clientTempId || pending.id, toUserMessage(data.error, USER_ERROR.generic));
+        return;
+      }
+      setErrorMessage(toUserMessage(data.error, USER_ERROR.generic));
       setTimeout(() => setErrorMessage(''), 4500);
     };
-    const onAck = (msg: ChatMessage) => {
+    const onAck = (msg: ChatMessage & { clientTempId?: string; roomId?: string }) => {
+      if (msg.roomId && roomId && msg.roomId !== roomId) return;
+      const tempId = msg.clientTempId;
+      if (tempId) {
+        clearAckTimeout(tempId);
+        inFlightSendIdsRef.current.delete(tempId);
+      }
+      // Extension pings are already shown as a local system notice — don't add a user bubble
+      if (isExtensionNoticeText(msg.text)) return;
       setMessages((prev) => {
-        if (prev.some((m) => m.id === msg.id)) return prev;
-        return [...prev, { ...msg, sender: 'user' }];
+        if (prev.some((m) => m.id === msg.id)) {
+          return prev.filter((m) => !(tempId && (m.id === tempId || m.clientTempId === tempId) && m.id !== msg.id));
+        }
+        if (tempId) {
+          const idx = prev.findIndex((m) => m.id === tempId || m.clientTempId === tempId);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = {
+              ...msg,
+              sender: 'user',
+              status: msg.status === 'seen' ? 'seen' : 'sent',
+              clientTempId: tempId,
+            };
+            return next;
+          }
+        }
+        return [...prev, { ...msg, sender: 'user', status: msg.status === 'seen' ? 'seen' : 'sent' }];
       });
     };
     const onPeerStatus = (data: { userId?: string; online?: boolean }) => {
@@ -425,6 +643,8 @@ export default function ChatScreen({
 
     return () => {
       mounted = false;
+      offSocket('connect', rejoin);
+      offSocket('disconnect', onDisconnectSoft);
       offSocket('timer_tick', onTimer as (...args: unknown[]) => void);
       offSocket('new_message', onNewMsg as (...args: unknown[]) => void);
       offSocket('chat_history', onHistory as (...args: unknown[]) => void);
@@ -444,7 +664,7 @@ export default function ChatScreen({
       offSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
       offSocket('chat_block_status', onChatBlockStatus as (...args: unknown[]) => void);
     };
-  }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession]);
+  }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession, clearAckTimeout, scheduleAckTimeout]);
 
   useEffect(() => {
     if (messages.length === 0) return;
@@ -478,27 +698,23 @@ export default function ChatScreen({
     return () => clearInterval(interval);
   }, [isSafeZone, savedSessionId, extensionCount, showExtensionPrompt, endChatSession]);
 
-  useEffect(() => () => { void persistSession(); }, [persistSession]);
+  useEffect(() => () => {
+    ackTimeoutsRef.current.forEach((t) => clearTimeout(t));
+    ackTimeoutsRef.current.clear();
+    void persistSession();
+  }, [persistSession]);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      void handleExit();
-      return true;
-    });
-    return () => sub.remove();
-  }, [handleExit]);
-
-  useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, peerTyping, inputText, keyboardHeight, scrollToEnd]);
+  useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, peerTyping, keyboardHeight, scrollToEnd]);
 
   useEffect(() => {
     if (isAiChat && messages.length === 0 && !initialMessages?.length) {
       setMessages([{
         id: 'msg-welcome', sender: 'matched',
-        text: 'Hey! 👋',
+        text: `Hey! 👋 Main ${friendName} — kya chal raha hai?`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }]);
     }
-  }, [isAiChat, initialMessages, messages.length]);
+  }, [isAiChat, initialMessages, messages.length, friendName]);
 
   const clearSelection = () => {
     setSelectionMode(false);
@@ -507,13 +723,9 @@ export default function ChatScreen({
 
   const handleOpenViewOnce = useCallback((msg: ChatMessage) => {
     if (msg.viewOnceState === 'viewed' || msg.readAt || msg.text === 'VIEW ONCE') return;
+    // Open only — mark viewed / notify peer when the modal closes after viewing
     setActiveViewOnceMsg(msg);
     setShowViewOnceModal(true);
-    const openedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    emitSocket('view_once_opened', { messageId: msg.id });
-    setMessages((prev) => prev.map((m) => (
-      m.id === msg.id ? { ...m, readAt: openedAt } : m
-    )));
   }, []);
 
   const handleOpenMedia = useCallback((msg: ChatMessage) => {
@@ -528,11 +740,13 @@ export default function ChatScreen({
       return;
     }
     const msgId = activeViewOnceMsg.id;
+    const openedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setShowViewOnceModal(false);
     setActiveViewOnceMsg(null);
+    emitSocket('view_once_opened', { messageId: msgId });
     setMessages((prev) => prev.map((m) => (
       m.id === msgId
-        ? { ...m, viewOnceState: 'viewed' as const, text: 'VIEW ONCE', readAt: m.readAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+        ? { ...m, viewOnceState: 'viewed' as const, text: 'VIEW ONCE', readAt: openedAt }
         : m
     )));
   }, [activeViewOnceMsg]);
@@ -542,8 +756,34 @@ export default function ChatScreen({
     setShowPlusMenu(false);
   };
 
+  const handleExtensionNo = useCallback(() => {
+    setShowExtensionPrompt(false);
+    if (roomId) sendDecision(roomId, 'skip');
+    onSkip();
+  }, [roomId, onSkip]);
+
   useEffect(() => {
     const onBackPress = () => {
+      if (showExtensionPrompt) {
+        handleExtensionNo();
+        return true;
+      }
+      if (showReportModal) {
+        if (!reportSubmitting) setShowReportModal(false);
+        return true;
+      }
+      if (friendProfileVisible) {
+        setFriendProfileVisible(false);
+        return true;
+      }
+      if (fullscreenMedia) {
+        setFullscreenMedia(null);
+        return true;
+      }
+      if (showMessageInfo) {
+        setShowMessageInfo(false);
+        return true;
+      }
       if (showDeleteOverlay) {
         setShowDeleteOverlay(false);
         return true;
@@ -565,10 +805,6 @@ export default function ChatScreen({
         setShowGiftModal(false);
         return true;
       }
-      if (showThemeModal) {
-        setShowThemeModal(false);
-        return true;
-      }
       if (showMenu) {
         setShowMenu(false);
         return true;
@@ -581,22 +817,30 @@ export default function ChatScreen({
         clearSelection();
         return true;
       }
-      return false;
+      void handleExit();
+      return true;
     };
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
   }, [
+    showExtensionPrompt,
+    showReportModal,
+    reportSubmitting,
+    friendProfileVisible,
+    fullscreenMedia,
+    showMessageInfo,
     showDeleteOverlay,
     showViewOnceModal,
     showPhotoPreview,
     showCameraModal,
     showGiftModal,
-    showThemeModal,
     showMenu,
     showPlusMenu,
     selectionMode,
     closeViewOnceModal,
+    handleExtensionNo,
+    handleExit,
   ]);
 
   const handleMessageLongPress = (id: string) => {
@@ -620,16 +864,17 @@ export default function ChatScreen({
     timerEndedRef.current = false;
     setExtensionCount((c) => c + 1);
     setSecondsLeft(EXTENSION_SECONDS);
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setMessages((prev) => [...prev, {
       id: `msg-sys-ext-${Date.now()}`, sender: 'system',
-      text: '⏱ +5 minutes added. Keep chatting!',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      text: EXTENSION_NOTICE,
+      timestamp: timeStr,
+      createdAt: new Date().toISOString(),
     }]);
-  };
-
-  const handleExtensionNo = () => {
-    setShowExtensionPrompt(false);
-    onSkip();
+    // No server extend API — surface a peer-visible message so the other side knows.
+    if (roomId && !isAiChat) {
+      sendSocketMessage(roomId, EXTENSION_NOTICE);
+    }
   };
 
   const pickMedia = useCallback(async () => {
@@ -666,7 +911,7 @@ export default function ChatScreen({
         await validateChatImage(uri);
       }
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'This media cannot be sent.';
+      const msg = toUserMessage(e, 'This media cannot be sent.');
       showDialog('Invalid media', msg, 'error');
       return;
     }
@@ -684,9 +929,7 @@ export default function ChatScreen({
     try {
       const balance = await refreshWallet();
       if (balance < PHOTO_COST) {
-        setShowPhotoPreview(false);
-        setPendingMediaUri(null);
-        setShowCameraModal(true);
+        // Keep preview — user can buy coins and retry without retaking
         showDialog('Need coins', `You need ${PHOTO_COST} coins to send media. You have ${balance}.`, 'info');
         return;
       }
@@ -713,12 +956,14 @@ export default function ChatScreen({
         type: (message?.type as ChatMessage['type']) || msgType,
         mediaType: pendingMediaType,
         timestamp: timeStr,
+        status: 'sent',
       }]);
       setShowPhotoPreview(false);
       setPendingMediaUri(null);
       setPendingViewOnce(false);
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Please try again.';
+      // Keep pendingMediaUri so user can tap Send again without retaking
+      const msg = toUserMessage(e, 'Please try again.');
       showDialog('Could not send', msg, 'error');
     } finally {
       setIsSendingPhoto(false);
@@ -741,6 +986,14 @@ export default function ChatScreen({
     }
   };
 
+  const canDeleteSelectedForEveryone = useMemo(() => {
+    if (selectedIds.size === 0) return false;
+    return [...selectedIds].every((id) => {
+      const msg = messages.find((m) => m.id === id);
+      return !!msg && msg.sender === 'user';
+    });
+  }, [selectedIds, messages]);
+
   const openSelectionDelete = () => {
     if (selectedIds.size === 0) return;
     setShowDeleteOverlay(true);
@@ -757,15 +1010,16 @@ export default function ChatScreen({
   const runDelete = (scope: 'me' | 'everyone') => {
     const idsToDelete = selectionMode ? [...selectedIds] : [messages[messages.length - 1]?.id].filter(Boolean) as string[];
     setShowDeleteOverlay(false);
-    if (scope === 'everyone') {
-      idsToDelete.forEach((id) => { if (roomId) deleteSocketMessage(id, 'everyone'); });
-      setMessages((prev) => prev.filter((m) => !idsToDelete.includes(m.id)));
+    const targets = scope === 'everyone'
+      ? idsToDelete.filter((id) => messages.find((m) => m.id === id)?.sender === 'user')
+      : idsToDelete;
+    if (targets.length === 0) {
       clearSelection();
-    } else {
-      idsToDelete.forEach((id) => { if (roomId) deleteSocketMessage(id, 'me'); });
-      setMessages((prev) => prev.filter((m) => !idsToDelete.includes(m.id)));
-      clearSelection();
+      return;
     }
+    targets.forEach((id) => { if (roomId) deleteSocketMessage(id, scope); });
+    setMessages((prev) => prev.filter((m) => !targets.includes(m.id)));
+    clearSelection();
   };
 
   const stopTyping = useCallback(() => {
@@ -806,6 +1060,66 @@ export default function ChatScreen({
     return () => clearTimeout(t);
   }, [peerTyping]);
 
+  const dispatchTextSend = useCallback((
+    tempId: string,
+    text: string,
+    reply?: ChatMessage['replyTo'],
+  ) => {
+    if (!roomId || isAiChat) return;
+    if (!isSocketConnected()) {
+      // Stay pending — OfflineBanner shows; auto-send on reconnect
+      return;
+    }
+    const sent = sendSocketMessage(
+      roomId,
+      text,
+      undefined,
+      reply
+        ? { id: reply.id, text: reply.text, sender: reply.sender as 'user' | 'matched' }
+        : undefined,
+      tempId,
+    );
+    if (!sent) return;
+    scheduleAckTimeout(tempId);
+  }, [roomId, isAiChat, scheduleAckTimeout]);
+
+  const retryFailedMessage = useCallback(async (message: ChatMessage) => {
+    if (message.sender !== 'user' || (message.status !== 'failed' && message.status !== 'pending')) return;
+    if (messagingBlocked) {
+      setErrorMessage(blockedByMe
+        ? 'You blocked this user. Unblock to message again.'
+        : 'Messaging is unavailable with this user.');
+      return;
+    }
+    if (!roomId || isAiChat) return;
+
+    const tempId = message.clientTempId || message.id;
+    setMessages((prev) => prev.map((m) => (
+      m.id === message.id
+        ? { ...m, status: 'pending' as const, clientTempId: tempId }
+        : m
+    )));
+
+    if (!isOnline || !isSocketConnected()) {
+      // Keep pending until network returns
+      return;
+    }
+
+    try {
+      await connectSocket();
+      if (roomId) joinRoom(roomId);
+    } catch {
+      return;
+    }
+    dispatchTextSend(tempId, message.text, message.replyTo);
+  }, [messagingBlocked, blockedByMe, roomId, isAiChat, isOnline, dispatchTextSend]);
+
+  // When device comes back online — reconnect; socket "connect" handler flushes pending
+  useEffect(() => {
+    if (!isOnline || !roomId || isAiChat) return;
+    connectSocket().catch(() => {});
+  }, [isOnline, roomId, isAiChat]);
+
   const handleSendMessage = async () => {
     if (!inputText.trim() || isEncrypting) return;
     if (messagingBlocked) {
@@ -814,7 +1128,7 @@ export default function ChatScreen({
         : 'Messaging is unavailable with this user.');
       return;
     }
-    if (/\d/.test(inputText)) {
+    if (looksLikePhoneNumber(inputText)) {
       setErrorMessage('Phone numbers are not allowed for your safety.');
       setTimeout(() => setErrorMessage(''), 4500);
       return;
@@ -828,10 +1142,33 @@ export default function ChatScreen({
     stopTyping();
 
     if (roomId && !isAiChat) {
-      sendSocketMessage(
-        roomId,
+      const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const pendingMsg: ChatMessage = {
+        id: tempId,
+        clientTempId: tempId,
+        sender: 'user',
+        text: userMsgText,
+        timestamp: timeStr,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        replyTo: activeReply
+          ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
+          : undefined,
+      };
+      setMessages((prev) => [...prev, pendingMsg]);
+      // Offline: leave pending (banner already shows). Online: send now.
+      if (isOnline && !isSocketConnected()) {
+        try {
+          await connectSocket();
+          if (roomId) joinRoom(roomId);
+        } catch {
+          return;
+        }
+      }
+      dispatchTextSend(
+        tempId,
         userMsgText,
-        undefined,
         activeReply
           ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
           : undefined,
@@ -843,6 +1180,7 @@ export default function ChatScreen({
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const userMsg: ChatMessage = {
         id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr,
+        status: 'sent',
         replyTo: activeReply
           ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
           : undefined,
@@ -909,14 +1247,37 @@ export default function ChatScreen({
   };
 
   const handleSendGift = (amount: number) => {
-    if (!roomId) return;
-    sendGift(roomId, amount);
+    if (!roomId || giftSendingRef.current) return;
+    if (messagingBlocked) {
+      showDialog(
+        'Messaging blocked',
+        blockedByMe
+          ? 'Unblock this user to send gifts again.'
+          : 'You cannot send gifts to this user.',
+        'info',
+      );
+      return;
+    }
+    giftSendingRef.current = true;
+    const ok = sendGift(roomId, amount);
+    if (!ok) {
+      giftSendingRef.current = false;
+      showDialog('Gift failed', 'Could not send gift. Check your connection and try again.', 'error');
+      return;
+    }
     setShowGiftModal(false);
     setShowPlusMenu(false);
+    setTimeout(() => { giftSendingRef.current = false; }, 1200);
   };
 
   const sendSpecialMessage = (prefix: string, payload: string) => {
     if (prefix === '[GIFT]') return;
+    if (messagingBlocked) {
+      setErrorMessage(blockedByMe
+        ? 'You blocked this user. Unblock to message again.'
+        : 'Messaging is unavailable with this user.');
+      return;
+    }
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const text = `${prefix} ${payload}`;
     if (roomId && !isAiChat) { sendSocketMessage(roomId, text); setShowPlusMenu(false); return; }
@@ -957,24 +1318,68 @@ export default function ChatScreen({
     void refreshBlockStatus();
   }, [refreshBlockStatus]);
 
-  const handleReport = async () => {
+  const openReportModal = () => {
+    setShowMenu(false);
+    setShowReportModal(true);
+  };
+
+  const submitReportWithReason = async (reasonId: ReportReasonId, reasonLabel: string) => {
+    if (reportSubmitting) return;
+    setReportSubmitting(true);
     try {
       if (matchedFriend.id && matchedFriend.chatId) {
-        await reportUser(matchedFriend.id, matchedFriend.chatId);
+        await reportUser(matchedFriend.id, matchedFriend.chatId, reasonLabel);
+      } else if (matchedFriend.id) {
+        await reportUser(matchedFriend.id, '', reasonLabel);
       }
-    } catch { /* ignore */ }
-    showDialog('Reported', 'User has been reported.', 'success');
-    handleSkip();
+      setShowReportModal(false);
+      showDialog(
+        'Reported',
+        `Thanks — report sent for “${reasonLabel}”. Leave this chat?`,
+        'success',
+        () => handleSkip(),
+        { confirmLabel: 'Leave', cancelLabel: 'Stay' },
+      );
+    } catch (err) {
+      showDialog('Could not report', toUserMessage(err, 'Please try again.'), 'error');
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
+  const performBlock = () => {
+    if (!matchedFriend.id || isAiChat) {
+      showDialog('Blocked', `${friendName} has been blocked.`, 'info');
+      handleSkip();
+      return;
+    }
+    void (async () => {
+      try {
+        await blockUser(matchedFriend.id);
+        setBlockedByMe(true);
+        setMessagingBlocked(true);
+        showDialog(
+          'Blocked',
+          `${friendName} has been blocked. Open Chats anytime to unblock them.`,
+          'info',
+          () => handleSkip(),
+        );
+      } catch (e: unknown) {
+        setBlockedByMe(false);
+        setMessagingBlocked(false);
+        showDialog('Block failed', toUserMessage(e, 'Please try again.'), 'error');
+      }
+    })();
   };
 
   const handleBlock = () => {
-    if (matchedFriend.id && !isAiChat) {
-      setBlockedByMe(true);
-      setMessagingBlocked(true);
-      blockUser(matchedFriend.id).catch(() => {});
-    }
-    showDialog('Blocked', `${friendName} has been blocked. They can't message you, and you won't be matched again.`, 'info');
-    handleSkip();
+    showDialog(
+      'Block user?',
+      `${friendName} won’t be able to message you. You can unblock later from Chats.`,
+      'info',
+      () => performBlock(),
+      { confirmLabel: 'Block', cancelLabel: 'Cancel' },
+    );
   };
 
   const handleUnblock = async () => {
@@ -987,7 +1392,7 @@ export default function ChatScreen({
       setFriendProfileVisible(false);
       showDialog('Unblocked', `${friendName} has been unblocked. You can message again.`, 'success');
     } catch (e: unknown) {
-      showDialog('Unblock failed', e instanceof Error ? e.message : 'Please try again.', 'error');
+      showDialog('Unblock failed', toUserMessage(e, 'Please try again.'), 'error');
     }
   };
 
@@ -1003,21 +1408,23 @@ export default function ChatScreen({
       avatarUri: peerAvatarUri || matchedFriend.avatarUri,
     };
 
-    if (isAiChat) {
-      setFriendProfile(fallback);
-      setFriendProfileVisible(true);
-      return;
-    }
+    // Instant open with local data, then hydrate from network
+    setFriendProfile(fallback);
+    setFriendProfileVisible(true);
 
+    if (isAiChat) return;
+
+    setFriendProfileLoading(true);
     try {
       const profile = await fetchPublicProfile(matchedFriend.id);
       setPeerVerified(!!profile.isVerified);
       if (profile.avatarUri) setPeerAvatarUri(profile.avatarUri);
       setFriendProfile(profile);
     } catch {
-      setFriendProfile(fallback);
+      // keep fallback
+    } finally {
+      setFriendProfileLoading(false);
     }
-    setFriendProfileVisible(true);
   };
 
   const handleOpenCamera = async () => {
@@ -1053,7 +1460,7 @@ export default function ChatScreen({
       setShowCameraModal(false);
       showDialog('Done!', '1,000 coins added to your wallet.', 'success');
     } catch (e: unknown) {
-      showDialog('Not yet', e instanceof Error ? e.message : 'Could not claim bonus', 'error');
+      showDialog('Not yet', toUserMessage(e, 'Could not claim bonus'), 'error');
     }
   };
 
@@ -1073,7 +1480,8 @@ export default function ChatScreen({
       ) : (
         <>
         <ChatHeader
-          friendName={friendName}
+          friendName={displayName}
+          talkieId={talkieId}
           avatarUri={peerAvatarUri || matchedFriend.avatarUri}
           secondsLeft={secondsLeft}
           isSafeZone={isSafeZone}
@@ -1119,11 +1527,23 @@ export default function ChatScreen({
 
       <TopDropdownMenu
         visible={showMenu}
+        theme={chatTheme}
         onClose={() => setShowMenu(false)}
-        onReport={handleReport}
+        onReport={openReportModal}
         onBlock={handleBlock}
         onUnblock={() => { void handleUnblock(); }}
         isBlockedByMe={blockedByMe}
+      />
+
+      <ReportReasonModal
+        visible={showReportModal}
+        friendName={friendName}
+        submitting={reportSubmitting}
+        theme={chatTheme}
+        onCancel={() => {
+          if (!reportSubmitting) setShowReportModal(false);
+        }}
+        onSubmit={(id, label) => { void submitReportWithReason(id, label); }}
       />
 
       <Pressable style={styles.messagesWrap} onPress={closeMenus}>
@@ -1145,7 +1565,14 @@ export default function ChatScreen({
               onOpenViewOnce={handleOpenViewOnce}
               onOpenMedia={handleOpenMedia}
               onLongPress={() => handleMessageLongPress(msg.id)}
-              onPress={() => handleMessagePress(msg.id)}
+              onPress={() => {
+                if (msg.status === 'failed') {
+                  void retryFailedMessage(msg);
+                  return;
+                }
+                handleMessagePress(msg.id);
+              }}
+              onRetry={(m) => { void retryFailedMessage(m); }}
             />
           ))}
           {(isEncrypting || peerTyping) && (
@@ -1169,11 +1596,12 @@ export default function ChatScreen({
           paddingBottom: keyboardOpen ? 4 : Math.max(insets.bottom, 8),
         },
       ]}>
-        {!isSafeZone && !keyboardOpen && (
+        {!isSafeZone && (
           <ActionControlBar
             isSafeZone={isSafeZone}
             continueState={continueState}
             theme={chatTheme}
+            compact={keyboardOpen}
             onSkip={handleSkip}
             onAgree={handleAgreeContinue}
           />
@@ -1230,36 +1658,37 @@ export default function ChatScreen({
         coinBalance={coinBalance}
         welcomeBonusClaimed={welcomeBonusClaimed}
         welcomeBonusUnlocked={welcomeBonusUnlocked}
+        theme={chatTheme}
         onClose={() => setShowCameraModal(false)}
         onSendPhoto={() => { setShowCameraModal(false); void pickMedia(); }}
         onClaimWelcome={handleClaimWelcomeFromChat}
         onOpenCoins={() => {
           setShowCameraModal(false);
-          showDialog('Get coins', 'Leave chat and tap Upgrade on the home screen.', 'info');
-        }}
-      />
-      <ThemePickerModal
-        visible={showThemeModal}
-        activeThemeId={chatTheme.id}
-        onClose={() => setShowThemeModal(false)}
-        onSelectTheme={(id) => {
-          if (!id) {
-            setChatTheme(DEFAULT_CHAT_THEME);
+          if (onOpenCoins) {
+            onOpenCoins();
             return;
           }
-          const t = CHAT_THEMES.find((x) => x.id === id);
-          if (t) setChatTheme(t);
+          showDialog(
+            'Get coins',
+            'Leave chat to open the coin shop?',
+            'info',
+            () => { void handleExit(); },
+            { confirmLabel: 'Leave', cancelLabel: 'Stay' },
+          );
         }}
       />
       <GiftModal
         visible={showGiftModal}
         coinBalance={coinBalance}
         receiverLabel={friendName}
+        theme={chatTheme}
         onClose={() => setShowGiftModal(false)}
         onSend={handleSendGift}
       />
       <DeleteModal
         visible={showDeleteOverlay}
+        canDeleteForEveryone={canDeleteSelectedForEveryone}
+        theme={chatTheme}
         onClose={() => setShowDeleteOverlay(false)}
         onDeleteForMe={() => runDelete('me')}
         onDeleteForEveryone={() => runDelete('everyone')}
@@ -1268,7 +1697,9 @@ export default function ChatScreen({
       <FriendProfileModal
         visible={friendProfileVisible}
         profile={friendProfile}
+        loading={friendProfileLoading}
         peerOnline={isAiChat ? true : peerOnline}
+        theme={chatTheme}
         onClose={() => setFriendProfileVisible(false)}
         showBlockActions={!isAiChat && !!matchedFriend.id}
         isBlockedByMe={blockedByMe}
@@ -1282,6 +1713,7 @@ export default function ChatScreen({
       <ExtensionPromptModal
         visible={showExtensionPrompt}
         round={extensionCount}
+        theme={chatTheme}
         onYes={handleExtensionYes}
         onNo={handleExtensionNo}
       />

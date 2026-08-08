@@ -17,6 +17,8 @@ export interface AdminStats {
   flaggedUsers: number;
   totalReports: number;
   totalMessages: number;
+  /** Docs submitted, awaiting admin approve/reject (not yet verified badge). */
+  pendingVerifications: number;
 }
 
 export interface AdminUser {
@@ -187,12 +189,21 @@ export async function kickRestrictedUser(userId: string): Promise<void> {
 
 export async function getStats(): Promise<AdminStats> {
   if (useMemoryStore) return memoryStore.adminStats();
-  const [users, flagged, chats, reports, messages] = await Promise.all([
+  const [users, flagged, chats, reports, messages, pendingVerif] = await Promise.all([
     query<{ n: number }>('SELECT COUNT(*)::int AS n FROM users'),
     query<{ n: number }>('SELECT COUNT(*)::int AS n FROM users WHERE is_flagged = true'),
     query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM chats WHERE mode = 'p2p'`),
     query<{ n: number }>('SELECT COUNT(*)::int AS n FROM reports'),
     query<{ n: number }>('SELECT COUNT(*)::int AS n FROM messages'),
+    query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM users
+       WHERE verification_status = 'pending'
+          OR (
+            is_verified = false
+            AND (verification_status IS NULL OR verification_status NOT IN ('approved', 'rejected'))
+            AND (verification_selfie IS NOT NULL OR verification_id_card IS NOT NULL)
+          )`,
+    ),
   ]);
   return {
     totalUsers: users.rows[0]?.n ?? 0,
@@ -201,6 +212,7 @@ export async function getStats(): Promise<AdminStats> {
     flaggedUsers: flagged.rows[0]?.n ?? 0,
     totalReports: reports.rows[0]?.n ?? 0,
     totalMessages: messages.rows[0]?.n ?? 0,
+    pendingVerifications: pendingVerif.rows[0]?.n ?? 0,
   };
 }
 
@@ -642,6 +654,7 @@ export async function rejectVerification(userId: string): Promise<boolean> {
 export interface VerificationDocs {
   phone: string | null;
   idCardDataUrl: string | null;
+  idCardBackDataUrl: string | null;
   selfieDataUrl: string | null;
 }
 
@@ -652,15 +665,17 @@ export async function getVerificationDocs(userId: string): Promise<VerificationD
     return {
       phone: u.verification_phone ?? null,
       idCardDataUrl: u.verification_id_card ?? null,
+      idCardBackDataUrl: u.verification_id_card_back ?? null,
       selfieDataUrl: u.verification_selfie ?? null,
     };
   }
   const result = await query<{
     verification_phone: string | null;
     verification_id_card: string | null;
+    verification_id_card_back: string | null;
     verification_selfie: string | null;
   }>(
-    `SELECT verification_phone, verification_id_card, verification_selfie
+    `SELECT verification_phone, verification_id_card, verification_id_card_back, verification_selfie
      FROM users WHERE id = $1`,
     [userId],
   );
@@ -669,6 +684,7 @@ export async function getVerificationDocs(userId: string): Promise<VerificationD
   return {
     phone: row.verification_phone,
     idCardDataUrl: row.verification_id_card,
+    idCardBackDataUrl: row.verification_id_card_back,
     selfieDataUrl: row.verification_selfie,
   };
 }

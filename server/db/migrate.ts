@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import pg from 'pg';
 import { pool } from './pool.js';
 import { logger } from '../logging/logger.js';
@@ -107,6 +107,10 @@ async function detectLegacyApplied(client: pg.PoolClient, filename: string): Pro
     }
     case '012_flagged_until.sql':
       return columnExists(client, 'users', 'flagged_until');
+    case '013_verification_steps.sql':
+      return columnExists(client, 'users', 'verification_phone_verified_at');
+    case '014_app_settings.sql':
+      return tableExists(client, 'app_settings');
     default:
       return false;
   }
@@ -188,7 +192,18 @@ export async function resetDatabaseForTests(dbPool: pg.Pool): Promise<void> {
   await dbPool.query('GRANT ALL ON SCHEMA public TO public');
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
+const isMain = (() => {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    const entryUrl = pathToFileURL(path.resolve(entry)).href;
+    return import.meta.url === entryUrl;
+  } catch {
+    return false;
+  }
+})();
+
+if (isMain) {
   runMigrations()
     .then(() => { logger.info('Migrations complete'); process.exit(0); })
     .catch((err) => { logger.error({ err }, 'Migration failed'); process.exit(1); });

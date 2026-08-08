@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY_PREFIX = '@talkienest_profile_';
 
-/** Offline cache mirrors server profile fields — server is always the source of truth. */
+/** Offline cache mirrors server profile fields — server is source of truth when present. */
 export interface LocalProfileExtras {
   avatarUri?: string;
   interests?: string[];
@@ -21,24 +21,39 @@ export async function getLocalProfile(userId: string): Promise<LocalProfileExtra
   }
 }
 
-/** Replace local cache with server snapshot (no stale merge). */
+/**
+ * Merge server snapshot into local cache.
+ * Never wipe a saved avatar with an empty server value — photo stays until user changes it.
+ */
 export async function syncLocalProfileFromServer(
   userId: string,
   server: LocalProfileExtras,
 ): Promise<void> {
+  const prev = await getLocalProfile(userId);
   const snapshot: LocalProfileExtras = {
-    avatarUri: server.avatarUri,
-    interests: server.interests,
-    isVerified: server.isVerified,
-    verificationStatus: server.verificationStatus ?? null,
+    avatarUri: server.avatarUri || prev.avatarUri,
+    interests: server.interests?.length ? server.interests : prev.interests,
+    isVerified: server.isVerified ?? prev.isVerified,
+    verificationStatus:
+      server.verificationStatus !== undefined
+        ? server.verificationStatus
+        : (prev.verificationStatus ?? null),
     syncedAt: new Date().toISOString(),
   };
   await AsyncStorage.setItem(`${KEY_PREFIX}${userId}`, JSON.stringify(snapshot));
 }
 
-/** Persist after a successful server save — same shape as sync. */
+/** Persist after a successful server save — merges with existing local fields. */
 export async function saveLocalProfile(userId: string, data: LocalProfileExtras): Promise<void> {
-  await syncLocalProfileFromServer(userId, data);
+  const prev = await getLocalProfile(userId);
+  const snapshot: LocalProfileExtras = {
+    ...prev,
+    ...data,
+    // Explicit undefined must not erase a known avatar
+    avatarUri: data.avatarUri !== undefined ? data.avatarUri : prev.avatarUri,
+    syncedAt: new Date().toISOString(),
+  };
+  await AsyncStorage.setItem(`${KEY_PREFIX}${userId}`, JSON.stringify(snapshot));
 }
 
 export async function clearLocalProfile(userId: string): Promise<void> {

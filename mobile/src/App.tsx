@@ -1,22 +1,29 @@
-﻿import React, { useState, useCallback, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   SafeAreaProvider, SafeAreaView,
 } from 'react-native-safe-area-context';
 import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, Alert, BackHandler, ActivityIndicator,
+  Modal, View, Text, StyleSheet, TouchableOpacity, Alert, BackHandler, AppState,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { MessageCircle } from 'lucide-react-native';
 import { AppScreen, UserProfile, MatchedFriend, SavedChatSession, ExploreIntent } from './types';
 import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
-const ChatScreen = lazy(() => import('./components/ChatScreen'));
+// Static import — lazy() caused LoadBundleFromServerError on Android Dev Client
+// when opening saved chats (separate Metro chunk request timed out / reverse dropped).
+import ChatScreen from './components/ChatScreen';
 import { colors, spacing, radius } from './theme';
+import { ThemeProvider, useAppTheme } from './context/ThemeContext';
+import { NetworkProvider } from './context/NetworkContext';
+import OfflineBanner from './components/OfflineBanner';
 import { resolveApiBaseUrl } from './config';
+import { toUserMessage } from './utils/userFacingError';
 import { loginUser, registerUser, fetchMe } from './services/authApi';
 import {
-  connectSocket, disconnectSocket, onSocket, offSocket, setBusy, setFree,
+  connectSocket, disconnectSocket, onSocket, offSocket, setFree,
 } from './services/socketService';
 import { matchResultToFriend, reconnectToPeerDetailed } from './services/matchApi';
 import { unblockUser } from './services/socketService';
@@ -24,23 +31,76 @@ import { clearToken } from './services/apiClient';
 import {
   registerForPushNotifications, unregisterPushNotifications, getNotificationsEnabled,
   setupNotificationListeners, consumeInitialNotificationTap, watchPushTokenRefresh,
+  presentLocalNotification,
   PushNotificationPayload,
 } from './services/notificationService';
 import { MatchResult } from './services/matchApi';
 import GradientButton from './components/ui/GradientButton';
+import AppLoadingScreen from './components/ui/AppLoadingScreen';
+import ForceUpdateScreen from './components/ForceUpdateScreen';
+import CredentialsSaveModal from './components/CredentialsSaveModal';
 import { initIapService, shutdownIapService } from './services/iapService';
 import {
   UnreadMap, getUnreadMap, incrementUnread, clearUnread, totalUnread,
   appendInboxToHistory, InboxMessagePayload,
 } from './services/unreadService';
-import { getChatHistory } from './services/chatHistoryService';
+import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
+import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
+import {
+  savePendingCredentials,
+  loadPendingCredentials,
+  clearPendingCredentials,
+} from './services/credentialsSaveStorage';
+
+function generateQuickStartPassword(): string {
+  const alphanum = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const len = 10;
+  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+    const bytes = new Uint8Array(len);
+    cryptoObj.getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < len; i += 1) {
+      out += alphanum[bytes[i]! % alphanum.length];
+    }
+    return out;
+  }
+  let password = '';
+  for (let i = 0; i < len; i += 1) {
+    password += alphanum[Math.floor(Math.random() * alphanum.length)];
+  }
+  return password;
+}
 
 export default function TalkieNestApp() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <NetworkProvider>
+          <TalkieNestAppInner />
+        </NetworkProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function TalkieNestAppInner() {
+  const { colors, isDark } = useAppTheme();
+  const [bootReady, setBootReady] = useState(false);
+  const [forceUpdate, setForceUpdate] = useState<ForceUpdateInfo | null>(null);
+  const [credentialsSave, setCredentialsSave] = useState<{
+    talkieId: string;
+    password: string;
+    displayName: string;
+    profile: UserProfile;
+  } | null>(null);
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.WELCOME);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const authInFlightRef = useRef(false);
   const [matchedFriend, setMatchedFriend] = useState<MatchedFriend | null>(null);
   const [chatInitialMessages, setChatInitialMessages] = useState<import('./types').ChatMessage[] | undefined>();
   const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
+  const [chatSessionLocked, setChatSessionLocked] = useState(false);
   const [inviteVisible, setInviteVisible] = useState(false);
   const [inviteMessage, setInviteMessage] = useState('');
   const [onlineCount, setOnlineCount] = useState(0);
@@ -53,6 +113,7 @@ export default function TalkieNestApp() {
     count: number;
   } | null>(null);
   const pendingNotificationRef = useRef<PushNotificationPayload | null>(null);
+  const openInboxFriendRef = useRef<(friendId: string) => void>(() => {});
   const screenRef = useRef(currentScreen);
   screenRef.current = currentScreen;
   const matchedFriendRef = useRef(matchedFriend);
@@ -114,6 +175,17 @@ export default function TalkieNestApp() {
         setCurrentScreen(AppScreen.EXPLORE);
         break;
       }
+      case 'new_message':
+      case 'inbox_message': {
+        const friendId = typeof data.fromUserId === 'string' ? data.fromUserId : '';
+        if (friendId) {
+          openInboxFriendRef.current(friendId);
+        } else {
+          setExploreIntent({ tab: 'chats' });
+          setCurrentScreen(AppScreen.EXPLORE);
+        }
+        break;
+      }
       default:
         break;
     }
@@ -151,29 +223,88 @@ export default function TalkieNestApp() {
     };
   }, []);
 
-  // Restore session from saved JWT on app launch
+  // Re-check force update whenever app returns to foreground (admin can flip it live)
+  useEffect(() => {
+    const run = () => {
+      checkForceUpdate()
+        .then((update) => {
+          if (update?.required) setForceUpdate(update);
+        })
+        .catch(() => {});
+    };
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') run();
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Restore session from saved JWT on app launch — keep branded boot until done
   useEffect(() => {
     let cancelled = false;
+    const startedAt = Date.now();
+
     (async () => {
       try {
-        await resolveApiBaseUrl();
-        const profile = await fetchMe();
-        if (cancelled || !profile) return;
-        setUserProfile(profile);
-        try {
-          await connectSocket();
-        } catch {
-          // offline UI still works
+        await resolveApiBaseUrl().catch(() => {});
+
+        // Force update check first — block entire app if below min version
+        const update = await checkForceUpdate().catch(() => null);
+        if (cancelled) return;
+        if (update?.required) {
+          setForceUpdate(update);
+          setBootReady(true);
+          await SplashScreen.hideAsync().catch(() => {});
+          return;
         }
-        setCurrentScreen(AppScreen.EXPLORE);
-        getNotificationsEnabled().then((enabled) => {
-          if (enabled) registerForPushNotifications().catch(() => {});
-        });
-        initIapService().catch(() => {});
+
+        const pending = await loadPendingCredentials().catch(() => null);
+        if (cancelled) return;
+
+        const profile = await fetchMe();
+        if (cancelled) return;
+
+        // Re-show credentials modal after process death until user confirms save
+        if (pending) {
+          setCredentialsSave({
+            talkieId: pending.talkieId,
+            password: pending.password,
+            displayName: pending.displayName,
+            profile: profile ?? {
+              fullName: pending.displayName,
+              userId: pending.talkieId,
+              age: 18,
+              gender: 'Other',
+              interests: ['Music', 'Movies'],
+            },
+          });
+          // Do not enter EXPLORE until credentials are acknowledged
+        } else if (profile) {
+          setUserProfile(profile);
+          try {
+            await connectSocket();
+          } catch {
+            // offline UI still works
+          }
+          setCurrentScreen(AppScreen.EXPLORE);
+          getNotificationsEnabled().then((enabled) => {
+            if (enabled) registerForPushNotifications().catch(() => {});
+          });
+          initIapService().catch(() => {});
+        }
       } catch {
-        // no saved session or server unreachable
+        // no saved session or server unreachable — show Welcome
+      } finally {
+        const elapsed = Date.now() - startedAt;
+        const minMs = 550;
+        if (elapsed < minMs) {
+          await new Promise((r) => setTimeout(r, minMs - elapsed));
+        }
+        if (cancelled) return;
+        setBootReady(true);
+        await SplashScreen.hideAsync().catch(() => {});
       }
     })();
+
     return () => { cancelled = true; };
   }, []);
 
@@ -186,8 +317,17 @@ export default function TalkieNestApp() {
       // No invites while in chat or already searching
       if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
       if (screen !== AppScreen.EXPLORE) return;
-      setInviteMessage(data.message || 'A user is online and wants to chat');
+      const msg = data.message || 'A user is online and wants to chat';
+      setInviteMessage(msg);
       setInviteVisible(true);
+      void presentLocalNotification({
+        title: 'TalkieNest',
+        body: msg,
+        data: { type: 'chat_invite', message: msg },
+        channelId: 'chat_invite',
+        throttleKey: 'chat_invite',
+        throttleMs: 15_000,
+      });
     };
 
     const onPresence = (data: { onlineCount?: number; freeCount?: number }) => {
@@ -202,9 +342,11 @@ export default function TalkieNestApp() {
       setInviteVisible(false);
       setChatInitialMessages(undefined);
       setSavedSessionId(undefined);
+      setChatSessionLocked(false);
       setMatchedFriend(matchResultToFriend(result));
       setCurrentScreen(AppScreen.CHAT);
-      setBusy();
+      // Stay free — user can keep other chats and Nest-match again later
+      setFree();
       if (result.peer?.id) {
         clearUnread(result.peer.id).then(setUnreadMap).catch(() => {});
       }
@@ -228,14 +370,31 @@ export default function TalkieNestApp() {
           const map = await incrementUnread(data.fromUserId);
           setUnreadMap(map);
           const count = map[data.fromUserId] || 1;
+          const preview = data.preview || 'New message';
+          const name = data.fromName || 'Someone';
           if (screenRef.current === AppScreen.CHAT) {
             setInboxBanner({
               friendId: data.fromUserId,
-              name: data.fromName || 'Someone',
-              preview: data.preview || 'New message',
+              name,
+              preview,
               count,
             });
           }
+          // Sidebar notifications ON → show SMS alert even when app is open on another screen
+          void presentLocalNotification({
+            title: name,
+            body: preview,
+            data: {
+              type: 'new_message',
+              fromUserId: data.fromUserId,
+              roomId: data.roomId,
+              chatId: data.chatId,
+              message: preview,
+            },
+            channelId: 'messages',
+            throttleKey: `msg:${data.fromUserId}`,
+            throttleMs: 2000,
+          });
         } catch {
           // best-effort inbox
         }
@@ -257,18 +416,17 @@ export default function TalkieNestApp() {
     };
   }, [userProfile]);
 
-  // Busy only while actively in chat — explore/search stay free for reconnect & matching
+  // Multi-chat: never mark busy just for opening a chat. Hide invites while in chat/search.
   useEffect(() => {
     if (!userProfile) return;
     if (currentScreen === AppScreen.CHAT) {
       setInviteVisible(false);
-      setBusy();
-    } else {
-      setFree();
     }
   }, [currentScreen, userProfile]);
 
   const handleNavigate = useCallback(async (screen: AppScreen) => {
+    // Ignore auth teardown while Quick Start / signup registration is in flight
+    if (authInFlightRef.current) return;
     if ([AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.SIGNUP, AppScreen.QUICKSTART].includes(screen)) {
       setUserProfile(null);
       setMatchedFriend(null);
@@ -297,21 +455,14 @@ export default function TalkieNestApp() {
   }, []);
 
   const handleLogin = useCallback(async (name: string, password: string) => {
-    try {
-      const profile = await loginUser(name, password);
-      await enterApp(profile);
-    } catch (err) {
-      Alert.alert('Login failed', err instanceof Error ? err.message : 'Wrong name or password. Please try again.');
-    }
+    const profile = await loginUser(name, password);
+    await enterApp(profile);
   }, [enterApp]);
 
   const handleQuickStart = useCallback(async (name: string, gender: string) => {
-    // Auto-generated password keeps the account recoverable — shown once after signup
-    const alphanum = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    let password = '';
-    for (let i = 0; i < 10; i += 1) {
-      password += alphanum[Math.floor(Math.random() * alphanum.length)];
-    }
+    // Auto-generated password — must be copied/saved in CredentialsSaveModal before entering app
+    const password = generateQuickStartPassword();
+    authInFlightRef.current = true;
     try {
       const saved = await registerUser({
         fullName: name,
@@ -320,19 +471,43 @@ export default function TalkieNestApp() {
         interests: ['Music', 'Movies'],
         password,
       });
-      await enterApp(saved);
-      Alert.alert(
-        'Welcome to TalkieNest!',
-        `Your Talkie ID: ${saved.userId}\nYour password: ${password}\n\nSave these somewhere safe — you'll need them to log in on another device.`,
-      );
+      const talkieId = saved.userId || '';
+      const displayName = saved.fullName || name;
+      const payload = { talkieId, password, displayName, profile: saved };
+      await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
+      setCredentialsSave(payload);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not create account. Try again.';
-      const title = msg.includes('Cannot reach server') ? 'Server not reachable' : 'Quick Start failed';
-      Alert.alert(title, msg);
+      Alert.alert('Quick Start failed', toUserMessage(err, 'Could not create account. Try again.'));
+    } finally {
+      authInFlightRef.current = false;
     }
-  }, [enterApp]);
+  }, []);
+
+  const finishCredentialsSave = useCallback(async () => {
+    if (!credentialsSave) return;
+    const { profile, displayName, password } = credentialsSave;
+    setCredentialsSave(null);
+    await clearPendingCredentials().catch(() => {});
+    // Prefer live session; otherwise re-login with saved display name + password
+    try {
+      const me = await fetchMe();
+      if (me) {
+        await enterApp(me);
+        return;
+      }
+    } catch {
+      // fall through
+    }
+    try {
+      const loggedIn = await loginUser(displayName, password);
+      await enterApp(loggedIn);
+    } catch {
+      await enterApp(profile);
+    }
+  }, [credentialsSave, enterApp]);
 
   const handleSignup = useCallback(async (profile: UserProfile, password: string, customUserId?: string) => {
+    authInFlightRef.current = true;
     try {
       const saved = await registerUser({
         fullName: profile.fullName,
@@ -342,11 +517,23 @@ export default function TalkieNestApp() {
         password,
         customUserId,
       });
-      await enterApp(saved);
+      const talkieId = saved.userId || '';
+      const displayName = saved.fullName || profile.fullName;
+      // Auto-assigned ID: require save modal. Custom ID: brief Alert then enter.
+      if (!customUserId) {
+        await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
+        setCredentialsSave({ talkieId, password, displayName, profile: saved });
+      } else {
+        Alert.alert(
+          'Account created',
+          `Your Talkie ID is ${talkieId}.\n\nLog in with your display name (${displayName}) + password — not Talkie ID.`,
+          [{ text: 'Continue', onPress: () => { void enterApp(saved); } }],
+        );
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not create account. Try again.';
-      const title = msg.includes('Cannot reach server') ? 'Server not reachable' : 'Signup failed';
-      Alert.alert(title, msg);
+      Alert.alert('Signup failed', toUserMessage(err, 'Could not create account. Try again.'));
+    } finally {
+      authInFlightRef.current = false;
     }
   }, [enterApp]);
 
@@ -354,12 +541,74 @@ export default function TalkieNestApp() {
     setInviteVisible(false);
     setChatInitialMessages(undefined);
     setSavedSessionId(undefined);
+    setChatSessionLocked(false);
     setInboxBanner(null);
     setMatchedFriend(matchResultToFriend(result));
     setCurrentScreen(AppScreen.CHAT);
-    setBusy();
+    setFree();
     if (result.peer?.id) {
       clearUnread(result.peer.id).then(setUnreadMap).catch(() => {});
+    }
+  }, []);
+
+  const handleOpenPeerChat = useCallback(async (peerId: string) => {
+    try {
+      await connectSocket().catch(() => {});
+      const local = await getChatSessionByFriendId(peerId);
+      const outcome = await reconnectToPeerDetailed(peerId);
+      if (!outcome.ok) {
+        // Still allow opening local history offline
+        if (local?.messages?.length) {
+          setInboxBanner(null);
+          clearUnread(peerId).then(setUnreadMap).catch(() => {});
+          setMatchedFriend({
+            id: peerId,
+            name: local.friendName,
+            age: local.friendAge,
+            gender: local.friendGender,
+            interests: local.interests,
+            roomId: local.roomId,
+            chatId: local.id,
+            mode: 'p2p',
+          });
+          setChatInitialMessages(local.messages);
+          setSavedSessionId(local.id);
+          setChatSessionLocked(!!local.isLocked);
+          setCurrentScreen(AppScreen.CHAT);
+          return;
+        }
+        Alert.alert(
+          outcome.blocked ? 'Blocked' : 'Could not open chat',
+          outcome.blocked
+            ? 'Messaging is blocked with this user.'
+            : 'User not available right now. Try again.',
+        );
+        return;
+      }
+      const r = outcome.result;
+      setInboxBanner(null);
+      clearUnread(peerId).then(setUnreadMap).catch(() => {});
+      setMatchedFriend({
+        id: r.peer.id,
+        name: r.peer.name || local?.friendName || 'Friend',
+        age: r.peer.age || local?.friendAge || 18,
+        gender: r.peer.gender || local?.friendGender || 'Non-binary',
+        interests: r.peer.interests?.length ? r.peer.interests : (local?.interests || []),
+        roomId: r.roomId,
+        chatId: r.chatId,
+        mode: 'p2p',
+        isVerified: !!r.peer.isVerified,
+        avatarUri: r.peer.avatarUri,
+        displayId: r.peer.displayId,
+      });
+      // Keep previous SMS — never open empty and overwrite history
+      setChatInitialMessages(local?.messages?.length ? local.messages : undefined);
+      setSavedSessionId(local?.id || sessionIdForFriend(peerId));
+      setChatSessionLocked(!!local?.isLocked);
+      setCurrentScreen(AppScreen.CHAT);
+      setFree();
+    } catch (err) {
+      Alert.alert('Could not open chat', toUserMessage(err, 'Please try again.'));
     }
   }, []);
 
@@ -415,8 +664,9 @@ export default function TalkieNestApp() {
     });
     setChatInitialMessages(session.messages);
     setSavedSessionId(session.id);
+    setChatSessionLocked(!!session.isLocked);
     setCurrentScreen(AppScreen.CHAT);
-    setBusy();
+    setFree();
 
     if (wasBlocked) {
       Alert.alert(
@@ -432,7 +682,7 @@ export default function TalkieNestApp() {
                   Alert.alert('Unblocked', 'You can open this chat again to continue messaging.');
                 })
                 .catch((e: unknown) => {
-                  Alert.alert('Unblock failed', e instanceof Error ? e.message : 'Please try again.');
+                  Alert.alert('Unblock failed', toUserMessage(e, 'Please try again.'));
                 });
             },
           },
@@ -459,24 +709,32 @@ export default function TalkieNestApp() {
 
   const dismissInvite = () => setInviteVisible(false);
 
+  /** Leave open chat UI only — history/rooms stay. Go to Chats tab for multi-chat switch. */
   const leaveChat = useCallback((_keepConnection?: boolean) => {
     setMatchedFriend(null);
     setChatInitialMessages(undefined);
     setSavedSessionId(undefined);
-    setInboxBanner(null);
-    setCurrentScreen(AppScreen.EXPLORE);
-    setFree();
-  }, []);
-
-  const openChatsInbox = useCallback(() => {
-    setMatchedFriend(null);
-    setChatInitialMessages(undefined);
-    setSavedSessionId(undefined);
+    setChatSessionLocked(false);
     setInboxBanner(null);
     setExploreIntent({ tab: 'chats' });
     setCurrentScreen(AppScreen.EXPLORE);
     setFree();
   }, []);
+
+  const leaveChatToCoins = useCallback(() => {
+    setMatchedFriend(null);
+    setChatInitialMessages(undefined);
+    setSavedSessionId(undefined);
+    setChatSessionLocked(false);
+    setInboxBanner(null);
+    setExploreIntent({ openCoins: true });
+    setCurrentScreen(AppScreen.EXPLORE);
+    setFree();
+  }, []);
+
+  const openChatsInbox = useCallback(() => {
+    leaveChat();
+  }, [leaveChat]);
 
   const openInboxFriend = useCallback(async (friendId: string) => {
     setInboxBanner(null);
@@ -492,15 +750,27 @@ export default function TalkieNestApp() {
     }
     openChatsInbox();
   }, [handleResumeChat, openChatsInbox]);
+  openInboxFriendRef.current = (friendId: string) => { void openInboxFriend(friendId); };
 
   useEffect(() => {
     const onBackPress = () => {
+      if (credentialsSave) {
+        // Must save credentials before leaving Quick Start
+        return true;
+      }
+      if (authInFlightRef.current) {
+        // Don't tear down while Quick Start / signup is registering
+        return true;
+      }
       if (inviteVisible) {
         setInviteVisible(false);
         return true;
       }
 
       switch (screenRef.current) {
+        case AppScreen.CHAT:
+          leaveChat();
+          return true;
         case AppScreen.SEARCHING:
           setCurrentScreen(AppScreen.EXPLORE);
           setFree();
@@ -517,17 +787,42 @@ export default function TalkieNestApp() {
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [inviteVisible, leaveChat]);
+  }, [inviteVisible, leaveChat, credentialsSave]);
 
-  const isDarkScreen = currentScreen === AppScreen.CHAT;
+  const isChatScreen = currentScreen === AppScreen.CHAT;
+  const statusLight = isDark || isChatScreen;
+
+  if (!bootReady) {
+    return (
+      <>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <AppLoadingScreen message="Starting TalkieNest…" />
+      </>
+    );
+  }
+
+  if (forceUpdate?.required) {
+    return (
+      <>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <ForceUpdateScreen
+          message={forceUpdate.message}
+          storeUrl={forceUpdate.storeUrl}
+          currentVersion={forceUpdate.currentVersion}
+          minVersion={forceUpdate.minVersion}
+        />
+      </>
+    );
+  }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style={isDarkScreen ? 'light' : 'dark'} />
+    <>
+      <StatusBar style={statusLight ? 'light' : 'dark'} />
       <SafeAreaView
-        style={{ flex: 1, backgroundColor: isDarkScreen ? colors.chatBg : colors.white }}
-        edges={isDarkScreen ? ['top', 'left', 'right'] : undefined}
+        style={{ flex: 1, backgroundColor: isChatScreen ? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
+        edges={isChatScreen ? ['top', 'left', 'right'] : undefined}
       >
+        <OfflineBanner />
         {currentScreen === AppScreen.WELCOME && (
           <WelcomeScreen onNavigate={handleNavigate} />
         )}
@@ -551,6 +846,10 @@ export default function TalkieNestApp() {
             }}
             onNavigate={handleNavigate}
             onResumeChat={handleResumeChat}
+            onChatDeleted={(friendId) => {
+              clearUnread(friendId).then(setUnreadMap).catch(() => {});
+            }}
+            onOpenPeerChat={(peerId) => { void handleOpenPeerChat(peerId); }}
             onProfileUpdate={setUserProfile}
             intent={exploreIntent}
             onIntentConsumed={() => setExploreIntent(null)}
@@ -568,38 +867,35 @@ export default function TalkieNestApp() {
           />
         )}
         {currentScreen === AppScreen.CHAT && userProfile && matchedFriend && (
-          <Suspense fallback={
-            <View style={styles.chatLoading}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.chatLoadingText}>Loading chat...</Text>
-            </View>
-          }>
-            <ChatScreen
-              userProfile={userProfile}
-              matchedFriend={matchedFriend}
-              initialMessages={chatInitialMessages}
-              savedSessionId={savedSessionId}
-              otherUnreadCount={totalUnread(
-                Object.fromEntries(
-                  Object.entries(unreadMap).filter(([id]) => id !== matchedFriend.id),
-                ),
-              )}
-              onPressUnread={openChatsInbox}
-              inboxBanner={inboxBanner}
-              onOpenInboxFriend={openInboxFriend}
-              onDismissInboxBanner={() => setInboxBanner(null)}
-              onExit={leaveChat}
-              onSkip={() => {
-                setFree();
-                setMatchedFriend(null);
-                setChatInitialMessages(undefined);
-                setSavedSessionId(undefined);
-                setInboxBanner(null);
-                setCurrentScreen(AppScreen.SEARCHING);
-              }}
-            />
-          </Suspense>
+          <ChatScreen
+            key={matchedFriend.roomId || matchedFriend.id || savedSessionId || 'chat'}
+            userProfile={userProfile}
+            matchedFriend={matchedFriend}
+            initialMessages={chatInitialMessages}
+            savedSessionId={savedSessionId}
+            sessionIsLocked={chatSessionLocked}
+            otherUnreadCount={totalUnread(
+              Object.fromEntries(
+                Object.entries(unreadMap).filter(([id]) => id !== matchedFriend.id),
+              ),
+            )}
+            onPressUnread={openChatsInbox}
+            inboxBanner={inboxBanner}
+            onOpenInboxFriend={openInboxFriend}
+            onDismissInboxBanner={() => setInboxBanner(null)}
+            onExit={leaveChat}
+            onSkip={leaveChat}
+            onOpenCoins={leaveChatToCoins}
+          />
         )}
+
+        <CredentialsSaveModal
+          visible={!!credentialsSave}
+          talkieId={credentialsSave?.talkieId || ''}
+          password={credentialsSave?.password || ''}
+          displayName={credentialsSave?.displayName || ''}
+          onContinue={() => { void finishCredentialsSave(); }}
+        />
 
         {/* Chat invite — only while free on Explore */}
         <Modal visible={inviteVisible} transparent animationType="fade">
@@ -618,20 +914,11 @@ export default function TalkieNestApp() {
           </View>
         </Modal>
       </SafeAreaView>
-    </SafeAreaProvider>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  chatLoading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.chatBg,
-    gap: spacing.md,
-  },
-  chatLoadingText: { color: colors.textGray, fontSize: 14, fontWeight: '600' },
-});
+const styles = StyleSheet.create({});
 
 const inviteStyles = StyleSheet.create({
   overlay: {

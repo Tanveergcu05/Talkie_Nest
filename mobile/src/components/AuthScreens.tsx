@@ -1,23 +1,33 @@
-﻿import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, ScrollView,
-  StyleSheet, KeyboardAvoidingView, Platform, Linking,
+  StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 import { AppScreen, UserProfile } from '../types';
-import { colors, spacing, radius, typography } from '../theme';
+import { spacing, radius, typography, type AppColorPalette } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
 import { INTEREST_OPTIONS, MAX_INTEREST_SELECTIONS } from '../utils/chatConstants';
 import { sanitizePasswordInput, validatePassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
-import { sanitizeTalkieIdInput, validateTalkieId } from '../utils/talkieIdPolicy';
+import { sanitizeTalkieIdInput, validateTalkieId, suggestTalkieIds } from '../utils/talkieIdPolicy';
+import { toUserMessage } from '../utils/userFacingError';
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
 import FieldError from './ui/FieldError';
-import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../constants/links';
+import { openPrivacyPolicy, openTermsOfService } from '../services/legalLinks';
 
 interface NavProps {
   onNavigate: (s: AppScreen) => void;
+}
+
+function mapLoginError(err: unknown): string {
+  const msg = toUserMessage(err, 'Wrong display name or password. Please try again.');
+  if (/talkie\s*id|user\s*id|tn-/i.test(msg) || /not found|invalid credentials|unauthorized|wrong/i.test(msg)) {
+    return 'Login uses your display name + password — not your Talkie ID (TN-…). Check the name and try again.';
+  }
+  return msg;
 }
 
 function PasswordInput({
@@ -30,6 +40,7 @@ function PasswordInput({
   returnKeyType,
   maxLength = 12,
   borderColor,
+  theme,
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -40,6 +51,7 @@ function PasswordInput({
   returnKeyType?: 'next' | 'done';
   maxLength?: number;
   borderColor?: string;
+  theme: AppColorPalette;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -49,8 +61,16 @@ function PasswordInput({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.textLight}
-        style={[styles.input, styles.passwordInput, borderColor ? { borderColor } : null]}
+        placeholderTextColor={theme.textLight}
+        style={[
+          styles.input,
+          styles.passwordInput,
+          {
+            backgroundColor: theme.card,
+            color: theme.textDark,
+            borderColor: borderColor || theme.rose200,
+          },
+        ]}
         secureTextEntry={!visible}
         autoCapitalize="none"
         maxLength={maxLength}
@@ -64,25 +84,26 @@ function PasswordInput({
         onPress={() => setVisible((v) => !v)}
         hitSlop={8}
       >
-        {visible ? <EyeOff size={18} color={colors.textGray} /> : <Eye size={18} color={colors.textGray} />}
+        {visible ? <EyeOff size={18} color={theme.textGray} /> : <Eye size={18} color={theme.textGray} />}
       </TouchableOpacity>
     </View>
   );
 }
 
 export function WelcomeScreen({ onNavigate }: NavProps) {
+  const { colors: theme } = useAppTheme();
   return (
     <LinearGradient
-      colors={[colors.welcomeBgTop, colors.welcomeBgMid, colors.welcomeBgBottom]}
+      colors={[theme.welcomeBgTop, theme.welcomeBgMid, theme.welcomeBgBottom]}
       style={styles.welcomeRoot}
     >
       <View style={styles.welcomeHero}>
         <AppBrandLogo variant="full" width={220} style={styles.welcomeLogo} />
-        <Text style={styles.brandTag}>Private chat - simple and safe</Text>
+        <Text style={[styles.brandTag, { color: theme.textGray }]}>Private chat - simple and safe</Text>
 
         <View style={styles.heroBlock}>
-          <Text style={styles.heroTitle}>Real connections.</Text>
-          <Text style={styles.heroSub}>
+          <Text style={[styles.heroTitle, { color: theme.textDark }]}>Real connections.</Text>
+          <Text style={[styles.heroSub, { color: theme.textGray }]}>
             Match with someone, chat for 90 seconds, then choose to continue or skip.
           </Text>
         </View>
@@ -92,15 +113,17 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
         <GradientButton label="Quick Start" onPress={() => onNavigate(AppScreen.QUICKSTART)} />
         <GradientButton label="Sign Up" variant="outline" onPress={() => onNavigate(AppScreen.SIGNUP)} />
         <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
-          <Text style={styles.switchText}>Already have an account? <Text style={styles.switchAccent}>Login</Text></Text>
+          <Text style={[styles.switchText, { color: theme.textGray }]}>
+            Already have an account? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
+          </Text>
         </TouchableOpacity>
-        <Text style={styles.termsText}>
+        <Text style={[styles.termsText, { color: theme.textLight }]}>
           By continuing you agree to our{' '}
-          <Text style={styles.termsLink} onPress={() => { void Linking.openURL(TERMS_OF_SERVICE_URL); }}>
+          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>
             Terms of Service
           </Text>
           {' '}and{' '}
-          <Text style={styles.termsLink} onPress={() => { void Linking.openURL(PRIVACY_POLICY_URL); }}>
+          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>
             Privacy Policy
           </Text>
           .
@@ -116,13 +139,20 @@ export function QuickStartScreen({
 }: {
   onQuickStart: (name: string, gender: string) => void | Promise<void>;
 } & NavProps) {
+  const { colors: theme } = useAppTheme();
   const [name, setName] = useState('');
   const [gender, setGender] = useState('Male');
   const [nameError, setNameError] = useState('');
   const [busy, setBusy] = useState(false);
   const genders = ['Male', 'Female', 'Other'];
 
+  const handleBack = () => {
+    if (busy) return;
+    onNavigate(AppScreen.WELCOME);
+  };
+
   const handleContinue = async () => {
+    if (busy) return;
     if (!name.trim()) {
       setNameError('Please enter a display name.');
       return;
@@ -137,44 +167,67 @@ export function QuickStartScreen({
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <LinearGradient colors={[colors.authBgTop, colors.authBgMid, colors.authBgBottom]} style={styles.authRoot}>
-        <TouchableOpacity onPress={() => onNavigate(AppScreen.WELCOME)} style={styles.backLink}>
-          <ArrowLeft size={18} color={colors.textGray} />
-          <Text style={styles.backText}>Back</Text>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}>
+      <LinearGradient colors={[theme.authBgTop, theme.authBgMid, theme.authBgBottom]} style={styles.authRoot}>
+        <TouchableOpacity
+          onPress={handleBack}
+          style={[styles.backLink, busy && { opacity: 0.4 }]}
+          disabled={busy}
+        >
+          <ArrowLeft size={18} color={theme.textGray} />
+          <Text style={[styles.backText, { color: theme.textGray }]}>Back</Text>
         </TouchableOpacity>
 
         <View style={styles.authHeader}>
-          <Text style={styles.authTitle}>Quick Start</Text>
-          <Text style={styles.authSub}>
-            Just a name and gender — we create your unique Talkie ID automatically.
-            No phone number. No email.
+          <Text style={[styles.authTitle, { color: theme.textDark }]}>Quick Start</Text>
+          <Text style={[styles.authSub, { color: theme.textGray }]}>
+            Just a name and gender — we create your Talkie ID and password. Copy and save them before you continue.
+          </Text>
+          <Text style={[styles.disclose, { color: theme.textLight }]}>
+            Age is set to 18+ and interests to Music & Movies (change later in Profile). Login uses the display name you type here + password — not your Talkie ID.
           </Text>
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Display Name</Text>
+          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display Name</Text>
           <TextInput
             value={name}
             onChangeText={(t) => { setName(t); if (t.trim()) setNameError(''); }}
             placeholder="e.g. NightOwl"
-            placeholderTextColor={colors.textLight}
-            style={[styles.input, !!nameError && { borderColor: colors.red500 }]}
-            autoCapitalize="words"
+            placeholderTextColor={theme.textLight}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.card,
+                color: theme.textDark,
+                borderColor: nameError ? theme.red500 : theme.rose200,
+              },
+            ]}
+            autoCapitalize="sentences"
             maxLength={30}
+            editable={!busy}
           />
           <FieldError message={nameError} />
         </View>
 
-        <Text style={styles.fieldLabel}>Gender</Text>
+        <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Gender</Text>
         <View style={styles.chipRow}>
           {genders.map((g) => (
             <TouchableOpacity
               key={g}
-              onPress={() => setGender(g)}
-              style={[styles.chip, gender === g && styles.chipActive]}
+              onPress={() => { if (!busy) setGender(g); }}
+              disabled={busy}
+              style={[
+                styles.chip,
+                { backgroundColor: theme.card, borderColor: theme.rose200 },
+                gender === g && { backgroundColor: theme.primary, borderColor: theme.primary },
+              ]}
             >
-              <Text style={[styles.chipText, gender === g && styles.chipTextActive]}>{g}</Text>
+              <Text style={[
+                styles.chipText,
+                { color: theme.textGray },
+                gender === g && styles.chipTextActive,
+              ]}>{g}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -184,9 +237,13 @@ export function QuickStartScreen({
           onPress={handleContinue}
           disabled={busy}
         />
-        <TouchableOpacity onPress={() => onNavigate(AppScreen.SIGNUP)} style={styles.switchLink}>
-          <Text style={styles.switchText}>
-            Want a full profile? <Text style={styles.switchAccent}>Sign up instead</Text>
+        <TouchableOpacity
+          onPress={() => { if (!busy) onNavigate(AppScreen.SIGNUP); }}
+          style={styles.switchLink}
+          disabled={busy}
+        >
+          <Text style={[styles.switchText, { color: theme.textGray }]}>
+            Want a full profile? <Text style={[styles.switchAccent, { color: theme.primary }]}>Sign up instead</Text>
           </Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -194,16 +251,25 @@ export function QuickStartScreen({
   );
 }
 
-export function LoginScreen({ onLogin, onNavigate }: { onLogin: (name: string, password: string) => void } & NavProps) {
+export function LoginScreen({
+  onLogin,
+  onNavigate,
+}: {
+  onLogin: (name: string, password: string) => void | Promise<void>;
+} & NavProps) {
+  const { colors: theme } = useAppTheme();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [nameError, setNameError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
+    if (busy) return;
     let ok = true;
     if (!name.trim()) {
-      setNameError('Please enter your name.');
+      setNameError('Please enter your display name.');
       ok = false;
     } else {
       setNameError('');
@@ -215,49 +281,99 @@ export function LoginScreen({ onLogin, onNavigate }: { onLogin: (name: string, p
       setPasswordError('');
     }
     if (!ok) return;
-    onLogin(name.trim(), password);
+
+    setAuthError('');
+    setBusy(true);
+    try {
+      await onLogin(name.trim(), password);
+    } catch (err) {
+      setAuthError(mapLoginError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <LinearGradient colors={[colors.authBgTop, colors.authBgMid, colors.authBgBottom]} style={styles.authRoot}>
-        <TouchableOpacity onPress={() => onNavigate(AppScreen.WELCOME)} style={styles.backLink}>
-          <ArrowLeft size={18} color={colors.textGray} />
-          <Text style={styles.backText}>Back</Text>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}>
+      <LinearGradient colors={[theme.authBgTop, theme.authBgMid, theme.authBgBottom]} style={styles.authRoot}>
+        <TouchableOpacity
+          onPress={() => { if (!busy) onNavigate(AppScreen.WELCOME); }}
+          style={[styles.backLink, busy && { opacity: 0.4 }]}
+          disabled={busy}
+        >
+          <ArrowLeft size={18} color={theme.textGray} />
+          <Text style={[styles.backText, { color: theme.textGray }]}>Back</Text>
         </TouchableOpacity>
 
         <View style={styles.authHeader}>
-          <Text style={styles.authTitle}>Welcome back</Text>
-          <Text style={styles.authSub}>Enter your name and password.</Text>
+          <Text style={[styles.authTitle, { color: theme.textDark }]}>Welcome back</Text>
+          <Text style={[styles.authSub, { color: theme.textGray }]}>
+            Log in with your display name and password.
+          </Text>
         </View>
 
+        {authError ? (
+          <Text style={[styles.authError, { color: theme.red500 }]}>{authError}</Text>
+        ) : null}
+
         <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Display Name</Text>
+          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display name</Text>
+          <Text style={[styles.idHint, { color: theme.textLight, marginTop: 0, marginBottom: 6 }]}>
+            Not your Talkie ID (TN-…)
+          </Text>
           <TextInput
             value={name}
-            onChangeText={(t) => { setName(t); if (t.trim()) setNameError(''); }}
-            placeholder="e.g. NightOwl"
-            placeholderTextColor={colors.textLight}
-            style={[styles.input, !!nameError && { borderColor: colors.red500 }]}
-            autoCapitalize="words"
+            onChangeText={(t) => {
+              setName(t);
+              if (t.trim()) setNameError('');
+              if (authError) setAuthError('');
+            }}
+            placeholder="Your display name"
+            placeholderTextColor={theme.textLight}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.card,
+                color: theme.textDark,
+                borderColor: nameError ? theme.red500 : theme.rose200,
+              },
+            ]}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!busy}
           />
           <FieldError message={nameError} />
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Password</Text>
+          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password</Text>
           <PasswordInput
             value={password}
-            onChangeText={(t) => { setPassword(t); if (t) setPasswordError(''); }}
+            onChangeText={(t) => {
+              setPassword(t);
+              if (t) setPasswordError('');
+              if (authError) setAuthError('');
+            }}
             placeholder="Your password"
-            borderColor={passwordError ? colors.red500 : colors.rose200}
+            borderColor={passwordError ? theme.red500 : theme.rose200}
+            theme={theme}
           />
           <FieldError message={passwordError} />
         </View>
 
-        <GradientButton label="Enter the Nest" onPress={handleLogin} />
-        <TouchableOpacity onPress={() => onNavigate(AppScreen.SIGNUP)} style={styles.switchLink}>
-          <Text style={styles.switchText}>New here? <Text style={styles.switchAccent}>Create account</Text></Text>
+        <GradientButton
+          label={busy ? 'Signing in…' : 'Enter the Nest'}
+          onPress={handleLogin}
+          disabled={busy}
+        />
+        <TouchableOpacity
+          onPress={() => { if (!busy) onNavigate(AppScreen.SIGNUP); }}
+          style={styles.switchLink}
+          disabled={busy}
+        >
+          <Text style={[styles.switchText, { color: theme.textGray }]}>
+            New here? <Text style={[styles.switchAccent, { color: theme.primary }]}>Create account</Text>
+          </Text>
         </TouchableOpacity>
       </LinearGradient>
     </KeyboardAvoidingView>
@@ -268,13 +384,14 @@ export function SignupScreen({
   onSignup,
   onNavigate,
 }: {
-  onSignup: (profile: UserProfile, password: string, customUserId?: string) => void;
+  onSignup: (profile: UserProfile, password: string, customUserId?: string) => void | Promise<void>;
 } & NavProps) {
+  const { colors: theme } = useAppTheme();
   const [fullName, setFullName] = useState('');
   const [talkieId, setTalkieId] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [age, setAge] = useState('24');
+  const [age, setAge] = useState('');
   const [gender, setGender] = useState('Male');
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [fullNameError, setFullNameError] = useState('');
@@ -283,11 +400,15 @@ export function SignupScreen({
   const [confirmError, setConfirmError] = useState('');
   const [ageError, setAgeError] = useState('');
   const [interestsError, setInterestsError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const talkieIdRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const confirmPasswordRef = useRef<TextInput>(null);
   const ageRef = useRef<TextInput>(null);
   const scrollRef = useRef<ScrollView>(null);
   const fieldOffsets = useRef<Record<string, number>>({});
+
+  const idSuggestions = useMemo(() => suggestTalkieIds(fullName), [fullName]);
 
   const passwordValid = password.length > 0 && !validatePassword(password);
   const confirmValid = passwordValid && confirmPassword.length > 0 && password === confirmPassword;
@@ -299,9 +420,9 @@ export function SignupScreen({
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
   };
 
+  // Soften autofocus: only blur confirm when valid — do not jump focus to age.
   useEffect(() => {
     if (confirmValid) confirmPasswordRef.current?.blur();
-    if (confirmValid) setTimeout(() => ageRef.current?.focus(), 120);
   }, [confirmValid]);
 
   const handleAgeChange = (t: string) => {
@@ -315,6 +436,7 @@ export function SignupScreen({
   };
 
   const toggleInterest = (tag: string) => {
+    if (busy) return;
     setSelectedInterests((prev) => {
       if (prev.includes(tag)) {
         setInterestsError('');
@@ -329,8 +451,9 @@ export function SignupScreen({
     });
   };
 
-  const handleSignup = () => {
-    const ageNum = parseInt(age, 10);
+  const handleSignup = async () => {
+    if (busy) return;
+    const parsedAge = parseInt(age, 10);
     let ok = true;
 
     if (!fullName.trim()) {
@@ -355,7 +478,7 @@ export function SignupScreen({
       ok = false;
     } else setConfirmError('');
 
-    if (!age.trim() || ageNum < 18 || ageNum > 99) {
+    if (!age.trim() || parsedAge < 18 || parsedAge > 99) {
       setAgeError('You must be 18 or older to sign up.');
       ok = false;
     } else setAgeError('');
@@ -366,22 +489,32 @@ export function SignupScreen({
     } else setInterestsError('');
 
     if (!ok) return;
-    onSignup({
-      fullName: fullName.trim(),
-      age: ageNum,
-      gender: gender === 'Other' ? 'Other' : gender,
-      interests: selectedInterests,
-    }, password, talkieId.trim() || undefined);
+
+    setBusy(true);
+    try {
+      await onSignup({
+        fullName: fullName.trim(),
+        age: parsedAge,
+        gender: gender === 'Other' ? 'Other' : gender,
+        interests: selectedInterests,
+      }, password, talkieId.trim() || undefined);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const genders = ['Male', 'Female', 'Other'];
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}>
-      <LinearGradient colors={[colors.authBgTop, colors.authBgMid, colors.authBgBottom]} style={styles.authRoot}>
-        <TouchableOpacity onPress={() => onNavigate(AppScreen.WELCOME)} style={styles.backLink}>
-          <ArrowLeft size={18} color={colors.textGray} />
-          <Text style={styles.backText}>Back</Text>
+      <LinearGradient colors={[theme.authBgTop, theme.authBgMid, theme.authBgBottom]} style={styles.authRoot}>
+        <TouchableOpacity
+          onPress={() => { if (!busy) onNavigate(AppScreen.WELCOME); }}
+          style={[styles.backLink, busy && { opacity: 0.4 }]}
+          disabled={busy}
+        >
+          <ArrowLeft size={18} color={theme.textGray} />
+          <Text style={[styles.backText, { color: theme.textGray }]}>Back</Text>
         </TouchableOpacity>
 
         <ScrollView
@@ -391,64 +524,125 @@ export function SignupScreen({
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
-          <Text style={styles.authTitle}>Create account</Text>
-          <Text style={styles.authSub}>Add your details</Text>
+          <Text style={[styles.authTitle, { color: theme.textDark }]}>Create account</Text>
+          <Text style={[styles.authSub, { color: theme.textGray }]}>Add your details</Text>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Full Name</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Full Name</Text>
             <TextInput
               value={fullName}
               onChangeText={(t) => { setFullName(t); if (t.trim()) setFullNameError(''); }}
               placeholder="Your display name"
-              placeholderTextColor={colors.textLight}
-              style={[styles.input, !!fullNameError && { borderColor: colors.red500 }]}
-              autoCapitalize="words"
+              placeholderTextColor={theme.textLight}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.card,
+                  color: theme.textDark,
+                  borderColor: fullNameError ? theme.red500 : theme.rose200,
+                },
+              ]}
+              autoCapitalize="sentences"
+              maxLength={30}
               returnKeyType="next"
               blurOnSubmit={false}
-              onSubmitEditing={() => passwordRef.current?.focus()}
+              onSubmitEditing={() => talkieIdRef.current?.focus()}
+              editable={!busy}
             />
             <FieldError message={fullNameError} />
           </View>
 
-          <Text style={styles.fieldLabel}>Gender</Text>
+          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Gender</Text>
           <View style={styles.chipRow}>
             {genders.map((g) => (
               <TouchableOpacity
                 key={g}
-                onPress={() => setGender(g)}
-                style={[styles.chip, gender === g && styles.chipActive]}
+                onPress={() => { if (!busy) setGender(g); }}
+                disabled={busy}
+                style={[
+                  styles.chip,
+                  { backgroundColor: theme.card, borderColor: theme.rose200 },
+                  gender === g && { backgroundColor: theme.primary, borderColor: theme.primary },
+                ]}
               >
-                <Text style={[styles.chipText, gender === g && styles.chipTextActive]}>{g}</Text>
+                <Text style={[
+                  styles.chipText,
+                  { color: theme.textGray },
+                  gender === g && styles.chipTextActive,
+                ]}>{g}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Your Talkie ID</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Your Talkie ID</Text>
             <TextInput
+              ref={talkieIdRef}
               value={talkieId}
               onChangeText={(t) => {
                 setTalkieId(sanitizeTalkieIdInput(t));
                 if (t.trim()) setTalkieIdError('');
               }}
-              placeholder="e.g. NightOwl42 or cool_user"
-              placeholderTextColor={colors.textLight}
-              style={[styles.input, !!talkieIdError && { borderColor: colors.red500 }]}
+              placeholder="Type your own ID, or pick a suggestion"
+              placeholderTextColor={theme.textLight}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.card,
+                  color: theme.textDark,
+                  borderColor: talkieIdError ? theme.red500 : theme.rose200,
+                },
+              ]}
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={32}
               returnKeyType="next"
               blurOnSubmit={false}
               onSubmitEditing={() => passwordRef.current?.focus()}
+              editable={!busy}
             />
-            <Text style={styles.idHint}>
-              Optional — leave blank for auto ID (TN-#####-M/F/N), or pick your own (3–32 chars).
+            {idSuggestions.length > 0 && (
+              <>
+                <Text style={[styles.idHint, { color: theme.textLight, marginBottom: 6 }]}>
+                  Suggestions from your name — tap one, or type your own:
+                </Text>
+                <View style={styles.chipRow}>
+                  {idSuggestions.map((id) => {
+                    const selected = talkieId === id;
+                    return (
+                      <TouchableOpacity
+                        key={id}
+                        onPress={() => {
+                          if (busy) return;
+                          setTalkieId(id);
+                          setTalkieIdError('');
+                        }}
+                        disabled={busy}
+                        style={[
+                          styles.chip,
+                          { backgroundColor: theme.card, borderColor: theme.rose200 },
+                          selected && { backgroundColor: theme.primary, borderColor: theme.primary },
+                        ]}
+                      >
+                        <Text style={[
+                          styles.chipText,
+                          { color: theme.textGray },
+                          selected && styles.chipTextActive,
+                        ]}>{id}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+            <Text style={[styles.idHint, { color: theme.textLight }]}>
+              Optional — leave blank for auto ID (TN-#####-M/F/N), or choose/type your own (3–32 chars).
             </Text>
             <FieldError message={talkieIdError} />
           </View>
 
           <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.password = e.nativeEvent.layout.y; }}>
-            <Text style={styles.fieldLabel}>Password (8–12 characters)</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password (8–12 characters)</Text>
             <PasswordInput
               inputRef={passwordRef}
               value={password}
@@ -460,14 +654,15 @@ export function SignupScreen({
               returnKeyType="next"
               onFocus={() => scrollToField('password')}
               onSubmitEditing={() => confirmPasswordRef.current?.focus()}
-              borderColor={passwordFieldError ? colors.red500 : password.length === 0 ? colors.rose200 : passwordValid ? colors.emerald400 : colors.red500}
+              borderColor={passwordFieldError ? theme.red500 : password.length === 0 ? theme.rose200 : passwordValid ? theme.emerald400 : theme.red500}
+              theme={theme}
             />
-            <Text style={styles.idHint}>{PASSWORD_POLICY_HINT}</Text>
+            <Text style={[styles.idHint, { color: theme.textLight }]}>{PASSWORD_POLICY_HINT}</Text>
             <FieldError message={passwordFieldError} />
           </View>
 
           <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.confirm = e.nativeEvent.layout.y; }}>
-            <Text style={styles.fieldLabel}>Confirm Password</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Confirm Password</Text>
             <PasswordInput
               inputRef={confirmPasswordRef}
               value={confirmPassword}
@@ -478,39 +673,54 @@ export function SignupScreen({
               placeholder="Repeat password"
               returnKeyType="next"
               onFocus={() => scrollToField('confirm')}
-              onSubmitEditing={() => { if (confirmValid) ageRef.current?.focus(); }}
+              onSubmitEditing={() => { /* age is optional next — user taps when ready */ }}
               borderColor={
                 confirmError
-                  ? colors.red500
+                  ? theme.red500
                   : confirmPassword.length === 0
-                    ? colors.rose200
+                    ? theme.rose200
                     : confirmValid
-                      ? colors.emerald400
-                      : colors.red500
+                      ? theme.emerald400
+                      : theme.red500
               }
+              theme={theme}
             />
             <FieldError message={confirmError} />
           </View>
 
           <View style={[styles.fieldGroup, { flex: 1 }]} onLayout={(e) => { fieldOffsets.current.age = e.nativeEvent.layout.y; }}>
-            <Text style={styles.fieldLabel}>Age</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Age</Text>
             <TextInput
               ref={ageRef}
               value={age}
               onChangeText={handleAgeChange}
               keyboardType="number-pad"
               maxLength={2}
-              style={[styles.input, (ageInvalid || !!ageError) && { borderColor: colors.red500 }]}
+              placeholder="Enter your age"
+              placeholderTextColor={theme.textLight}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.card,
+                  color: theme.textDark,
+                  borderColor: (ageInvalid || !!ageError) ? theme.red500 : theme.rose200,
+                },
+              ]}
               returnKeyType="done"
               onFocus={() => scrollToField('age')}
+              autoComplete="off"
+              textContentType="none"
+              importantForAutofill="no"
+              editable={!busy}
             />
+            <Text style={[styles.idHint, { color: theme.textLight }]}>Must be 18+. Enter your own age — nothing is pre-filled.</Text>
             <FieldError message={ageError} />
           </View>
 
-          <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>
+          <Text style={[styles.fieldLabel, { color: theme.textGray, marginTop: spacing.md }]}>
             Interests ({selectedInterests.length}/{MAX_INTEREST_SELECTIONS} selected)
           </Text>
-          <Text style={styles.idHint}>
+          <Text style={[styles.idHint, { color: theme.textLight }]}>
             Choose up to {MAX_INTEREST_SELECTIONS} from {INTEREST_OPTIONS.length} options.
           </Text>
           <InterestEditScrollBox
@@ -521,20 +731,31 @@ export function SignupScreen({
             fieldError={interestsError}
           />
 
-          <GradientButton label="Create Account" onPress={handleSignup} style={{ marginTop: spacing.xl }} />
-          <Text style={styles.termsText}>
+          <GradientButton
+            label={busy ? 'Creating account…' : 'Create Account'}
+            onPress={handleSignup}
+            disabled={busy}
+            style={{ marginTop: spacing.xl }}
+          />
+          <Text style={[styles.termsText, { color: theme.textLight }]}>
             By creating an account you agree to our{' '}
-            <Text style={styles.termsLink} onPress={() => { void Linking.openURL(TERMS_OF_SERVICE_URL); }}>
+            <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>
               Terms of Service
             </Text>
             {' '}and{' '}
-            <Text style={styles.termsLink} onPress={() => { void Linking.openURL(PRIVACY_POLICY_URL); }}>
+            <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>
               Privacy Policy
             </Text>
             .
           </Text>
-          <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
-            <Text style={styles.switchText}>Already have one? <Text style={styles.switchAccent}>Login</Text></Text>
+          <TouchableOpacity
+            onPress={() => { if (!busy) onNavigate(AppScreen.LOGIN); }}
+            style={styles.switchLink}
+            disabled={busy}
+          >
+            <Text style={[styles.switchText, { color: theme.textGray }]}>
+              Already have one? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </LinearGradient>
@@ -558,62 +779,41 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   welcomeLogo: { marginBottom: spacing.md, alignSelf: 'center' },
-  welcomeHeader: { paddingTop: spacing.sm },
-  welcomeMiddle: { flex: 1, justifyContent: 'center', paddingVertical: spacing.lg },
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  logoCircle: {
-    width: 56, height: 56, borderRadius: 28,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  brandName: { ...typography.hero, color: colors.textDark },
-  brandTag: { color: colors.textGray, fontSize: 13, marginTop: spacing.xs, textAlign: 'center' },
+  brandTag: { fontSize: 13, marginTop: spacing.xs, textAlign: 'center' },
   heroBlock: { gap: spacing.sm, alignItems: 'center', marginTop: spacing.xl, paddingHorizontal: spacing.sm },
-  heroTitle: { fontSize: 26, fontWeight: '800', color: colors.textDark, lineHeight: 34, textAlign: 'center' },
-  heroSub: { fontSize: 14, color: colors.textGray, lineHeight: 22, textAlign: 'center' },
+  heroTitle: { fontSize: 26, fontWeight: '800', lineHeight: 34, textAlign: 'center' },
+  heroSub: { fontSize: 14, lineHeight: 22, textAlign: 'center' },
   welcomeActions: { gap: spacing.md, paddingBottom: spacing.md },
-  termsText: { fontSize: 10, color: colors.textLight, textAlign: 'center', lineHeight: 16 },
-  termsLink: { color: colors.primary, fontWeight: '600', textDecorationLine: 'underline' },
+  termsText: { fontSize: 10, textAlign: 'center', lineHeight: 16 },
+  termsLink: { fontWeight: '600', textDecorationLine: 'underline' },
   authRoot: { flex: 1, padding: spacing.xl, paddingTop: spacing.xxl },
   backLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.xl },
-  backText: { color: colors.textGray, fontSize: 14 },
+  backText: { fontSize: 14 },
   authHeader: { marginBottom: spacing.xl },
-  authTitle: { ...typography.title, color: colors.textDark },
-  authSub: { color: colors.textGray, fontSize: 14, marginTop: 6, lineHeight: 20 },
+  authTitle: { ...typography.title },
+  authSub: { fontSize: 14, marginTop: 6, lineHeight: 20 },
+  disclose: { fontSize: 12, marginTop: 10, lineHeight: 18 },
   fieldGroup: { marginBottom: spacing.lg },
-  fieldLabel: { fontSize: 12, fontWeight: '600', color: colors.textGray, marginBottom: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
   input: {
-    height: 50, backgroundColor: colors.white, borderRadius: radius.full,
-    paddingHorizontal: spacing.lg, fontSize: 15, color: colors.textDark,
-    borderWidth: 1, borderColor: colors.rose200,
+    height: 50, borderRadius: radius.full,
+    paddingHorizontal: spacing.lg, fontSize: 15,
+    borderWidth: 1,
   },
   passwordWrap: { position: 'relative' },
   passwordInput: { paddingRight: 48 },
   eyeBtn: { position: 'absolute', right: 16, top: 15 },
-  idRow: {
-    flexDirection: 'row', alignItems: 'center', height: 50,
-    backgroundColor: colors.white, borderRadius: radius.full,
-    paddingHorizontal: spacing.lg, borderWidth: 1, borderColor: colors.rose200,
-  },
-  idFixed: { fontSize: 16, fontWeight: '800', color: colors.primary },
-  idMid: {
-    flex: 1, fontSize: 16, fontWeight: '700', color: colors.textDark,
-    textAlign: 'center', padding: 0, minWidth: 60,
-  },
-  idHint: { fontSize: 11, color: colors.textLight, marginTop: 6, lineHeight: 16 },
-  rowFields: { flexDirection: 'row', gap: spacing.md },
+  idHint: { fontSize: 11, marginTop: 6, lineHeight: 16 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   chip: {
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.rose200,
+    borderWidth: 1,
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipDisabled: { opacity: 0.45 },
-  chipText: { fontSize: 12, fontWeight: '600', color: colors.textGray },
-  chipTextActive: { color: colors.white },
-  chipTextDisabled: { color: colors.textLight },
+  chipText: { fontSize: 12, fontWeight: '600' },
+  chipTextActive: { color: '#ffffff' },
   switchLink: { marginTop: spacing.lg, alignItems: 'center' },
-  switchText: { color: colors.textGray, fontSize: 14 },
-  switchAccent: { color: colors.primary, fontWeight: '700' },
-  authError: { color: colors.red500, fontSize: 13, fontWeight: '600', marginBottom: spacing.md, textAlign: 'center' },
+  switchText: { fontSize: 14 },
+  switchAccent: { fontWeight: '700' },
+  authError: { fontSize: 13, fontWeight: '600', marginBottom: spacing.md, textAlign: 'center' },
   signupScroll: { paddingBottom: 120 },
 });

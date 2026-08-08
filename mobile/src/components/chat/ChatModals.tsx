@@ -1,12 +1,13 @@
 import React from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet, TextInput, Pressable, Image, Dimensions, StatusBar, ScrollView } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, StyleSheet, TextInput, Pressable, Dimensions, StatusBar, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, Coins, Trash2, Gift, Palette, Eye, X, RotateCcw } from 'lucide-react-native';
 import AvVideo from './AvVideo';
+import ProtectedChatImage from './ProtectedChatImage';
 import { colors } from '../../theme';
+import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 import GradientButton from '../ui/GradientButton';
-import { CHAT_THEMES, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 
 const PHOTO_COST = 50;
 
@@ -52,7 +53,11 @@ export function PhotoPreviewModal({
               isLooping
             />
           ) : (
-            <Image source={{ uri: mediaUri }} style={styles.photoPreviewImage} resizeMode="cover" />
+            <ProtectedChatImage
+              uri={mediaUri}
+              style={styles.photoPreviewImage}
+              resizeMode="cover"
+            />
           )}
 
           <TouchableOpacity
@@ -168,16 +173,15 @@ export function MediaFullscreenModal({
               centerContent
               bouncesZoom
             >
-              <Image
-                source={{ uri: mediaUri }}
+              <ProtectedChatImage
+                uri={mediaUri}
                 style={{ width: width - 8, height: mediaHeight }}
                 resizeMode="contain"
-                accessibilityLabel="Full screen photo"
               />
             </ScrollView>
           )
         ) : (
-          <Text style={styles.fullscreenEmpty}>Media unavailable</Text>
+          <Text style={styles.fullscreenEmpty}>Media unavailable · saving & screenshots blocked</Text>
         )}
       </View>
     </Modal>
@@ -189,6 +193,7 @@ export function CameraModal({
   coinBalance,
   welcomeBonusClaimed,
   welcomeBonusUnlocked,
+  theme = DEFAULT_CHAT_THEME,
   onClose,
   onSendPhoto,
   onClaimWelcome,
@@ -198,23 +203,31 @@ export function CameraModal({
   coinBalance: number;
   welcomeBonusClaimed: boolean;
   welcomeBonusUnlocked: boolean;
+  theme?: ChatTheme;
   onClose: () => void;
   onSendPhoto: () => void;
   onClaimWelcome: () => void;
   onOpenCoins: () => void;
 }) {
   const canAfford = coinBalance >= PHOTO_COST;
+  const isDark = theme.mode === 'dark';
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
-        <View style={styles.modalCard}>
+        <View style={[
+          styles.modalCard,
+          {
+            backgroundColor: isDark ? theme.peerBubble : colors.darkCard,
+            borderColor: isDark ? theme.border : 'rgba(244,63,94,0.2)',
+          },
+        ]}>
           <LinearGradient colors={[colors.primary, colors.orange400]} style={styles.modalIcon}>
             <Camera size={32} color="#fff" />
           </LinearGradient>
-          <Text style={styles.modalTitle}>Send Photo</Text>
+          <Text style={styles.modalTitle}>Send photo or video</Text>
           <Text style={styles.modalSub}>
-            Sending a photo costs {PHOTO_COST} coins. Your camera will open to take a picture.
+            Sending a photo or video costs {PHOTO_COST} coins. Your camera will open to capture media.
           </Text>
           <View style={styles.coinRow}>
             <Coins size={18} color={colors.yellow400} />
@@ -222,7 +235,7 @@ export function CameraModal({
           </View>
 
           {canAfford ? (
-            <GradientButton label={`Take Photo (${PHOTO_COST} coins)`} onPress={onSendPhoto} />
+            <GradientButton label={`Open camera (${PHOTO_COST} coins)`} onPress={onSendPhoto} />
           ) : (
             <>
               {!welcomeBonusClaimed && welcomeBonusUnlocked && (
@@ -255,23 +268,46 @@ export function GiftModal({
   visible,
   coinBalance,
   receiverLabel,
+  theme = DEFAULT_CHAT_THEME,
   onClose,
   onSend,
 }: {
   visible: boolean;
   coinBalance: number;
   receiverLabel: string;
+  theme?: ChatTheme;
   onClose: () => void;
   onSend: (amount: number) => void;
 }) {
   const [amount, setAmount] = React.useState('50');
+  const [sending, setSending] = React.useState(false);
   const num = Math.floor(Number(amount) || 0);
-  const canSend = num >= GIFT_MIN && num <= coinBalance;
+  const canSend = num >= GIFT_MIN && num <= coinBalance && !sending;
+  const isDark = theme.mode === 'dark';
+
+  React.useEffect(() => {
+    if (visible) {
+      setAmount('50');
+      setSending(false);
+    }
+  }, [visible]);
+
+  const handleSend = () => {
+    if (!canSend) return;
+    setSending(true);
+    onSend(num);
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
-        <View style={styles.modalCard}>
+        <View style={[
+          styles.modalCard,
+          {
+            backgroundColor: isDark ? theme.peerBubble : colors.darkCard,
+            borderColor: isDark ? theme.border : 'rgba(244,63,94,0.2)',
+          },
+        ]}>
           <LinearGradient colors={[colors.primary, colors.orange400]} style={styles.modalIcon}>
             <Gift size={32} color="#fff" />
           </LinearGradient>
@@ -289,6 +325,7 @@ export function GiftModal({
                 key={v}
                 style={[styles.presetBtn, num === v && styles.presetActive]}
                 onPress={() => setAmount(String(v))}
+                disabled={sending}
               >
                 <Text style={[styles.presetText, num === v && styles.presetTextActive]}>{v}</Text>
               </TouchableOpacity>
@@ -301,12 +338,14 @@ export function GiftModal({
             placeholder={`Min ${GIFT_MIN}`}
             placeholderTextColor={colors.textGray}
             style={styles.giftInput}
+            editable={!sending}
           />
           <GradientButton
-            label={canSend ? `Send ${num} coins` : 'Not enough coins'}
-            onPress={() => canSend && onSend(num)}
+            label={canSend ? `Send ${num} coins` : (sending ? 'Sending…' : 'Not enough coins')}
+            onPress={handleSend}
+            disabled={!canSend}
           />
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn} disabled={sending}>
             <Text style={styles.closeText}>Cancel</Text>
           </TouchableOpacity>
         </View>
@@ -326,7 +365,10 @@ export function ThemePickerModal({
   onClose: () => void;
   onSelectTheme: (themeId: string | null) => void;
 }) {
-  const isDefault = activeThemeId === DEFAULT_CHAT_THEME.id;
+  const options = [
+    { id: 'light', label: 'Light', hint: 'Bright chat background', swatch: '#fcf9f9', border: '#e5e7eb' },
+    { id: 'dark', label: 'Dark', hint: 'Easy on the eyes at night', swatch: '#0b0f17', border: '#334155' },
+  ] as const;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -334,26 +376,29 @@ export function ThemePickerModal({
         <Pressable style={styles.themePickerCard} onPress={(e) => e.stopPropagation()}>
           <View style={styles.themePickerHeader}>
             <Palette size={18} color={colors.primary} />
-            <Text style={styles.themePickerTitle}>Select your theme</Text>
+            <Text style={styles.themePickerTitle}>Chat theme</Text>
           </View>
-          <View style={styles.themeGrid}>
-            {CHAT_THEMES.map((t) => (
-              <TouchableOpacity
-                key={t.id}
-                style={[styles.themeOption, activeThemeId === t.id && styles.themeOptionActive]}
-                onPress={() => { onSelectTheme(t.id); onClose(); }}
-              >
-                <View style={[styles.themeSwatch, { backgroundColor: t.accent }]} />
-                <Text style={styles.themeOptionText} numberOfLines={1}>{t.name}</Text>
-              </TouchableOpacity>
-            ))}
+          <Text style={styles.themePickerSub}>Choose Light or Dark for this chat</Text>
+          <View style={styles.themeModeRow}>
+            {options.map((opt) => {
+              const active = activeThemeId === opt.id
+                || (opt.id === 'light' && activeThemeId === 'nest')
+                || (opt.id === 'dark' && activeThemeId === 'midnight');
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={[styles.themeModeCard, active && styles.themeModeCardActive]}
+                  onPress={() => { onSelectTheme(opt.id); onClose(); }}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.themeModeSwatch, { backgroundColor: opt.swatch, borderColor: opt.border }]} />
+                  <Text style={styles.themeModeLabel}>{opt.label}</Text>
+                  <Text style={styles.themeModeHint}>{opt.hint}</Text>
+                  {active && <Text style={styles.themeModeCheck}>Selected</Text>}
+                </TouchableOpacity>
+              );
+            })}
           </View>
-          <TouchableOpacity
-            style={[styles.noneBtn, isDefault && styles.noneBtnActive]}
-            onPress={() => { onSelectTheme(null); onClose(); }}
-          >
-            <Text style={[styles.noneBtnText, isDefault && styles.noneBtnTextActive]}>None (default)</Text>
-          </TouchableOpacity>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <Text style={styles.closeText}>Cancel</Text>
           </TouchableOpacity>
@@ -365,27 +410,45 @@ export function ThemePickerModal({
 
 export function DeleteModal({
   visible,
+  canDeleteForEveryone = true,
+  theme = DEFAULT_CHAT_THEME,
   onClose,
   onDeleteForMe,
   onDeleteForEveryone,
 }: {
   visible: boolean;
+  canDeleteForEveryone?: boolean;
+  theme?: ChatTheme;
   onClose: () => void;
   onDeleteForMe: () => void;
   onDeleteForEveryone: () => void;
 }) {
+  const isDark = theme.mode === 'dark';
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
-        <View style={styles.deleteCard}>
+        <View style={[
+          styles.deleteCard,
+          {
+            backgroundColor: isDark ? theme.peerBubble : colors.darkCard,
+            borderColor: isDark ? theme.border : '#374151',
+          },
+        ]}>
           <Trash2 size={28} color={colors.red400} />
           <Text style={styles.modalTitle}>Delete message?</Text>
           <TouchableOpacity style={styles.deleteOption} onPress={onDeleteForMe}>
             <Text style={styles.deleteOptionText}>Delete for me</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.deleteOption} onPress={onDeleteForEveryone}>
-            <Text style={[styles.deleteOptionText, { color: colors.red400 }]}>Delete for everyone</Text>
-          </TouchableOpacity>
+          {canDeleteForEveryone ? (
+            <TouchableOpacity style={styles.deleteOption} onPress={onDeleteForEveryone}>
+              <Text style={[styles.deleteOptionText, { color: colors.red400 }]}>Delete for everyone</Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={styles.deleteEveryoneHint}>
+              Delete for everyone is only available for your own messages.
+            </Text>
+          )}
           <TouchableOpacity style={styles.deleteCancel} onPress={onClose}>
             <Text style={styles.deleteCancelText}>Cancel</Text>
           </TouchableOpacity>
@@ -477,27 +540,29 @@ const styles = StyleSheet.create({
   },
   themePickerCard: {
     backgroundColor: colors.darkCard, borderRadius: 24, padding: 20,
-    width: '100%', maxWidth: 320, alignItems: 'stretch', gap: 12,
+    width: '100%', maxWidth: 340, alignItems: 'stretch', gap: 12,
     borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
   },
   themePickerHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
   themePickerTitle: { fontSize: 16, fontWeight: '800', color: '#f3f4f6' },
-  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
-  themeOption: {
-    width: '30%', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4,
-    borderRadius: 12, borderWidth: 1, borderColor: 'transparent',
+  themePickerSub: {
+    fontSize: 12, color: colors.textGray, textAlign: 'center', marginTop: -4,
   },
-  themeOptionActive: { borderColor: colors.primary, backgroundColor: 'rgba(244,63,94,0.1)' },
-  themeSwatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)' },
-  themeOptionText: { fontSize: 9, fontWeight: '700', color: colors.textGray, textAlign: 'center' },
-  noneBtn: {
-    paddingVertical: 10, borderRadius: 12, alignItems: 'center',
-    backgroundColor: '#1a2333', borderWidth: 1, borderColor: '#374151',
+  themeModeRow: { flexDirection: 'row', gap: 10 },
+  themeModeCard: {
+    flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 8,
+    borderRadius: 16, borderWidth: 1.5, borderColor: '#374151', backgroundColor: '#1a2333',
   },
-  noneBtnActive: { borderColor: colors.primary, backgroundColor: 'rgba(244,63,94,0.12)' },
-  noneBtnText: { fontSize: 12, fontWeight: '700', color: colors.textGray },
-  noneBtnTextActive: { color: colors.primary },
-  closeBtn: { marginTop: 4 },
+  themeModeCardActive: {
+    borderColor: colors.primary, backgroundColor: 'rgba(244,63,94,0.12)',
+  },
+  themeModeSwatch: {
+    width: 48, height: 48, borderRadius: 14, borderWidth: 2, marginBottom: 2,
+  },
+  themeModeLabel: { fontSize: 14, fontWeight: '800', color: '#f3f4f6' },
+  themeModeHint: { fontSize: 10, fontWeight: '600', color: colors.textGray, textAlign: 'center' },
+  themeModeCheck: { fontSize: 10, fontWeight: '800', color: colors.primary, marginTop: 2 },
+  closeBtn: { marginTop: 4, alignItems: 'center' },
   closeText: { color: colors.textGray, fontSize: 12 },
   deleteCard: {
     backgroundColor: colors.darkCard, borderRadius: 24, padding: 24,
@@ -510,6 +575,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: '#374151',
   },
   deleteOptionText: { color: '#e5e7eb', fontWeight: '700', fontSize: 14 },
+  deleteEveryoneHint: {
+    fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8,
+  },
   deleteCancel: {
     width: '100%', height: 44, marginTop: 8,
     borderRadius: 12, alignItems: 'center', justifyContent: 'center',

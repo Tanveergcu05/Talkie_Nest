@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Ban, MessageSquare, Trash2 } from 'lucide-react';
 import { adminApi } from '../api';
+import { labelForReportReason } from '../constants/reportReasons';
 import { Badge, TableWrap, EmptyState, ConfirmDialog } from '../components/AdminLayout';
 import type { AdminChatMessage, AdminReport, AdminUserChat } from '../types';
 
@@ -132,7 +133,11 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
                   <td className="px-4 py-3 text-gray-400 font-mono text-xs">
                     {r.reporterDisplayId || r.reporterId.slice(0, 8)}
                   </td>
-                  <td className="px-4 py-3 max-w-xs truncate">{r.reason || <Badge variant="gray">No reason</Badge>}</td>
+                  <td className="px-4 py-3 max-w-xs truncate">
+                    {r.reason
+                      ? <Badge variant="blue">{labelForReportReason(r.reason)}</Badge>
+                      : <Badge variant="gray">No reason</Badge>}
+                  </td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{formatDate(r.createdAt)}</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1">
@@ -191,7 +196,9 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
                   Reporter: <span className="font-mono text-gray-300">{reviewReport.reporterDisplayId}</span>
                 </p>
                 {reviewReport.reason && (
-                  <p className="text-sm text-gray-400 mt-1">Reason: {reviewReport.reason}</p>
+                  <p className="text-sm text-gray-400 mt-1">
+                    Reason: {labelForReportReason(reviewReport.reason)}
+                  </p>
                 )}
               </div>
               <button onClick={() => setReviewReport(null)} className="px-3 py-1.5 rounded-lg text-sm bg-white/5">Close</button>

@@ -1,4 +1,9 @@
-/** Google Play consumable product IDs — must match Play Console and server catalog. */
+/**
+ * Google Play consumable product IDs — must match Play Console and server catalog.
+ * Package: com.talkienest.app
+ * Create these as Managed products (consumable) in Play Console → Monetize → Products.
+ * Coin buy path is Google Play Billing only for now; other payment methods come later.
+ */
 export const COIN_PRODUCTS = {
   coins_500: { coins: 500, fallbackPrice: '$4.99' },
   coins_1200: { coins: 1200, fallbackPrice: '$9.99', popular: true },

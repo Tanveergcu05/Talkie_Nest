@@ -42,9 +42,11 @@ describe('adminService', () => {
 
   it('setUserVerified approves pending verification', async () => {
     const user = registerUser('VerifyTarget');
+    memoryStore.markPhoneVerified(user.id, '+12345678901');
     await submitVerification(user.id, {
       phone: '+12345678901',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     });
     const ok = await adminService.setUserVerified(user.id, true);
@@ -56,9 +58,11 @@ describe('adminService', () => {
 
   it('rejectVerification marks submission rejected', async () => {
     const user = registerUser('RejectTarget');
+    memoryStore.markPhoneVerified(user.id, '+19876543210');
     await submitVerification(user.id, {
       phone: '+19876543210',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     });
     const ok = await adminService.rejectVerification(user.id);
@@ -93,9 +97,11 @@ describe('adminService', () => {
 
   it('getVerificationDocs returns ID and selfie for admin review', async () => {
     const user = registerUser('DocsTarget');
+    memoryStore.markPhoneVerified(user.id, '+15551234567');
     await submitVerification(user.id, {
       phone: '+15551234567',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     });
     const docs = await adminService.getVerificationDocs(user.id);
@@ -140,9 +146,11 @@ describe('adminService', () => {
 describe('verification workflow', () => {
   it('submitVerification sets pending status without auto-approving', async () => {
     const user = registerUser('PendingUser');
+    memoryStore.markPhoneVerified(user.id, '+12025550123');
     const result = await submitVerification(user.id, {
       phone: '+12025550123',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     });
     expect(result.isVerified).toBe(false);
@@ -155,14 +163,17 @@ describe('verification workflow', () => {
 
   it('blocks duplicate pending submission', async () => {
     const user = registerUser('DupSubmit');
+    memoryStore.markPhoneVerified(user.id, '+12025550999');
     await submitVerification(user.id, {
       phone: '+12025550999',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     });
     await expect(submitVerification(user.id, {
       phone: '+12025550999',
       idCardBase64: SAMPLE_IMAGE,
+      idCardBackBase64: SAMPLE_IMAGE,
       selfieBase64: SAMPLE_IMAGE,
     })).rejects.toThrow('already under review');
   });
