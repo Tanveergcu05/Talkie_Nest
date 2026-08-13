@@ -1,5 +1,7 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BUTTON_GRADIENT } from '../theme/buttons';
 
 interface Props {
   children: ReactNode;
@@ -31,10 +33,18 @@ export default class ErrorBoundary extends Component<Props, State> {
           Please try again.
         </Text>
         <TouchableOpacity
-          style={styles.btn}
+          style={styles.btnWrap}
           onPress={() => this.setState({ error: null })}
+          activeOpacity={0.9}
         >
-          <Text style={styles.btnText}>Try again</Text>
+          <LinearGradient
+            colors={[...BUTTON_GRADIENT]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.btn}
+          >
+            <Text style={styles.btnText}>Try again</Text>
+          </LinearGradient>
         </TouchableOpacity>
       </View>
     );
@@ -52,12 +62,13 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: '800', color: '#1e293b' },
   msg: { fontSize: 13, color: '#64748b', textAlign: 'center' },
+  btnWrap: { marginTop: 8, alignSelf: 'stretch', maxWidth: 280 },
   btn: {
-    marginTop: 8,
-    backgroundColor: '#e11d48',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
+    height: 52,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
   },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
 });

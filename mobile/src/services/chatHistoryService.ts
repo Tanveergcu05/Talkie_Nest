@@ -73,10 +73,10 @@ export function lastMessageAtFromMessages(messages: ChatMessage[] = []): string 
 }
 
 function sortKey(session: SavedChatSession): string {
+  // Prefer real SMS time only — never bump by open/save time
   return firstValidIso(
-    session.lastMessageAt,
     lastMessageAtFromMessages(session.messages),
-    session.savedAt,
+    session.lastMessageAt,
   ) || '';
 }
 
@@ -163,29 +163,26 @@ export async function saveChatSession(session: SavedChatSession): Promise<void> 
   if (idx >= 0) {
     const prev = all[idx];
     const mergedMessages = mergeChatMessages(prev.messages, session.messages);
-    const mergedLast = firstValidIso(
+    const messageTime = firstValidIso(
       lastMessageAtFromMessages(mergedMessages),
       derivedLast,
-      prev.lastMessageAt,
-      prev.savedAt,
-      session.savedAt,
-    ) || new Date().toISOString();
+    );
+    // Keep previous lastMessageAt when reopening without a newer SMS
+    const mergedLast = messageTime || prev.lastMessageAt || '';
     all[idx] = {
       ...prev,
       ...session,
       id: prev.id,
       messages: mergedMessages,
-      // Prefer newer roomId when provided
       roomId: session.roomId || prev.roomId,
       isLocked: session.isLocked ?? prev.isLocked,
-      // Never bump sort key above the real last message time
       lastMessageAt: mergedLast,
-      savedAt: session.savedAt || prev.savedAt,
+      savedAt: prev.savedAt || session.savedAt,
     };
   } else {
     all.unshift({
       ...session,
-      lastMessageAt: derivedLast || firstValidIso(session.savedAt) || new Date().toISOString(),
+      lastMessageAt: derivedLast || firstValidIso(session.lastMessageAt) || '',
     });
   }
   await writeAll(all);

@@ -89,17 +89,26 @@ router.post('/respond', authMiddleware, chatRespondRateLimiter, async (req, res)
   }
   try {
     const { generateAiReply } = await import('../services/aiFallbackService.js');
-    const { messages, matchedName, matchedTags } = req.body;
+    const { messages, matchedName, matchedTags, matchedGender, matchedStyle, matchedCity } = req.body;
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: 'Messages array is required.' });
     }
     if (messages.length > 50) {
       return res.status(400).json({ error: 'Too many messages in context.' });
     }
+    const name = typeof matchedName === 'string' && matchedName.trim() ? matchedName.trim() : 'Ayesha';
+    const tags = Array.isArray(matchedTags) ? matchedTags : [];
     const text = await generateAiReply(
       messages,
-      typeof matchedName === 'string' && matchedName.trim() ? matchedName.trim() : 'Aliza',
-      Array.isArray(matchedTags) ? matchedTags : [],
+      name,
+      tags,
+      {
+        name,
+        gender: typeof matchedGender === 'string' ? matchedGender : undefined,
+        interests: tags,
+        style: typeof matchedStyle === 'string' ? matchedStyle : undefined,
+        cityHint: typeof matchedCity === 'string' ? matchedCity : undefined,
+      },
     );
     res.json({ text });
   } catch (err) {

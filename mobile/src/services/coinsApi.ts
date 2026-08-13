@@ -102,6 +102,17 @@ export async function claimDailyReward(): Promise<{
   });
 }
 
+export async function claimAdReward(): Promise<{
+  balance: number;
+  reward: number;
+  remainingToday?: number;
+}> {
+  return apiFetch<{ balance: number; reward: number; remainingToday?: number }>('/api/coins/ad-reward', {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
 export async function sendMedia(
   roomId: string,
   mediaRef: string,

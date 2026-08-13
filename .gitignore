@@ -4,6 +4,10 @@ tools/
 android-sdk-link/
 .tmp/
 mobile/.tmp-export-check/
+mobile/google-services.json
+*.apk
+.tmp-apk-check/
+.tmp-apk-check2/
 temp/
 tmp/
 *.tmp

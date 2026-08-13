@@ -49,31 +49,30 @@ function privacyBody(reqHost?: string): string {
 
   return `
   <h1>TalkieNest Privacy Policy</h1>
-  <p><strong>Last updated:</strong> July 2026</p>
-  <p>TalkieNest ("we", "our", "the app") is an ephemeral social chat application. This policy explains what data we collect, how we use it, and your choices.</p>
+  <p><strong>Last updated:</strong> August 2026</p>
+  <p>TalkieNest is operated by <strong>Multiversed</strong>, Pakistan. This policy explains how we handle your information.</p>
 
   <h2>Information We Collect</h2>
   <ul>
-    <li><strong>Account data:</strong> Display name, Talkie ID, age, gender, interests, password (hashed on server).</li>
-    <li><strong>Profile &amp; verification:</strong> Optional profile photo, phone number, ID card and selfie for identity verification.</li>
-    <li><strong>Chat data:</strong> Messages during active sessions. Ephemeral sessions are deleted on skip or timeout unless both users agree to continue (Safe Zone).</li>
-    <li><strong>Device data:</strong> App usage, connection logs, and push notification tokens (when enabled).</li>
-    <li><strong>Purchases:</strong> In-app purchase receipts for Talkie Coins (processed via Google Play).</li>
+    <li><strong>Account data:</strong> Display name, Talkie ID, age, gender, interests, and password credentials.</li>
+    <li><strong>Profile &amp; verification:</strong> Profile photo, phone number, ID document, and selfie when you choose verification.</li>
+    <li><strong>Chat data:</strong> Messages, media, reports, blocks, and Safe Zone chat history.</li>
+    <li><strong>Technical data:</strong> Device/app information, connection and crash logs, and push notification tokens.</li>
+    <li><strong>Purchases:</strong> Product and purchase-verification information for Talkie Coins.</li>
   </ul>
 
   <h2>How We Use Data</h2>
   <ul>
-    <li>To provide matching, chat, and coins features.</li>
-    <li>To verify identity when you opt in.</li>
-    <li>To enforce community guidelines and process reports.</li>
-    <li>To improve app stability and security.</li>
+    <li>To provide accounts, matching, chat, verification, and coins features.</li>
+    <li>To prevent abuse, fraud, scams, and security issues.</li>
+    <li>To review reports, enforce our rules, send enabled notifications, and improve reliability.</li>
   </ul>
 
   <h2>Data Sharing</h2>
-  <p>We do not sell your personal data. We may share data with service providers (hosting, push notifications, AI fallback) only as needed to operate the app, or when required by law.</p>
+  <p>We do not sell personal data. We may use trusted providers for hosting, database services, Firebase/Expo notifications, Google Play or Apple purchase verification, advertisements, and optional AI features. We may also disclose information when required by law or needed to protect users.</p>
 
   <h2>Data Retention</h2>
-  <p>Ephemeral chat messages are wiped after skip or timeout. Safe Zone chats persist until you delete them or delete your account. Account data is retained while your account is active.</p>
+  <p>Timed chats may be deleted after timeout or skip. Safe Zone chats may remain until deleted by a user or on account deletion. Limited data may be retained for security, fraud prevention, payments, legal obligations, or disputes.</p>
 
   <h2>Account Deletion</h2>
   <p>You can permanently delete your account at any time:</p>
@@ -81,19 +80,19 @@ function privacyBody(reqHost?: string): string {
     <li><strong>In the app:</strong> Settings → Delete Account. You must confirm by typing DELETE and entering your password.</li>
     <li><strong>By email:</strong> Contact <a href="mailto:${support}">${support}</a> if you cannot access the app.</li>
   </ul>
-  <p>When you delete your account we remove your profile, verification documents, push tokens, coin balance, and purchase-linked records. Messages you sent are anonymized. Chats you started are removed; chats where you were a participant may remain for the other user without your identity attached.</p>
+  <p>We aim to delete or anonymize eligible account data within 30 days. Some information may be retained where legally or operationally necessary.</p>
 
   <h2>Your Rights</h2>
-  <p>Depending on your region you may request access, correction, or export of your data. Contact <a href="mailto:${support}">${support}</a>. Account deletion is available in-app as described above.</p>
+  <p>Depending on your location, you may request access, correction, deletion, or a copy of your data by contacting <a href="mailto:${support}">${support}</a>.</p>
 
   <h2>Security</h2>
-  <p>Passwords are hashed. Production traffic uses HTTPS. Phone numbers cannot be shared in chat (digit blocking).</p>
+  <p>We use reasonable safeguards, including password hashing and HTTPS in production. No online service can guarantee complete security.</p>
 
   <h2>Children</h2>
-  <p>TalkieNest is for users aged 18 and older. We do not knowingly collect data from children under 18.</p>
+  <p>TalkieNest is for adults aged 18 and older. We do not knowingly collect data from users under 18.</p>
 
   <h2>Contact</h2>
-  <p>Email: <a href="mailto:${support}">${support}</a></p>
+  <p>Multiversed, Pakistan<br>Email: <a href="mailto:${support}">${support}</a></p>
   <p>Terms of Service: <a href="${appUrl}/terms-of-service">${appUrl}/terms-of-service</a></p>
 `;
 }
@@ -104,32 +103,34 @@ function termsBody(reqHost?: string): string {
 
   return `
   <h1>TalkieNest Terms of Service</h1>
-  <p><strong>Last updated:</strong> July 2026</p>
-  <p>These Terms of Service ("Terms") govern your use of TalkieNest. By creating an account or using the app you agree to these Terms and our <a href="${appUrl}/privacy-policy">Privacy Policy</a>.</p>
+  <p><strong>Last updated:</strong> August 2026</p>
+  <p>TalkieNest is operated by <strong>Multiversed</strong>, Pakistan. By creating an account or using the app, you agree to these Terms and our <a href="${appUrl}/privacy-policy">Privacy Policy</a>.</p>
 
   <h2>Eligibility</h2>
-  <p>You must be at least 18 years old to use TalkieNest. You are responsible for keeping your Talkie ID and password secure.</p>
+  <p>TalkieNest is only for users aged 18 or older. Under-18 users may not create or use an account. We may restrict or delete accounts where we reasonably believe a user is under 18.</p>
 
   <h2>Acceptable Use</h2>
   <ul>
-    <li>Be respectful. Harassment, hate speech, threats, and illegal activity are prohibited.</li>
-    <li>Do not share phone numbers, addresses, or other contact information in chat (digit blocking helps enforce this).</li>
-    <li>Do not impersonate others or submit false verification documents.</li>
-    <li>Do not attempt to hack, scrape, or disrupt the service.</li>
+    <li>Do not harass, threaten, bully, abuse, or impersonate others.</li>
+    <li>Do not send sexual, abusive, illegal, or harmful content, including any sexual content involving minors.</li>
+    <li>Do not attempt scams, fraud, phishing, money requests, spam, or illegal sales.</li>
+    <li>Do not share passwords, OTPs, bank details, addresses, or other sensitive personal information.</li>
+    <li>Do not submit false verification documents or attempt to bypass safety restrictions.</li>
+    <li>Do not hack, scrape, disrupt, or misuse the service.</li>
   </ul>
-  <p>We may restrict or terminate accounts that violate these rules or receive repeated reports.</p>
+  <p>Users can report or block others. We may review reports, remove content, restrict features, suspend, or permanently ban accounts that violate these Terms or create a safety risk.</p>
 
   <h2>Ephemeral Chat &amp; Safe Zone</h2>
-  <p>Default matches last 90 seconds unless both users agree to continue into Safe Zone. Skipping or timing out ends ephemeral sessions. Safe Zone chats persist until deleted by users or when an account is deleted.</p>
+  <p>Default matches last 90 seconds unless both users agree to continue into Safe Zone. We do not guarantee another user's identity, intentions, or behaviour. Do not share personal or financial information, and use caution when talking to new people.</p>
 
   <h2>Talkie Coins &amp; Purchases</h2>
-  <p>Virtual coins are licensed for in-app use only. They have no cash value and are non-refundable except where required by law. Purchases are processed by Google Play; see Google's terms for payment disputes.</p>
+  <p>Talkie Coins are virtual items for use only in TalkieNest. They have no cash value and cannot be withdrawn, exchanged outside the app, or resold. Purchases are processed through Google Play or Apple App Store where applicable. We may reverse coins for refunds, fraud, duplicate purchases, or violations of these Terms.</p>
 
   <h2>Identity Verification</h2>
-  <p>Verification is optional. Submitted documents are reviewed manually and stored securely. We may reject submissions that appear fraudulent.</p>
+  <p>Verification is optional and may be reviewed manually. A verified status does not guarantee a user's identity, safety, or trustworthiness. We may reject or revoke verification where information appears false or incomplete.</p>
 
   <h2>Disclaimer</h2>
-  <p>TalkieNest is provided "as is." We do not guarantee uninterrupted service or the conduct of other users. Use caution when interacting with strangers online.</p>
+  <p>TalkieNest is provided "as is." We do not guarantee uninterrupted service or the conduct of other users. Any interaction outside the app is at your own risk.</p>
 
   <h2>Account Termination</h2>
   <p>You may delete your account anytime in Settings → Delete Account. We may suspend or terminate accounts for violations. Upon deletion, your data is handled as described in our Privacy Policy.</p>
@@ -138,7 +139,8 @@ function termsBody(reqHost?: string): string {
   <p>We may update these Terms. Continued use after changes constitutes acceptance. Material changes will be reflected in the "Last updated" date.</p>
 
   <h2>Contact</h2>
-  <p>Questions about these Terms: <a href="mailto:${support}">${support}</a></p>
+  <p>Multiversed, Pakistan<br>Questions or safety concerns: <a href="mailto:${support}">${support}</a></p>
+  <p>These Terms are governed by the laws of Pakistan, where applicable.</p>
 `;
 }
 

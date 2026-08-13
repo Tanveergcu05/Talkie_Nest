@@ -44,7 +44,8 @@ export const lightColors: AppColorPalette = {
   primary: '#ff4c62',
   primaryDark: '#ff4260',
   primaryLight: '#ff6050',
-  accent: '#ff5252',
+  /** Same as primary so outline/accent CTAs match filled capsules. */
+  accent: '#ff4c62',
   textDark: '#111827',
   textGray: '#6b7280',
   textLight: '#9ca3af',
@@ -82,7 +83,8 @@ export const darkColors: AppColorPalette = {
   primary: '#ff4c62',
   primaryDark: '#ff4260',
   primaryLight: '#ff6050',
-  accent: '#ff5252',
+  /** Same as primary so outline/accent CTAs match filled capsules. */
+  accent: '#ff4c62',
   textDark: '#f3f4f6',
   textGray: '#9ca3af',
   textLight: '#6b7280',

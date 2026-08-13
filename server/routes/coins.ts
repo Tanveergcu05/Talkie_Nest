@@ -129,6 +129,19 @@ router.post('/daily-reward', authMiddleware, async (req, res) => {
   res.json(result);
 });
 
+/** Client calls this only after a rewarded ad earns (AdMob EARNED_REWARD). Rate-limited server-side. */
+router.post('/ad-reward', authMiddleware, async (req, res) => {
+  const result = await coinService.claimAdReward(req.user!.id);
+  if (!result.ok) {
+    return res.status(400).json({
+      error: result.error,
+      balance: result.balance,
+      remainingToday: result.remainingToday ?? 0,
+    });
+  }
+  res.json(result);
+});
+
 router.post('/load', authMiddleware, async (req, res) => {
   if (env.nodeEnv === 'production') {
     return res.status(403).json({

@@ -68,8 +68,24 @@ export default ({ config }: ConfigContext) => ({
   plugins: [
     '@react-native-firebase/app',
     '@react-native-firebase/auth',
-    'expo-dev-client',
+    [
+      'expo-dev-client',
+      {
+        // Phone rebuild embeds JS — enable embedded load + avoid launcher spam
+        launchMode: 'most-recent',
+        embeddedBundle: true,
+        showMenuAtLaunch: false,
+        skipOnboarding: true,
+      },
+    ],
     // react-native-iap v15 has no Expo config plugin — native module is autolinked
+    [
+      'react-native-google-mobile-ads',
+      {
+        androidAppId: 'ca-app-pub-5878879886685002~8434408222',
+        iosAppId: 'ca-app-pub-5878879886685002~8434408222',
+      },
+    ],
     'expo-sharing',
     'expo-video',
     'expo-secure-store',

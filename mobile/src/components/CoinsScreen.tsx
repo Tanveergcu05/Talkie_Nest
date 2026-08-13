@@ -4,17 +4,20 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star } from 'lucide-react-native';
+import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star, Play } from 'lucide-react-native';
 import { spacing, radius, shadows, type AppColorPalette } from '../theme';
+import { BUTTON_GRADIENT } from '../theme/buttons';
+import { AD_REWARD_COINS } from '../constants/admob';
 import { useAppTheme } from '../context/ThemeContext';
 import { toUserMessage } from '../utils/userFacingError';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import AppNotice from './ui/AppNotice';
 import {
   getCoinWallet, getCoinHistory, claimWelcomeBonus,
-  getDailyRewardStatus, claimDailyReward, DailyRewardStatus,
+  getDailyRewardStatus, claimDailyReward, claimAdReward, DailyRewardStatus,
   CoinTransaction, CoinWalletInfo,
 } from '../services/coinsApi';
+import { showRewardedAd } from '../services/admobService';
 import { COIN_PACKAGES, COIN_PRODUCTS, type CoinProductId } from '../constants/products';
 import {
   initIapService, purchaseCoinProduct, getLocalizedPrice, refreshStoreProducts,
@@ -66,6 +69,8 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
   const [claimingDaily, setClaimingDaily] = useState(false);
   const claimingDailyRef = useRef(false);
+  const [watchingAd, setWatchingAd] = useState(false);
+  const watchingAdRef = useRef(false);
   const [dialog, setDialog] = useState<AppDialogConfig>({ visible: false, title: '', message: '' });
 
   const showDialog = (
@@ -180,6 +185,32 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
     }
   };
 
+  const handleWatchAd = async () => {
+    if (watchingAd) return;
+    setWatchingAd(true);
+    try {
+      const ad = await showRewardedAd();
+      if (!ad.ok) {
+        showDialog('Ad', ad.message, ad.reason === 'dismissed' ? 'info' : 'error');
+        return;
+      }
+      const result = await claimAdReward();
+      const w = await getCoinWallet();
+      applyWallet(w);
+      const h = await getCoinHistory();
+      if (!cancelledRef.current) setHistory(h);
+      showDialog(
+        'Coins earned',
+        `You earned +${result.reward ?? AD_REWARD_COINS} coins from the ad.`,
+        'success',
+      );
+    } catch (e: unknown) {
+      showDialog('Ad reward', toUserMessage(e, 'Could not credit coins. Try again.'), 'error');
+    } finally {
+      setWatchingAd(false);
+    }
+  };
+
   const handleClaimDaily = async () => {
     if (claimingDailyRef.current) return;
     claimingDailyRef.current = true;
@@ -258,11 +289,19 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
                   <Text style={styles.welcomeTitle}>Would you like to claim welcome bonus?</Text>
                   <Text style={styles.welcomeSub}>Get 1,000 free coins — one time only.</Text>
                   <TouchableOpacity
-                    style={styles.claimBtn}
                     onPress={handleClaimWelcome}
                     disabled={claiming}
+                    activeOpacity={0.9}
+                    style={claiming ? { opacity: 0.5 } : undefined}
                   >
-                    <Text style={styles.claimBtnText}>{claiming ? 'Claiming…' : 'Claim 1,000 Coins'}</Text>
+                    <LinearGradient
+                      colors={[...BUTTON_GRADIENT]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.claimBtn}
+                    >
+                      <Text style={styles.claimBtnText}>{claiming ? 'Claiming…' : 'Claim 1,000 Coins'}</Text>
+                    </LinearGradient>
                   </TouchableOpacity>
                 </>
               ) : (
@@ -295,19 +334,54 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
                     Claim +{dailyStatus.nextReward} free coins. Keep your streak alive for bigger rewards!
                   </Text>
                   <TouchableOpacity
-                    style={styles.claimBtn}
                     onPress={handleClaimDaily}
                     disabled={claimingDaily}
+                    activeOpacity={0.9}
+                    style={claimingDaily ? { opacity: 0.5 } : undefined}
                   >
-                    <Text style={styles.claimBtnText}>
-                      {claimingDaily ? 'Claiming…' : `Claim ${dailyStatus.nextReward} Coins`}
-                    </Text>
+                    <LinearGradient
+                      colors={[...BUTTON_GRADIENT]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.claimBtn}
+                    >
+                      <Text style={styles.claimBtnText}>
+                        {claimingDaily ? 'Claiming…' : `Claim ${dailyStatus.nextReward} Coins`}
+                      </Text>
+                    </LinearGradient>
                   </TouchableOpacity>
                 </>
               )}
             </View>
           </View>
         )}
+
+        <View style={[styles.welcomeBanner, shadows.card]}>
+          <Play size={22} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.welcomeTitle}>Watch ad for free coins</Text>
+            <Text style={styles.welcomeSub}>
+              Watch a short video and earn +{AD_REWARD_COINS} coins. Up to 5 times per day.
+            </Text>
+            <TouchableOpacity
+              onPress={() => { void handleWatchAd(); }}
+              disabled={watchingAd}
+              activeOpacity={0.9}
+              style={watchingAd ? { opacity: 0.5 } : undefined}
+            >
+              <LinearGradient
+                colors={[...BUTTON_GRADIENT]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.claimBtn}
+              >
+                <Text style={styles.claimBtnText}>
+                  {watchingAd ? 'Loading ad…' : `Watch ad (+${AD_REWARD_COINS})`}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         <Text style={styles.sectionTitle}>Buy Coins</Text>
         <Text style={styles.payNote}>
@@ -428,8 +502,13 @@ function createStyles(colors: AppColorPalette) {
     welcomeTitle: { fontSize: 14, fontWeight: '700', color: colors.textDark },
     welcomeSub: { fontSize: 12, color: colors.textGray, marginTop: 4, lineHeight: 18 },
     claimBtn: {
-      marginTop: 10, backgroundColor: colors.primary,
-      paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.md, alignSelf: 'flex-start',
+      marginTop: 10,
+      height: 40,
+      paddingHorizontal: 18,
+      borderRadius: radius.full,
+      alignSelf: 'flex-start',
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     claimBtnText: { color: '#fff', fontSize: 12, fontWeight: '800' },
     sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs, marginTop: spacing.sm },

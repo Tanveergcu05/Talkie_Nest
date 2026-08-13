@@ -190,12 +190,34 @@ export async function joinQueue(userId: string, socketId: string): Promise<Match
   return null;
 }
 
+/** True if another real searcher is waiting (bot must not steal a real match). */
+async function hasOtherRealWaiters(userId: string): Promise<boolean> {
+  const redis = getRedis();
+  const items = await redis.lrange(KEYS.matchQueue, 0, -1);
+  for (const item of items) {
+    try {
+      const parsed = JSON.parse(item) as { userId: string };
+      if (parsed.userId && parsed.userId !== userId) return true;
+    } catch {
+      /* skip bad entries */
+    }
+  }
+  return false;
+}
+
 export async function tryAiFallback(userId: string): Promise<MatchResult | null> {
   if (useMemoryStore) return memoryStore.tryAiFallback(userId) as MatchResult | null;
   if (!env.aiFallbackEnabled) return null;
 
   const user = await getUserRowById(userId);
   if (!user) return null;
+
+  // Only connect a bot when no other real user is in the queue
+  if (await hasOtherRealWaiters(userId)) {
+    const real = await joinQueue(userId, 'http-poll');
+    if (real && real.mode === 'p2p') return real;
+    return null;
+  }
 
   await leaveQueue(userId);
 
@@ -208,14 +230,28 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
     roomId,
     chatId,
     mode: 'ai_test',
-    peer: aiPeer,
+    peer: {
+      id: aiPeer.id,
+      name: aiPeer.name,
+      age: aiPeer.age,
+      gender: aiPeer.gender,
+      interests: aiPeer.interests,
+      displayId: aiPeer.displayId,
+    },
     expiresAt: expiresAt.toISOString(),
   };
   const redis = getRedis();
   await redis.set(`match:result:${userId}`, JSON.stringify(result), 'EX', 120);
   await redis.set(
     `chat:ai-peer:${chatId}`,
-    JSON.stringify({ name: aiPeer.name, interests: aiPeer.interests, gender: aiPeer.gender }),
+    JSON.stringify({
+      name: aiPeer.name,
+      interests: aiPeer.interests,
+      gender: aiPeer.gender,
+      personaId: aiPeer.personaId,
+      style: aiPeer.style,
+      cityHint: aiPeer.cityHint,
+    }),
     'EX',
     3600,
   );

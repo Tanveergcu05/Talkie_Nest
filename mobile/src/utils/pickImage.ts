@@ -98,7 +98,7 @@ export async function launchCameraSafely(
 ): Promise<ImagePicker.ImagePickerResult> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) {
-    throw new Error('Allow camera access to take a profile picture.');
+    throw new Error('Allow camera access to take a photo.');
   }
 
   return ImagePicker.launchCameraAsync({

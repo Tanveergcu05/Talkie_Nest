@@ -1,20 +1,16 @@
+import { pickPersonaForUser, type BotPersona, type PersonaStyle } from '../data/personas.js';
+
 const GENDERS = ['Male', 'Female', 'Non-binary'];
 
 const TALKIE_ID_RE = /^[a-zA-Z0-9_-]{3,32}$/;
 
-/** Human-looking names for silent AI partners (never shown as TN-#####). */
+/** @deprecated Prefer personas — kept for any legacy callers. */
 const AI_GIRL_NAMES = [
-  'Louna', 'Alia', 'Aliza', 'Sonia', 'Saba', 'Noreen', 'Ayesha', 'Hira',
-  'Zara', 'Mariam', 'Sara', 'Fatima', 'Iqra', 'Maham', 'Laiba', 'Areeba',
-  'Mehak', 'Noor', 'Eman', 'Hania', 'Rida', 'Amna', 'Kiran', 'Sana',
-  'Dua', 'Anaya', 'Hoorain', 'Minahil', 'Aiza', 'Yusra',
+  'Ayesha', 'Hira', 'Zara', 'Sana', 'Laiba', 'Noor', 'Mariam', 'Sara',
 ];
 
 const AI_BOY_NAMES = [
-  'Ahmed', 'Bilal', 'Omar', 'Hamza', 'Ali', 'Zain', 'Hassan', 'Usman',
-  'Rayyan', 'Ayaan', 'Ibrahim', 'Yusuf', 'Haris', 'Saad', 'Faisal', 'Rehan',
-  'Daniyal', 'Taha', 'Arham', 'Shahzaib', 'Hammad', 'Sameer', 'Nabeel', 'Farhan',
-  'Kashif', 'Junaid', 'Asad', 'Imran', 'Talha', 'Azan',
+  'Hamza', 'Bilal', 'Ali', 'Zain', 'Usman', 'Ahmed', 'Omar', 'Hassan',
 ];
 
 export function genderToSuffix(gender?: string): 'M' | 'F' | 'N' {
@@ -92,26 +88,30 @@ export function getGenderSuffix(gender: string): string {
   return genderToSuffix(gender);
 }
 
-function pickAiName(gender: 'Male' | 'Female'): string {
-  const pool = gender === 'Female' ? AI_GIRL_NAMES : AI_BOY_NAMES;
-  return pool[Math.floor(Math.random() * pool.length)];
-}
-
 /**
  * Silent partner for when no real peer is available.
- * Looks like a normal human: first name + opaque id (never TN-##### / "AI").
+ * Uses personas: boy → girl bot, girl → boy bot. Never labeled "AI" in UI.
  */
 export function generateAiPeer(interests: string[], userGender?: string) {
-  const gender = oppositeGender(userGender);
-  const name = pickAiName(gender);
+  const persona: BotPersona = pickPersonaForUser(userGender, interests);
+  // Blend persona interests with a bit of the user's so chat feels matched
+  const blended = [
+    ...persona.interests,
+    ...interests.filter((t) => !persona.interests.some(
+      (p) => p.toLowerCase() === t.toLowerCase(),
+    )),
+  ].slice(0, 5);
   const id = `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   return {
     id,
-    name,
-    age: Math.floor(Math.random() * 8) + 20,
-    gender,
-    interests: interests.length ? interests.slice(0, 5) : ['Music', 'Travel', 'Coffee'],
-    displayId: name,
+    name: persona.name,
+    age: persona.age,
+    gender: persona.gender,
+    interests: blended.length ? blended : persona.interests,
+    displayId: persona.name,
+    personaId: persona.id,
+    style: persona.style as PersonaStyle,
+    cityHint: persona.cityHint,
   };
 }
 

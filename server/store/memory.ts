@@ -84,6 +84,10 @@ export interface MemChat {
   user_b_agreed: boolean;
   ai_peer_name?: string;
   ai_peer_interests?: string[];
+  ai_peer_gender?: string;
+  ai_peer_style?: string;
+  ai_peer_city?: string;
+  ai_peer_persona_id?: string;
 }
 
 export interface MemMessage {
@@ -558,6 +562,15 @@ export const memoryStore = {
     if (!env.aiFallbackEnabled) return null;
     const user = users.get(userId);
     if (!user) return null;
+
+    // Bot only when no other real searcher is waiting
+    const othersWaiting = matchQueue.some((id) => id !== userId);
+    if (othersWaiting) {
+      const real = memoryStore.joinQueue(userId, 'ai-fallback-redirect');
+      if (real && real.mode === 'p2p') return real;
+      return null;
+    }
+
     memoryStore.leaveQueue(userId);
     const ai = generateAiPeer(user.interests, user.gender || undefined);
     ai.displayId = ai.name;
@@ -572,6 +585,10 @@ export const memoryStore = {
     if (chat) {
       chat.ai_peer_name = ai.name;
       chat.ai_peer_interests = ai.interests;
+      chat.ai_peer_gender = ai.gender;
+      chat.ai_peer_style = ai.style;
+      chat.ai_peer_city = ai.cityHint;
+      chat.ai_peer_persona_id = ai.personaId;
     }
     return result;
   },
@@ -890,6 +907,54 @@ export const memoryStore = {
     const nextReward = DAILY_REWARD_BASE
       + Math.min(nextStreak - 1, DAILY_REWARD_MAX_BONUS_DAYS) * DAILY_REWARD_STREAK_BONUS;
     return { claimedToday, streak, nextReward };
+  },
+
+  claimAdReward(userId: string) {
+    const u = users.get(userId);
+    if (!u) return { ok: false as const, balance: 0, reward: 0, error: 'User not found' };
+    const AD_DESC = 'Rewarded ad';
+    const AD_COINS = 50;
+    const MAX_DAY = 5;
+    const COOLDOWN_MS = 15 * 60_000;
+    const now = Date.now();
+    const today = todayKey();
+    const mine = coinTransactions.filter(
+      (t) => t.user_id === userId && t.type === 'bonus' && t.description === AD_DESC,
+    );
+    const last = mine.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    if (last && now - new Date(last.created_at).getTime() < COOLDOWN_MS) {
+      return {
+        ok: false as const,
+        balance: u.coins_balance,
+        reward: 0,
+        error: 'Wait 15 minutes between ads.',
+      };
+    }
+    const usedToday = mine.filter((t) => t.created_at.slice(0, 10) === today).length;
+    if (usedToday >= MAX_DAY) {
+      return {
+        ok: false as const,
+        balance: u.coins_balance,
+        reward: 0,
+        remainingToday: 0,
+        error: 'Daily ad limit reached. Come back tomorrow.',
+      };
+    }
+    u.coins_balance += AD_COINS;
+    coinTransactions.push({
+      id: randomUUID(),
+      user_id: userId,
+      amount: AD_COINS,
+      type: 'bonus',
+      description: AD_DESC,
+      created_at: new Date().toISOString(),
+    });
+    return {
+      ok: true as const,
+      balance: u.coins_balance,
+      reward: AD_COINS,
+      remainingToday: Math.max(0, MAX_DAY - usedToday - 1),
+    };
   },
 
   // ---- Admin helpers ----

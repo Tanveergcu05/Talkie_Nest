@@ -5,6 +5,9 @@ import {
   DAILY_REWARD_BASE,
   DAILY_REWARD_STREAK_BONUS,
   DAILY_REWARD_MAX_BONUS_DAYS,
+  AD_REWARD_COINS,
+  AD_REWARD_MAX_PER_DAY,
+  AD_REWARD_COOLDOWN_MINUTES,
 } from '../constants/coins.js';
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
 import { env } from '../config/env.js';
@@ -371,6 +374,71 @@ export async function getDailyRewardStatus(userId: string): Promise<{
   const nextReward = DAILY_REWARD_BASE
     + Math.min(nextStreak - 1, DAILY_REWARD_MAX_BONUS_DAYS) * DAILY_REWARD_STREAK_BONUS;
   return { claimedToday, streak, nextReward };
+}
+
+const AD_REWARD_DESC = 'Rewarded ad';
+
+export interface AdRewardResult {
+  ok: boolean;
+  balance: number;
+  reward: number;
+  remainingToday?: number;
+  error?: string;
+}
+
+export async function claimAdReward(userId: string): Promise<AdRewardResult> {
+  if (useMemoryStore) return memoryStore.claimAdReward(userId);
+
+  const since = new Date(Date.now() - AD_REWARD_COOLDOWN_MINUTES * 60_000).toISOString();
+  const recent = await query<{ created_at: string }>(
+    `SELECT created_at FROM coin_transactions
+     WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at > $3
+     ORDER BY created_at DESC LIMIT 1`,
+    [userId, AD_REWARD_DESC, since],
+  );
+  if (recent.rows[0]) {
+    const bal = await getBalance(userId);
+    return {
+      ok: false,
+      balance: bal,
+      reward: 0,
+      error: `Wait ${AD_REWARD_COOLDOWN_MINUTES} minutes between ads.`,
+    };
+  }
+
+  const dayStart = `${dateOnly(new Date())}T00:00:00.000Z`;
+  const dayCount = await query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM coin_transactions
+     WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at >= $3`,
+    [userId, AD_REWARD_DESC, dayStart],
+  );
+  const usedToday = Number(dayCount.rows[0]?.n ?? 0);
+  if (usedToday >= AD_REWARD_MAX_PER_DAY) {
+    const bal = await getBalance(userId);
+    return {
+      ok: false,
+      balance: bal,
+      reward: 0,
+      remainingToday: 0,
+      error: 'Daily ad limit reached. Come back tomorrow.',
+    };
+  }
+
+  await query(
+    `INSERT INTO coin_transactions (user_id, amount, type, description)
+     VALUES ($1, $2, 'bonus', $3)`,
+    [userId, AD_REWARD_COINS, AD_REWARD_DESC],
+  );
+  const updated = await query<{ coins_balance: number }>(
+    `UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1 RETURNING coins_balance`,
+    [userId, AD_REWARD_COINS],
+  );
+  return {
+    ok: true,
+    balance: updated.rows[0]?.coins_balance ?? 0,
+    reward: AD_REWARD_COINS,
+    remainingToday: Math.max(0, AD_REWARD_MAX_PER_DAY - usedToday - 1),
+  };
 }
 
 export async function transferGift(

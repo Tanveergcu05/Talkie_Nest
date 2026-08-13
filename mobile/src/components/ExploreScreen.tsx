@@ -32,12 +32,14 @@ import {
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
 
 import { spacing, radius, typography, shadows, type AppColorPalette } from '../theme';
+import { BUTTON_GRADIENT } from '../theme/buttons';
 
 import { useAppTheme } from '../context/ThemeContext';
 
 import { getGenderSuffix, getGenderLetter } from '../utils/matchUtils';
 
 import GradientButton from './ui/GradientButton';
+import ExploreBannerAd from './ui/ExploreBannerAd';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestScrollBox from './ui/InterestScrollBox';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
@@ -48,7 +50,13 @@ import CoinsScreen from './CoinsScreen';
 
 import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatus } from '../services/coinsApi';
 
-import { getChatHistory, clearAllChatHistory, deleteChatSession, formatChatListDate } from '../services/chatHistoryService';
+import {
+  getChatHistory,
+  clearAllChatHistory,
+  deleteChatSession,
+  formatChatListDate,
+  lastMessageAtFromMessages,
+} from '../services/chatHistoryService';
 import { getUserOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
 import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
 import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile, clearLocalProfile } from '../services/profileStorage';
@@ -928,15 +936,22 @@ export default function ExploreScreen({
         onSubmitEditing={() => { void handleTalkieSearch(); }}
       />
       <TouchableOpacity
-        style={[styles.userSearchPayBtn, talkieSearching && styles.userSearchPayBtnDisabled]}
         onPress={() => { void handleTalkieSearch(); }}
         disabled={talkieSearching}
         activeOpacity={0.85}
+        style={talkieSearching ? styles.userSearchPayBtnDisabled : undefined}
       >
-        <Sparkles size={16} color="#fff" />
-        <Text style={styles.userSearchPayBtnText}>
-          {talkieSearching ? 'Searching…' : `Search for ${ID_SEARCH_COST} coins`}
-        </Text>
+        <LinearGradient
+          colors={[...BUTTON_GRADIENT]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.userSearchPayBtn}
+        >
+          <Sparkles size={16} color="#fff" />
+          <Text style={styles.userSearchPayBtnText}>
+            {talkieSearching ? 'Searching…' : `Search for ${ID_SEARCH_COST} coins`}
+          </Text>
+        </LinearGradient>
       </TouchableOpacity>
       {!!talkieSearchError && (
         <Text style={styles.userSearchError}>{talkieSearchError}</Text>
@@ -963,13 +978,21 @@ export default function ExploreScreen({
             </Text>
           </View>
           <TouchableOpacity
-            style={styles.userSearchChatBtn}
             onPress={() => { void handleOpenLookupChat(); }}
             disabled={openingLookup || !onOpenPeerChat}
+            activeOpacity={0.9}
+            style={(openingLookup || !onOpenPeerChat) ? { opacity: 0.5 } : undefined}
           >
-            <Text style={styles.userSearchChatBtnText}>
-              {openingLookup ? '…' : 'Chat'}
-            </Text>
+            <LinearGradient
+              colors={[...BUTTON_GRADIENT]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.userSearchChatBtn}
+            >
+              <Text style={styles.userSearchChatBtnText}>
+                {openingLookup ? '…' : 'Chat'}
+              </Text>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -1092,7 +1115,7 @@ export default function ExploreScreen({
               <MessageSquare size={40} color={colors.rose200} />
               <Text style={styles.emptyTitle}>No chats yet</Text>
               <Text style={styles.emptySub}>
-                You can chat with many people at once. Chats save automatically — open Chats anytime to switch.
+                Chats save when both of you continue. Open Chats anytime to pick up where you left off.
               </Text>
               <GradientButton label="Find someone now" onPress={onStartSearching} style={{ marginTop: spacing.md, width: '100%' }} />
             </View>
@@ -1103,7 +1126,11 @@ export default function ExploreScreen({
             const unread = unreadMap[session.friendId] || 0;
             const isBlocked = !session.isAiChat && blockedIds.has(session.friendId);
             const isOnline = !session.isAiChat && !!peerOnlineMap[session.friendId];
-            const dateLabel = formatChatListDate(session.lastMessageAt, lastMsg?.createdAt, session.savedAt);
+            const dateLabel = formatChatListDate(
+              lastMsg?.createdAt,
+              session.lastMessageAt,
+              lastMessageAtFromMessages(session.messages),
+            );
             return (
               <View
                 style={[
@@ -1142,7 +1169,6 @@ export default function ExploreScreen({
                       <Text style={[styles.chatName, unread > 0 && styles.chatNameUnread]} numberOfLines={1}>
                         {session.friendName}
                       </Text>
-                      {session.isAiChat ? <Text style={styles.aiTag}>AI</Text> : null}
                       {isBlocked ? (
                         <Text style={styles.chatBlockedBadge}>Blocked</Text>
                       ) : null}
@@ -1471,7 +1497,7 @@ export default function ExploreScreen({
       </ScrollView>
       )}
 
-
+      <ExploreBannerAd />
 
       <View style={styles.tabBar}>
 
@@ -1847,114 +1873,142 @@ export default function ExploreScreen({
 
 
       <Modal visible={showSettings} transparent animationType="fade" onRequestClose={() => setShowSettings(false)}>
-
         <View style={styles.modalOverlay}>
-
-          <View style={styles.modalCard}>
-
+          <View style={[styles.modalCard, styles.settingsModalCard]}>
             <Settings size={28} color={colors.primary} />
-
             <Text style={styles.modalTitle}>Settings</Text>
 
-            <View style={styles.settingRow}>
-
-              <View style={styles.settingLeft}>
-
-                <Bell size={18} color={colors.textGray} />
-
-                <Text style={styles.settingLabel}>Notifications</Text>
-
+            <ScrollView
+              style={styles.settingsScroll}
+              contentContainerStyle={styles.settingsScrollContent}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              <Text style={styles.settingsSectionLabel}>Preferences</Text>
+              <View style={styles.settingRow}>
+                <View style={styles.settingLeft}>
+                  <Bell size={18} color={colors.textGray} />
+                  <Text style={styles.settingLabel}>Notifications</Text>
+                </View>
+                <Switch
+                  value={notificationsOn}
+                  onValueChange={(v) => { void handleNotificationsToggle(v); }}
+                  trackColor={{ false: '#e5e7eb', true: colors.rose200 }}
+                  thumbColor={notificationsOn ? colors.primary : '#f4f4f5'}
+                />
               </View>
 
-              <Switch value={notificationsOn} onValueChange={(v) => { void handleNotificationsToggle(v); }} trackColor={{ false: '#e5e7eb', true: colors.rose200 }} thumbColor={notificationsOn ? colors.primary : '#f4f4f5'} />
+              <Text style={styles.settingsSectionLabel}>Legal & Support</Text>
+              <TouchableOpacity
+                style={styles.settingLinkRow}
+                onPress={() => { void openTermsOfService(); }}
+                activeOpacity={0.7}
+              >
+                <View style={styles.settingLeft}>
+                  <FileText size={18} color={colors.textGray} />
+                  <Text style={styles.settingLabel}>Terms of Service</Text>
+                </View>
+                <ChevronRight size={18} color={colors.textLight} />
+              </TouchableOpacity>
 
-            </View>
+              <TouchableOpacity
+                style={styles.settingLinkRow}
+                onPress={() => { void openPrivacyPolicy(); }}
+                activeOpacity={0.7}
+              >
+                <View style={styles.settingLeft}>
+                  <Shield size={18} color={colors.textGray} />
+                  <Text style={styles.settingLabel}>Privacy Policy</Text>
+                </View>
+                <ChevronRight size={18} color={colors.textLight} />
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.settingLinkRow}
-              onPress={() => { void openPrivacyPolicy(); }}
-              activeOpacity={0.7}
-            >
-              <View style={styles.settingLeft}>
-                <Shield size={18} color={colors.textGray} />
-                <Text style={styles.settingLabel}>Privacy Policy</Text>
-              </View>
-              <ChevronRight size={18} color={colors.textLight} />
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.settingLinkRow}
+                onPress={() => {
+                  void Linking.openURL(SUPPORT_MAILTO).catch(() => {
+                    Alert.alert('Contact Support', `Email us at ${SUPPORT_EMAIL}`);
+                  });
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={styles.settingLeft}>
+                  <Mail size={18} color={colors.textGray} />
+                  <Text style={styles.settingLabel}>Contact Support</Text>
+                </View>
+                <ChevronRight size={18} color={colors.textLight} />
+              </TouchableOpacity>
+              <Text style={styles.settingsHint}>{SUPPORT_EMAIL}</Text>
 
-            <TouchableOpacity
-              style={styles.settingLinkRow}
-              onPress={() => { void openTermsOfService(); }}
-              activeOpacity={0.7}
-            >
-              <View style={styles.settingLeft}>
-                <FileText size={18} color={colors.textGray} />
-                <Text style={styles.settingLabel}>Terms of Service</Text>
-              </View>
-              <ChevronRight size={18} color={colors.textLight} />
-            </TouchableOpacity>
+              <Text style={styles.settingsSectionLabel}>Account</Text>
+              <TouchableOpacity
+                style={styles.deleteAccountBtn}
+                onPress={() => setShowDeleteAccountModal(true)}
+                activeOpacity={0.7}
+              >
+                <Trash2 size={18} color={colors.red500} />
+                <Text style={styles.deleteAccountText}>Delete Account</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.settingLinkRow}
-              onPress={() => { void Linking.openURL(SUPPORT_MAILTO); }}
-              activeOpacity={0.7}
-            >
-              <View style={styles.settingLeft}>
-                <Mail size={18} color={colors.textGray} />
-                <Text style={styles.settingLabel}>Contact Support</Text>
-              </View>
-              <ChevronRight size={18} color={colors.textLight} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.deleteAccountBtn}
-              onPress={() => setShowDeleteAccountModal(true)}
-              activeOpacity={0.7}
-            >
-              <Trash2 size={18} color={colors.red500} />
-              <Text style={styles.deleteAccountText}>Delete Account</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.settingVersion}>TalkieNest v{APP_VERSION}</Text>
+              <Text style={styles.settingVersion}>TalkieNest v{APP_VERSION}</Text>
+            </ScrollView>
 
             <TouchableOpacity onPress={() => setShowSettings(false)} style={styles.modalClose}>
-
               <Text style={styles.modalCloseText}>Done</Text>
-
             </TouchableOpacity>
-
           </View>
-
         </View>
-
       </Modal>
 
-
-
       <Modal visible={showAbout} transparent animationType="fade" onRequestClose={() => setShowAbout(false)}>
-
         <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, styles.aboutModalCard]}>
+            <ScrollView
+              style={styles.aboutScroll}
+              contentContainerStyle={styles.aboutScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <AppBrandLogo variant="full" width={160} />
+              <Text style={styles.modalSub}>
+                A private, anonymous chat app where you can meet new people safely —
+                without sharing your phone number or email.
+              </Text>
 
-          <View style={styles.modalCard}>
+              <View style={styles.aboutPoints}>
+                <Text style={styles.aboutPoint}>• Anonymous matching & timed chats</Text>
+                <Text style={styles.aboutPoint}>• Safe Zone when both people want to continue</Text>
+                <Text style={styles.aboutPoint}>• Profile verification for trusted chats</Text>
+                <Text style={styles.aboutPoint}>• Report & block tools to stay in control</Text>
+                <Text style={styles.aboutPoint}>• Your Talkie ID stays private unless you share it</Text>
+              </View>
 
-            <AppBrandLogo variant="full" width={160} />
+              <Text style={styles.aboutMission}>
+                Our goal is simple: real conversations, less risk, and privacy first.
+              </Text>
 
-            <Text style={styles.modalSub}>
+              <Text style={styles.versionText}>Version {APP_VERSION}</Text>
+              <Text style={styles.settingsHint}>Support: {SUPPORT_EMAIL}</Text>
+            </ScrollView>
 
-              Safe anonymous chat. No phone numbers, no email, no server-side chat storage.
-
-              You stay in control.
-
-            </Text>
-
-            <Text style={styles.versionText}>Version {APP_VERSION}</Text>
-
-            <GradientButton label="Close" onPress={() => setShowAbout(false)} />
-
+            <View style={styles.aboutActions}>
+              <TouchableOpacity
+                style={styles.aboutLinkBtn}
+                onPress={() => { void openTermsOfService(); }}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.aboutLinkText}>Terms</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.aboutLinkBtn}
+                onPress={() => { void openPrivacyPolicy(); }}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.aboutLinkText}>Privacy</Text>
+              </TouchableOpacity>
+              <GradientButton label="Close" onPress={() => setShowAbout(false)} style={{ flex: 1 }} />
+            </View>
           </View>
-
         </View>
-
       </Modal>
 
 
@@ -2094,6 +2148,8 @@ function createStyles(colors: AppColorPalette) {
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
+    overflow: 'visible',
+    minHeight: 44,
   },
 
   headerBtn: { padding: 6 },
@@ -2387,7 +2443,11 @@ function createStyles(colors: AppColorPalette) {
   },
   verifyBackBtn: { padding: 4 },
   verifyTitle: { fontSize: 17, fontWeight: '800', color: colors.textDark },
-  verifyBody: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  verifyBody: {
+    flexGrow: 1,
+    padding: spacing.md,
+    paddingBottom: spacing.xxl,
+  },
   editProfileBody: {
     flex: 1,
   },
@@ -2486,15 +2546,14 @@ function createStyles(colors: AppColorPalette) {
   },
   userSearchPayBtn: {
     width: '100%',
-    height: 48,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
+    height: 52,
+    borderRadius: radius.full,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  userSearchPayBtnDisabled: { opacity: 0.7 },
+  userSearchPayBtnDisabled: { opacity: 0.5 },
   userSearchPayBtnText: {
     color: colors.white,
     fontSize: 15,
@@ -2519,10 +2578,11 @@ function createStyles(colors: AppColorPalette) {
   userSearchId: { fontSize: 11, color: colors.textGray, marginTop: 1 },
   userSearchOnline: { fontSize: 11, fontWeight: '700', marginTop: 2 },
   userSearchChatBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    height: 40,
+    paddingHorizontal: 18,
     borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   userSearchChatBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
 
@@ -2627,7 +2687,6 @@ function createStyles(colors: AppColorPalette) {
 
   chatNameUnread: { fontWeight: '800', color: colors.textDark },
 
-  aiTag: { fontSize: 9, fontWeight: '800', color: colors.purple300, backgroundColor: colors.mutedBg, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
 
   chatPreview: { fontSize: 12, color: colors.textGray, marginTop: 2 },
 
@@ -2756,6 +2815,61 @@ function createStyles(colors: AppColorPalette) {
 
   modalCard: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.xl, width: '100%', maxWidth: 360, alignItems: 'center', gap: spacing.md },
 
+  settingsModalCard: { maxHeight: '85%', paddingBottom: spacing.md },
+
+  settingsScroll: { width: '100%', maxHeight: 420 },
+
+  settingsScrollContent: { alignItems: 'stretch', gap: 2, paddingBottom: spacing.sm },
+
+  settingsSectionLabel: {
+    alignSelf: 'flex-start',
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textLight,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginTop: spacing.md,
+    marginBottom: spacing.xs,
+  },
+
+  settingsHint: { alignSelf: 'flex-start', fontSize: 11, color: colors.textLight, marginBottom: spacing.sm },
+
+  aboutModalCard: { maxHeight: '85%', paddingBottom: spacing.md },
+
+  aboutScroll: { width: '100%', maxHeight: 420 },
+
+  aboutScrollContent: { alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.sm },
+
+  aboutTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, marginTop: spacing.xs },
+
+  aboutPoints: { alignSelf: 'stretch', gap: 6, marginTop: spacing.sm },
+
+  aboutPoint: { fontSize: 13, color: colors.textGray, lineHeight: 19 },
+
+  aboutMission: {
+    fontSize: 13,
+    color: colors.textDark,
+    textAlign: 'center',
+    lineHeight: 20,
+    fontWeight: '600',
+    marginTop: spacing.sm,
+  },
+
+  aboutActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, width: '100%' },
+
+  aboutLinkBtn: {
+    height: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.full,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  aboutLinkText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+
   modalTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark },
 
   modalSub: { fontSize: 13, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
@@ -2766,9 +2880,18 @@ function createStyles(colors: AppColorPalette) {
 
   modalActions: { flexDirection: 'row', gap: spacing.md, width: '100%' },
 
-  modalCancel: { flex: 1, height: 48, backgroundColor: colors.mutedBg, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  modalCancel: {
+    flex: 1,
+    height: 52,
+    backgroundColor: colors.card,
+    borderRadius: radius.full,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  modalCancelText: { color: colors.textGray, fontWeight: '700' },
+  modalCancelText: { color: colors.primary, fontWeight: '700' },
 
   stepsList: { width: '100%', gap: spacing.md },
 

@@ -5,6 +5,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react-native';
 import { colors, radius, spacing } from '../../theme';
+import { BUTTON_GRADIENT } from '../../theme/buttons';
 import GradientButton from './GradientButton';
 
 export type DialogVariant = 'error' | 'success' | 'info';
@@ -21,9 +22,9 @@ export interface AppDialogConfig {
 }
 
 const VARIANTS = {
-  error: { colors: ['#ff6050', '#ff4c62'] as const, icon: AlertCircle },
+  error: { colors: BUTTON_GRADIENT, icon: AlertCircle },
   success: { colors: ['#34d399', '#059669'] as const, icon: CheckCircle2 },
-  info: { colors: [colors.primaryLight, colors.primary] as const, icon: Info },
+  info: { colors: BUTTON_GRADIENT, icon: Info },
 };
 
 export default function AppDialog({
@@ -107,11 +108,11 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', gap: spacing.sm, width: '100%' },
   cancelBtn: {
-    flex: 1, height: 48, borderRadius: radius.full,
-    borderWidth: 1, borderColor: colors.rose200, backgroundColor: colors.rose50,
+    flex: 1, height: 52, borderRadius: radius.full,
+    borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center',
   },
-  cancelText: { fontSize: 14, fontWeight: '700', color: colors.textGray },
+  cancelText: { fontSize: 14, fontWeight: '700', color: colors.primary },
   confirmHalf: { flex: 1 },
   confirmFull: { width: '100%' },
 });

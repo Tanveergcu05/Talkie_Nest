@@ -275,6 +275,26 @@ $env:EXPO_PUBLIC_PRIVACY_POLICY_URL = "http://127.0.0.1:3000/privacy-policy"
 $env:EXPO_PUBLIC_TERMS_OF_SERVICE_URL = "http://127.0.0.1:3000/terms-of-service"
 Write-Host "API URL for this build: $($env:EXPO_PUBLIC_API_URL) (USB reverse)" -ForegroundColor Cyan
 
+# Auto-load embedded JS when Metro is not running (avoids Dev Launcher text screen)
+# Prefer node.exe — some installs have no node.cmd shim
+$nodeExe = $null
+foreach ($cand in @(
+    (Get-Command node -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
+    "C:\Program Files\nodejs\node.exe",
+    (Join-Path $env:LOCALAPPDATA "Programs\nodejs\node.exe")
+)) {
+    if ($cand -and (Test-Path $cand)) { $nodeExe = $cand; break }
+}
+if (-not $nodeExe) {
+    Write-Host "Node.js nahi mila. Install from https://nodejs.org then retry." -ForegroundColor Red
+    exit 1
+}
+& $nodeExe "scripts\patch-dev-launcher-embedded.cjs"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Dev launcher patch failed." -ForegroundColor Red
+    exit 1
+}
+
 try {
     # debuggableVariants=[] in build.gradle embeds JS - Metro not required on phone
     $expoArgs = @("expo", "run:android", "--no-bundler")

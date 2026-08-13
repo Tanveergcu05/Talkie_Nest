@@ -40,6 +40,7 @@ import AppLoadingScreen from './components/ui/AppLoadingScreen';
 import ForceUpdateScreen from './components/ForceUpdateScreen';
 import CredentialsSaveModal from './components/CredentialsSaveModal';
 import { initIapService, shutdownIapService } from './services/iapService';
+import { initAdMob } from './services/admobService';
 import {
   UnreadMap, getUnreadMap, incrementUnread, clearUnread, totalUnread,
   appendInboxToHistory, InboxMessagePayload,
@@ -217,6 +218,7 @@ function TalkieNestAppInner() {
   useEffect(() => {
     resolveApiBaseUrl().catch(() => {});
     initIapService().catch(() => {});
+    void initAdMob();
     return () => {
       disconnectSocket();
       void shutdownIapService();

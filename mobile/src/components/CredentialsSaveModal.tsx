@@ -157,22 +157,22 @@ export default function CredentialsSaveModal({
 
           <View style={styles.actionsRow}>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.rose200, backgroundColor: colors.card }]}
+              style={[styles.secondaryBtn, { borderColor: colors.primary, backgroundColor: colors.card }]}
               onPress={() => { void handleCopyBoth(); }}
               activeOpacity={0.85}
             >
-              <Copy size={16} color={colors.textDark} />
-              <Text style={[styles.secondaryText, { color: colors.textDark }]}>
+              <Copy size={16} color={colors.primary} />
+              <Text style={[styles.secondaryText, { color: colors.primary }]}>
                 {copied === 'both' ? 'Copied' : 'Copy all'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.rose200, backgroundColor: colors.card }]}
+              style={[styles.secondaryBtn, { borderColor: colors.primary, backgroundColor: colors.card }]}
               onPress={() => { void handleShare(); }}
               activeOpacity={0.85}
             >
-              <Share2 size={16} color={colors.textDark} />
-              <Text style={[styles.secondaryText, { color: colors.textDark }]}>Share / Save</Text>
+              <Share2 size={16} color={colors.primary} />
+              <Text style={[styles.secondaryText, { color: colors.primary }]}>Share / Save</Text>
             </TouchableOpacity>
           </View>
 
@@ -284,9 +284,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    height: 44,
+    borderRadius: radius.full,
+    borderWidth: 1.5,
   },
   secondaryText: {
     fontSize: 13,

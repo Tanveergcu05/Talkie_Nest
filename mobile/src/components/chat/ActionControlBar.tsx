@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Heart, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../../theme';
+import { BUTTON_GRADIENT } from '../../theme/buttons';
 import { ChatTheme } from '../../theme/chatThemes';
 
 export type ContinueState = 'idle' | 'waiting_peer' | 'peer_asked';
@@ -39,18 +40,20 @@ export default function ActionControlBar({
           style={[
             styles.skipBtn,
             compact && styles.btnCompact,
-            { backgroundColor: theme.bg, borderColor: theme.border },
+            { backgroundColor: theme.bg, borderColor: colors.primary },
           ]}
           onPress={onSkip}
           activeOpacity={0.8}
         >
           <X size={compact ? 14 : 16} color={colors.primary} strokeWidth={3} />
-          <Text style={styles.skipText}>SKIP</Text>
+          <Text style={[styles.skipText, { color: colors.primary }]}>SKIP</Text>
         </TouchableOpacity>
         {continueState !== 'waiting_peer' && (
           <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
             <LinearGradient
-              colors={[colors.primaryLight, colors.primaryDark]}
+              colors={[...BUTTON_GRADIENT]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
               style={[styles.agreeBtn, compact && styles.btnCompact]}
             >
               <Heart size={compact ? 14 : 16} color="#fff" fill="#fff" />
@@ -81,11 +84,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   skipBtn: {
     flex: 1, height: 44, borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 1.5,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
   btnCompact: { height: 36 },
-  skipText: { fontSize: 11, fontWeight: '700', color: colors.textGray },
+  skipText: { fontSize: 11, fontWeight: '700' },
   agreeWrap: { flex: 1 },
   agreeBtn: {
     height: 44, borderRadius: 999,

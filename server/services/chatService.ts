@@ -263,7 +263,7 @@ export async function generateAiResponse(
   if (useMemoryStore) {
     const memChat = memoryStore.getChat(roomId);
     const messages = memoryStore.getMessages(chatId, userId);
-    const peerName = memChat?.ai_peer_name || 'Aliza';
+    const peerName = memChat?.ai_peer_name || 'Ayesha';
     const interests = memChat?.ai_peer_interests?.length
       ? memChat.ai_peer_interests
       : ['Music', 'Travel'];
@@ -271,6 +271,13 @@ export async function generateAiResponse(
       messages.map((m) => ({ sender: m.sender, text: m.text })),
       peerName,
       interests,
+      {
+        name: peerName,
+        gender: memChat?.ai_peer_gender,
+        interests,
+        style: memChat?.ai_peer_style,
+        cityHint: memChat?.ai_peer_city,
+      },
     );
     const m = memoryStore.saveMessage(chatId, null, replyText);
     return {
@@ -283,13 +290,23 @@ export async function generateAiResponse(
   const user = await getUserRowById(userId);
   const interests = user && Array.isArray(user.interests) ? user.interests : ['Travel', 'Coffee'];
 
-  let peerName = 'Aliza';
+  let peerName = 'Ayesha';
+  let peerMeta: {
+    name?: string;
+    interests?: string[];
+    gender?: string;
+    style?: string;
+    cityHint?: string;
+  } = {};
   try {
     const { getRedis } = await import('../redis/client.js');
     const raw = await getRedis().get(`chat:ai-peer:${chatId}`);
     if (raw) {
-      const parsed = JSON.parse(raw) as { name?: string; interests?: string[] };
-      if (parsed.name) peerName = parsed.name;
+      peerMeta = JSON.parse(raw) as typeof peerMeta;
+      if (peerMeta.name) peerName = peerMeta.name;
+      if (peerMeta.interests?.length) {
+        /* prefer stored persona interests for replies */
+      }
     }
   } catch {
     /* keep default */
@@ -300,7 +317,14 @@ export async function generateAiResponse(
     text: m.text,
   }));
 
-  const replyText = await generateAiReply(apiMessages, peerName, interests);
+  const replyInterests = peerMeta.interests?.length ? peerMeta.interests : interests;
+  const replyText = await generateAiReply(apiMessages, peerName, replyInterests, {
+    name: peerName,
+    gender: peerMeta.gender,
+    interests: replyInterests,
+    style: peerMeta.style,
+    cityHint: peerMeta.cityHint,
+  });
   const result = await query<{ id: string; created_at: string }>(
     `INSERT INTO messages (chat_id, sender_id, content_type, body)
      VALUES ($1, NULL, 'text', $2) RETURNING id, created_at`,

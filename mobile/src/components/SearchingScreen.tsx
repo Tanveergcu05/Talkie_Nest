@@ -128,7 +128,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
         aiTimer = setTimeout(() => {
           if (matchedRef.current || cancelledRef.current) return;
           setShowAiFallback(true);
-          setStatusText('Still waiting — Chat with AI instead');
+          setStatusText('Still waiting — try connecting now');
         }, AI_FALLBACK_MS);
       } catch {
         setStatusText('Connecting...');
@@ -148,7 +148,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           if (isMatchResult(res) && isValidMatch(res)) finish(res);
           else {
             setStatusText((prev) => (
-              prev.startsWith('Still waiting') || prev.startsWith('Connecting to AI')
+              prev.startsWith('Still waiting') || prev.startsWith('Connecting')
                 ? prev
                 : 'Looking for someone...'
             ));
@@ -218,7 +218,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     if (matchedRef.current || cancelledRef.current || aiTriedRef.current) return;
     aiTriedRef.current = true;
     setConnectingAi(true);
-    setStatusText('Connecting to AI…');
+    setStatusText('Connecting…');
     try {
       if (!getSocket()?.connected) await connectSocket();
       if (cancelledRef.current) return;
@@ -237,12 +237,12 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
         setStatusText('Match found!');
         onMatched(result);
       } else {
-        setStatusText('AI unavailable — still searching');
+        setStatusText('Still searching…');
         aiTriedRef.current = false;
       }
     } catch {
       if (!cancelledRef.current) {
-        setStatusText('AI unavailable — still searching');
+        setStatusText('Still searching…');
         aiTriedRef.current = false;
       }
     } finally {
@@ -406,7 +406,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         {showAiFallback ? (
           <GradientButton
-            label={connectingAi ? 'Connecting to AI…' : 'Still waiting — Chat with AI instead'}
+            label={connectingAi ? 'Connecting…' : 'Still waiting — connect now'}
             onPress={() => { void handleChatWithAi(); }}
             disabled={connectingAi || !!openingPeerId}
             style={styles.footerBtn}

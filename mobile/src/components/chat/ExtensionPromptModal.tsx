@@ -3,6 +3,7 @@ import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Clock3 } from 'lucide-react-native';
 import { colors, spacing, radius } from '../../theme';
+import { BUTTON_GRADIENT } from '../../theme/buttons';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 
 interface Props {
@@ -68,8 +69,8 @@ export default function ExtensionPromptModal({
               style={[
                 styles.noBtn,
                 {
-                  borderColor: isDark ? theme.border : colors.rose200,
-                  backgroundColor: isDark ? theme.bg : colors.rose50,
+                  borderColor: colors.primary,
+                  backgroundColor: isDark ? theme.bg : colors.card,
                   opacity: busy ? 0.55 : 1,
                 },
               ]}
@@ -77,15 +78,22 @@ export default function ExtensionPromptModal({
               activeOpacity={0.85}
               disabled={busy}
             >
-              <Text style={[styles.noText, { color: theme.mutedText }]}>Leave chat</Text>
+              <Text style={[styles.noText, { color: colors.primary }]}>Leave chat</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.yesBtn, busy && { opacity: 0.55 }]}
+              style={[styles.yesWrap, busy && { opacity: 0.55 }]}
               onPress={pressYes}
               activeOpacity={0.9}
               disabled={busy}
             >
-              <Text style={styles.yesText}>+5 minutes</Text>
+              <LinearGradient
+                colors={[...BUTTON_GRADIENT]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.yesBtn}
+              >
+                <Text style={styles.yesText}>+5 minutes</Text>
+              </LinearGradient>
             </TouchableOpacity>
           </View>
         </View>
@@ -114,13 +122,14 @@ const styles = StyleSheet.create({
   hint: { fontSize: 11, color: colors.primary, fontWeight: '700', textAlign: 'center' },
   row: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md, width: '100%' },
   noBtn: {
-    flex: 1, height: 48, borderRadius: radius.full,
-    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+    flex: 1, height: 52, borderRadius: radius.full,
+    borderWidth: 1.5, alignItems: 'center', justifyContent: 'center',
   },
   noText: { fontSize: 14, fontWeight: '700' },
+  yesWrap: { flex: 1 },
   yesBtn: {
-    flex: 1, height: 48, borderRadius: radius.full,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
+    height: 52, borderRadius: radius.full,
+    alignItems: 'center', justifyContent: 'center',
   },
   yesText: { fontSize: 14, fontWeight: '800', color: '#fff' },
 });

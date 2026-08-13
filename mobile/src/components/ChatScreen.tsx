@@ -7,7 +7,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
-import { saveChatSession, sessionIdForFriend, firstValidIso } from '../services/chatHistoryService';
+import {
+  saveChatSession,
+  deleteChatSession,
+  sessionIdForFriend,
+  firstValidIso,
+  lastMessageAtFromMessages,
+} from '../services/chatHistoryService';
 import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
   onSocket, offSocket, reportUser, blockUser, unblockUser, fetchBlockStatus,
@@ -202,22 +208,6 @@ export default function ChatScreen({
   }, []);
   useChatScreenshotAlert(onScreenshotAlert);
 
-  const endChatSession = useCallback((reason: string, autoLeave = false) => {
-    if (sessionEndHandledRef.current) return;
-    sessionEndHandledRef.current = true;
-    if (autoLeave) {
-      setMessages((prev) => [...prev, {
-        id: `msg-sys-end-${Date.now()}`,
-        sender: 'system',
-        text: reason,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      }]);
-      setTimeout(() => onSkip(), 2200);
-      return;
-    }
-    showDialog('Chat ended', reason, 'info', onSkip);
-  }, [onSkip, showDialog]);
-
   useEffect(() => {
     extensionCountRef.current = extensionCount;
     inExtensionRef.current = extensionCount > 0 || secondsLeft > CHAT_SECONDS;
@@ -259,15 +249,18 @@ export default function ChatScreen({
     ackTimeoutsRef.current.set(tempId, t);
   }, [clearAckTimeout, markMessageFailed]);
 
+  /** Only persist after both continue (Safe Zone). Opening a chat must not bump list order. */
   const persistSession = useCallback(async () => {
-    // Keep pending like WhatsApp — send when network returns
+    if (!isSafeZoneRef.current) return;
     const durable = messagesRef.current;
     const conversation = durable.filter(
       (m) => m.sender === 'user' || m.sender === 'matched',
     );
     if (conversation.length === 0) return;
-    const last = conversation[conversation.length - 1];
-    const lastMessageAt = firstValidIso(last.createdAt) || new Date().toISOString();
+    const lastMessageAt = firstValidIso(
+      lastMessageAtFromMessages(conversation),
+      conversation[conversation.length - 1]?.createdAt,
+    );
     const cleaned = savedSessionId
       ? stripSafeZoneNotices(dedupeSafeZoneNotices(durable))
       : dedupeSafeZoneNotices(durable);
@@ -283,15 +276,39 @@ export default function ChatScreen({
       lastMessageAt,
       roomId: matchedFriend.roomId,
       isAiChat,
-      isLocked: isSafeZoneRef.current,
+      isLocked: true,
     });
   }, [sessionId, matchedFriend, isAiChat, savedSessionId]);
 
+  /** Drop ephemeral chats that never reached Safe Zone. */
+  const discardEphemeralSession = useCallback(async () => {
+    if (isSafeZoneRef.current) return;
+    await deleteChatSession(sessionId, matchedFriend.id).catch(() => {});
+  }, [sessionId, matchedFriend.id]);
+
+  const endChatSession = useCallback((reason: string, autoLeave = false) => {
+    if (sessionEndHandledRef.current) return;
+    sessionEndHandledRef.current = true;
+    void discardEphemeralSession();
+    if (autoLeave) {
+      setMessages((prev) => [...prev, {
+        id: `msg-sys-end-${Date.now()}`,
+        sender: 'system',
+        text: reason,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+      setTimeout(() => onSkip(), 2200);
+      return;
+    }
+    showDialog('Chat ended', reason, 'info', onSkip);
+  }, [onSkip, showDialog, discardEphemeralSession]);
+
   const handleExit = useCallback(async () => {
-    await persistSession();
+    if (isSafeZoneRef.current) await persistSession();
+    else await discardEphemeralSession();
     const keepConnection = isSafeZoneRef.current && !!roomId && !isAiChat;
     onExit(keepConnection);
-  }, [persistSession, onExit, roomId, isAiChat]);
+  }, [persistSession, discardEphemeralSession, onExit, roomId, isAiChat]);
 
   const scrollToEnd = useCallback(() => {
     setTimeout(() => {
@@ -505,6 +522,7 @@ export default function ChatScreen({
       else setPeerTyping(data.active);
     };
     const onLocked = (data: { text: string }) => {
+      isSafeZoneRef.current = true;
       setIsSafeZone(true);
       setContinueState('idle');
       unlockWelcomeBonus().then((w) => {
@@ -667,10 +685,10 @@ export default function ChatScreen({
   }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession, clearAckTimeout, scheduleAckTimeout]);
 
   useEffect(() => {
-    if (messages.length === 0) return;
+    if (messages.length === 0 || !isSafeZone) return;
     const timer = setTimeout(() => { void persistSession(); }, 500);
     return () => clearTimeout(timer);
-  }, [messages, persistSession]);
+  }, [messages, persistSession, isSafeZone]);
 
   useEffect(() => {
     if (isSafeZone || savedSessionId || showExtensionPrompt) return;
@@ -701,17 +719,20 @@ export default function ChatScreen({
   useEffect(() => () => {
     ackTimeoutsRef.current.forEach((t) => clearTimeout(t));
     ackTimeoutsRef.current.clear();
-    void persistSession();
-  }, [persistSession]);
+    if (isSafeZoneRef.current) void persistSession();
+    else void discardEphemeralSession();
+  }, [persistSession, discardEphemeralSession]);
 
   useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, peerTyping, keyboardHeight, scrollToEnd]);
 
   useEffect(() => {
     if (isAiChat && messages.length === 0 && !initialMessages?.length) {
+      const now = new Date();
       setMessages([{
         id: 'msg-welcome', sender: 'matched',
         text: `Hey! 👋 Main ${friendName} — kya chal raha hai?`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        createdAt: now.toISOString(),
       }]);
     }
   }, [isAiChat, initialMessages, messages.length, friendName]);
@@ -1177,10 +1198,12 @@ export default function ChatScreen({
     }
 
     if (isAiChat) {
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const userMsg: ChatMessage = {
         id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr,
         status: 'sent',
+        createdAt: now.toISOString(),
         replyTo: activeReply
           ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
           : undefined,
@@ -1188,9 +1211,19 @@ export default function ChatScreen({
       const updated = [...messages, userMsg];
       setMessages(updated);
       setIsEncrypting(true);
-      const replyText = await fetchChatReply(updated, friendName, matchedFriend.interests);
+      const replyText = await fetchChatReply(
+        updated,
+        friendName,
+        matchedFriend.interests,
+        matchedFriend.gender,
+      );
+      const replyAt = new Date();
       setMessages((prev) => [...prev, {
-        id: `msg-matched-${Date.now()}`, sender: 'matched', text: replyText, timestamp: timeStr,
+        id: `msg-matched-${Date.now()}`,
+        sender: 'matched',
+        text: replyText,
+        timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        createdAt: replyAt.toISOString(),
       }]);
       setIsEncrypting(false);
       return;
@@ -1208,6 +1241,7 @@ export default function ChatScreen({
       setContinueState('waiting_peer');
       return;
     }
+    isSafeZoneRef.current = true;
     setIsSafeZone(true);
     setMessages((prev) => {
       if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
@@ -1217,10 +1251,12 @@ export default function ChatScreen({
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }];
     });
+    void persistSession();
   };
 
   const handleSkip = () => {
     if (roomId) sendDecision(roomId, 'skip');
+    void discardEphemeralSession();
     onSkip();
   };
 

@@ -46,7 +46,7 @@ export const env = {
   /** Path to AuthKey_XXXXX.p8 downloaded from App Store Connect. */
   applePrivateKeyPath: process.env.APPLE_PRIVATE_KEY_PATH || '',
   /** Support contact shown in legal pages and Play Store listing. */
-  supportEmail: process.env.SUPPORT_EMAIL || 'support@talkienest.com',
+  supportEmail: process.env.SUPPORT_EMAIL || 'talkienest@gmail.com',
   /**
    * Minimum mobile app version allowed (semver, e.g. 1.0.1).
    * Clients below this see a blocking force-update screen. Empty = no force.

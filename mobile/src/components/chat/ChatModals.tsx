@@ -579,14 +579,15 @@ const styles = StyleSheet.create({
     fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8,
   },
   deleteCancel: {
-    width: '100%', height: 44, marginTop: 8,
-    borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    width: '100%', height: 52, marginTop: 8,
+    borderRadius: 999, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: colors.primary,
   },
-  deleteCancelText: { color: colors.textGray, fontWeight: '700', fontSize: 12 },
+  deleteCancelText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   deleteConfirm: {
-    height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
   },
-  deleteConfirmText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  deleteConfirmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   photoPreviewOverlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.92)',
     justifyContent: 'center', padding: 20,
@@ -614,8 +615,8 @@ const styles = StyleSheet.create({
   photoPreviewActions: { flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' },
   photoPreviewRetake: {
     flexDirection: 'row', gap: 6, justifyContent: 'center',
-    paddingVertical: 12, borderRadius: 12, alignItems: 'center',
-    backgroundColor: '#1a2333', borderWidth: 1, borderColor: '#374151', flex: 1,
+    height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#1a2333', borderWidth: 1.5, borderColor: '#374151', flex: 1,
   },
   photoPreviewRetakeText: { color: colors.textGray, fontWeight: '700', fontSize: 13 },
 });

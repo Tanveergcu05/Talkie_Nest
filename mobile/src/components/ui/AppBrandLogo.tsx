@@ -2,12 +2,12 @@ import React from 'react';
 import { View, Image, Text, StyleSheet, ViewStyle } from 'react-native';
 import { colors } from '../../theme';
 
-/** Full brand lockup — nest graphic + TALKIE NEST wordmark. */
-const LOGO_FULL = require('../../../assets/logo.png');
-/** Nest mark only (no wordmark). */
+/**
+ * Nest mark only (transparent PNG). Prefer this over logo.png which has a black
+ * plate and reads as “name only” on light screens when the graphic is hard to see.
+ */
 const LOGO_MARK = require('../../../assets/logo-mark.png');
 
-const FULL_ASPECT = 711 / 695;
 const MARK_ASPECT = 711 / 600;
 
 export type BrandLogoVariant = 'header' | 'full' | 'mark';
@@ -23,8 +23,8 @@ interface Props {
 
 /**
  * Brand logo for TalkieNest.
- * - header: nest icon + "TalkieNest" (top bar)
- * - full: complete logo image with built-in wordmark
+ * - header: nest mark + "TalkieNest" (top bar)
+ * - full: large nest mark + name (welcome / about / loading)
  * - mark: nest icon only
  */
 export default function AppBrandLogo({
@@ -37,8 +37,8 @@ export default function AppBrandLogo({
   const mode: BrandLogoVariant = variant ?? (showText ? 'full' : 'header');
 
   if (mode === 'header') {
-    const markH = height ?? 36;
-    const markW = width ?? markH * MARK_ASPECT;
+    const markH = Math.max(height ?? 40, 32);
+    const markW = width ?? Math.round(markH * MARK_ASPECT);
     return (
       <View style={[styles.headerRow, style]} pointerEvents="none">
         <Image
@@ -55,22 +55,37 @@ export default function AppBrandLogo({
     );
   }
 
-  const source = mode === 'full' ? LOGO_FULL : LOGO_MARK;
-  const aspect = mode === 'full' ? FULL_ASPECT : MARK_ASPECT;
+  if (mode === 'full') {
+    const markW = width ?? 168;
+    const markH = height ?? Math.round(markW / MARK_ASPECT);
+    return (
+      <View style={[styles.fullWrap, style]} pointerEvents="none">
+        <Image
+          source={LOGO_MARK}
+          style={{ width: markW, height: markH }}
+          resizeMode="contain"
+          accessibilityRole="image"
+          accessibilityLabel="TalkieNest"
+        />
+        <Text style={styles.fullName}>TalkieNest</Text>
+      </View>
+    );
+  }
 
+  // mark only
   let w = width;
   let h = height;
-  if (w && !h) h = w / aspect;
-  else if (h && !w) w = h * aspect;
+  if (w && !h) h = w / MARK_ASPECT;
+  else if (h && !w) w = h * MARK_ASPECT;
   else if (!w && !h) {
-    w = mode === 'full' ? 180 : 120;
-    h = w / aspect;
+    w = 120;
+    h = w / MARK_ASPECT;
   }
 
   return (
     <View style={[styles.wrap, { width: w, height: h }, style]} pointerEvents="none">
       <Image
-        source={source}
+        source={LOGO_MARK}
         style={{ width: w, height: h }}
         resizeMode="contain"
         accessibilityRole="image"
@@ -86,11 +101,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'center',
     backgroundColor: 'transparent',
+    overflow: 'visible',
+  },
+  fullWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'transparent',
+    gap: 10,
+  },
+  fullName: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: colors.primary,
+    letterSpacing: 0.4,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
+    overflow: 'visible',
   },
   headerName: {
     fontSize: 18,

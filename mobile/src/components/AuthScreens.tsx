@@ -399,6 +399,8 @@ export function SignupScreen({
   const [passwordFieldError, setPasswordFieldError] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const [ageError, setAgeError] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsError, setTermsError] = useState('');
   const [interestsError, setInterestsError] = useState('');
   const [busy, setBusy] = useState(false);
   const talkieIdRef = useRef<TextInput>(null);
@@ -482,6 +484,11 @@ export function SignupScreen({
       setAgeError('You must be 18 or older to sign up.');
       ok = false;
     } else setAgeError('');
+
+    if (!termsAccepted) {
+      setTermsError('Please confirm that you are 18+ and accept the Terms and Privacy Policy.');
+      ok = false;
+    } else setTermsError('');
 
     if (selectedInterests.length === 0) {
       setInterestsError(`Please select at least 1 interest (up to ${MAX_INTEREST_SELECTIONS}).`);
@@ -715,6 +722,33 @@ export function SignupScreen({
             />
             <Text style={[styles.idHint, { color: theme.textLight }]}>Must be 18+. Enter your own age — nothing is pre-filled.</Text>
             <FieldError message={ageError} />
+
+            <TouchableOpacity
+              onPress={() => {
+                if (busy) return;
+                setTermsAccepted((accepted) => !accepted);
+                setTermsError('');
+              }}
+              disabled={busy}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: termsAccepted, disabled: busy }}
+              accessibilityLabel="I am 18 or older and agree to the Terms of Service and Privacy Policy"
+              style={styles.termsConsent}
+            >
+              <View style={[
+                styles.checkbox,
+                { borderColor: termsError ? theme.red500 : termsAccepted ? theme.primary : theme.rose200 },
+                termsAccepted && { backgroundColor: theme.primary },
+              ]}>
+                {termsAccepted && <Text style={styles.checkboxTick}>✓</Text>}
+              </View>
+              <Text style={[styles.termsConsentText, { color: theme.textGray }]}>I am 18 or older and agree to the{' '}
+                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>
+                {' '}and{' '}
+                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>Privacy Policy</Text>.
+              </Text>
+            </TouchableOpacity>
+            <FieldError message={termsError} />
           </View>
 
           <Text style={[styles.fieldLabel, { color: theme.textGray, marginTop: spacing.md }]}>
@@ -734,20 +768,9 @@ export function SignupScreen({
           <GradientButton
             label={busy ? 'Creating account…' : 'Create Account'}
             onPress={handleSignup}
-            disabled={busy}
+            disabled={busy || !termsAccepted}
             style={{ marginTop: spacing.xl }}
           />
-          <Text style={[styles.termsText, { color: theme.textLight }]}>
-            By creating an account you agree to our{' '}
-            <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>
-              Terms of Service
-            </Text>
-            {' '}and{' '}
-            <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>
-              Privacy Policy
-            </Text>
-            .
-          </Text>
           <TouchableOpacity
             onPress={() => { if (!busy) onNavigate(AppScreen.LOGIN); }}
             style={styles.switchLink}
@@ -804,6 +827,13 @@ const styles = StyleSheet.create({
   passwordInput: { paddingRight: 48 },
   eyeBtn: { position: 'absolute', right: 16, top: 15 },
   idHint: { fontSize: 11, marginTop: 6, lineHeight: 16 },
+  termsConsent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: spacing.md },
+  checkbox: {
+    width: 22, height: 22, borderWidth: 1.5, borderRadius: 6,
+    alignItems: 'center', justifyContent: 'center', marginTop: 1,
+  },
+  checkboxTick: { color: '#ffffff', fontSize: 15, fontWeight: '800', lineHeight: 18 },
+  termsConsentText: { flex: 1, fontSize: 12, lineHeight: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   chip: {
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full,
