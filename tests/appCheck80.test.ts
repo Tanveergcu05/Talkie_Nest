@@ -114,7 +114,13 @@ describe('TalkieNest App Check — 80 cases', () => {
   });
 
   it('TC10 PATCH /me updates display name', async () => {
-    const { token } = await registerUser(app, 'Old Name');
+    const { token, user } = await registerUser(app, 'Old Name');
+    const memUser = memoryStore.getUser(user.id);
+    if (memUser) {
+      (memUser as { display_name_changed_at?: string }).display_name_changed_at = new Date(
+        Date.now() - 61 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+    }
     const res = await api<{ user: { displayName: string } }>(app, 'PATCH', '/api/auth/me', {
       token,
       body: { displayName: 'New Name' },
@@ -865,9 +871,9 @@ describe('TalkieNest App Check — 80 cases', () => {
     expect(validateCoinLoadAmount(20_000).ok).toBe(false);
   });
 
-  it('TC77 validateReportReason defaults and trims', () => {
-    expect(validateReportReason('')).toMatch(/reported/i);
-    expect(validateReportReason('  spam  ')).toBe('spam');
+  it('TC77 validateReportReason rejects empty and trims valid ids', () => {
+    expect(() => validateReportReason('')).toThrow(/choose a report reason/i);
+    expect(validateReportReason('  spam  ')).toBe('Spam or scam');
   });
 
   it('TC78 validateReportReason rejects over max', () => {

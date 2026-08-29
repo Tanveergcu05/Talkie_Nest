@@ -74,7 +74,7 @@ describe('security hardening', () => {
       interests: ['Sports'],
       passwordHash: hashPassword('pass1234'),
     });
-    const reporters = ['Rep1', 'Rep2', 'Rep3'].map((name) =>
+    const reporters = ['Rep1', 'Rep2', 'Rep3', 'Rep4', 'Rep5'].map((name) =>
       memoryStore.register({
         fullName: name,
         age: 28,
