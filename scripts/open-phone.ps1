@@ -16,6 +16,29 @@ if (-not $adb) {
 
 $env:PATH = "$(Split-Path $adb -Parent);$env:PATH"
 
+Write-Host "TalkieNest USB launch..." -ForegroundColor Cyan
+& $adb kill-server 2>$null | Out-Null
+Start-Sleep -Milliseconds 400
+& $adb start-server 2>$null | Out-Null
+
+function Invoke-CurlOk {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [int]$TimeoutSec = 3,
+        [string]$BodyMatch = ''
+    )
+    try {
+        if ($BodyMatch) {
+            $body = & curl.exe -s -m $TimeoutSec $Url 2>$null
+            return ($body -match $BodyMatch)
+        }
+        $code = & curl.exe -s -m $TimeoutSec -o NUL -w "%{http_code}" $Url 2>$null
+        return ($code -eq '200')
+    } catch {
+        return $false
+    }
+}
+
 function Invoke-AdbSoft {
     param(
         [Parameter(Mandatory = $true)][string]$Serial,
@@ -31,22 +54,14 @@ function Invoke-AdbSoft {
 
 function Test-ApiReady {
     foreach ($path in @('/live', '/api/health', '/health')) {
-        try {
-            $r = Invoke-WebRequest -Uri "http://127.0.0.1:3000$path" -UseBasicParsing -TimeoutSec 2
-            if ($r.StatusCode -eq 200) { return $true }
-        } catch {}
+        if (Invoke-CurlOk -Url "http://127.0.0.1:3000$path" -TimeoutSec 2) { return $true }
     }
     return $false
 }
 
 function Test-MetroReady {
-    # Must be reachable on IPv4 - adb reverse uses 127.0.0.1, not [::1]
-    try {
-        $r = Invoke-WebRequest -Uri "http://127.0.0.1:8081/status" -UseBasicParsing -TimeoutSec 2
-        return ($r.StatusCode -eq 200)
-    } catch {
-        return $false
-    }
+    if (Invoke-CurlOk -Url "http://127.0.0.1:8081/status" -TimeoutSec 3) { return $true }
+    return (Invoke-CurlOk -Url "http://127.0.0.1:8081/status" -TimeoutSec 3 -BodyMatch 'running')
 }
 
 function Stop-MetroListeners {
@@ -61,28 +76,35 @@ function Stop-MetroListeners {
 
 function Start-MetroLan {
     Write-Host "Metro start (LAN / Dev Client)..." -ForegroundColor Cyan
-    # Only kill listeners that are NOT reachable on IPv4 (broken [::1]-only Metro)
     if (Get-NetTCPConnection -LocalPort 8081 -State Listen -ErrorAction SilentlyContinue) {
-        if (-not (Test-MetroReady)) {
-            Write-Host "  Purana Metro IPv4 pe nahi sun raha - restart..." -ForegroundColor DarkGray
-            Stop-MetroListeners
+        if (Test-MetroReady) {
+            Write-Host "  Metro already running on :8081" -ForegroundColor Green
+            return $true
         }
+        Write-Host "  Purana Metro respond nahi kar raha - restart..." -ForegroundColor DarkGray
+        Stop-MetroListeners
     }
-    if (Test-MetroReady) { return $true }
 
     New-Item -ItemType Directory -Force -Path (Join-Path $root ".tmp") | Out-Null
     $metroLog = Join-Path $root ".tmp\phone-metro.log"
     $metroErr = Join-Path $root ".tmp\phone-metro.err.log"
+
+    $env:REACT_NATIVE_PACKAGER_HOSTNAME = "127.0.0.1"
+    $env:EXPO_PUBLIC_API_URL = "http://127.0.0.1:3000"
+
     Start-Process -FilePath "npx.cmd" `
         -ArgumentList "expo","start","--dev-client","--lan","--port","8081" `
         -WorkingDirectory (Join-Path $root "mobile") `
         -WindowStyle Hidden `
         -RedirectStandardOutput $metroLog `
         -RedirectStandardError $metroErr | Out-Null
-    for ($i = 1; $i -le 60; $i++) {
+    for ($i = 1; $i -le 90; $i++) {
         Start-Sleep -Seconds 1
-        if (Test-MetroReady) { return $true }
-        if ($i % 10 -eq 0) { Write-Host "  Waiting Metro ($i/60)..." -ForegroundColor DarkGray }
+        if (Test-MetroReady) {
+            Write-Host "  Metro ready: http://127.0.0.1:8081" -ForegroundColor Green
+            return $true
+        }
+        if ($i % 10 -eq 0) { Write-Host "  Waiting Metro ($i/90)..." -ForegroundColor DarkGray }
     }
     Write-Host "  Metro log: $metroLog" -ForegroundColor DarkGray
     return $false
@@ -116,24 +138,33 @@ $apiStartedHere = $false
 if (-not (Test-ApiReady)) {
     Write-Host "API start ho rahi hai..." -ForegroundColor Cyan
     New-Item -ItemType Directory -Force -Path (Join-Path $root ".tmp") | Out-Null
+    $apiLogOut = Join-Path $root ".tmp\phone-api.log"
+    $apiLogErr = Join-Path $root ".tmp\phone-api.err.log"
     Start-Process -FilePath "npx.cmd" `
         -ArgumentList "tsx","server.ts" `
         -WorkingDirectory $root `
         -WindowStyle Hidden `
-        -RedirectStandardOutput (Join-Path $root ".tmp\phone-api.log") `
-        -RedirectStandardError (Join-Path $root ".tmp\phone-api.err.log") | Out-Null
+        -RedirectStandardOutput $apiLogOut `
+        -RedirectStandardError $apiLogErr | Out-Null
     $apiStartedHere = $true
     $ready = $false
-    for ($i = 1; $i -le 45; $i++) {
+    for ($i = 1; $i -le 60; $i++) {
         Start-Sleep -Seconds 1
         if (Test-ApiReady) { $ready = $true; break }
-        if ($i % 10 -eq 0) { Write-Host "  Waiting API ($i/45)..." -ForegroundColor DarkGray }
+        if ($i % 10 -eq 0) { Write-Host "  Waiting API ($i/60)..." -ForegroundColor DarkGray }
     }
     if (-not $ready) {
-        Write-Host "API ready nahi hui. Alag window mein: npm run db:start" -ForegroundColor Red
-        Write-Host "Phir: npm run dev" -ForegroundColor Red
+        Write-Host "API ready nahi hui. Pehle yeh chalao:" -ForegroundColor Red
+        Write-Host "  cd C:\dev\Talkie_Nest" -ForegroundColor Yellow
+        Write-Host "  npm run dev" -ForegroundColor Yellow
+        Write-Host "Phir dobara: npm run phone" -ForegroundColor Yellow
+        if (Test-Path $apiLogErr) {
+            $tail = Get-Content $apiLogErr -Tail 5 -ErrorAction SilentlyContinue
+            if ($tail) { Write-Host ($tail -join "`n") -ForegroundColor DarkGray }
+        }
         exit 1
     }
+    Write-Host "API ready: http://127.0.0.1:3000" -ForegroundColor Green
 }
 
 foreach ($serial in $deviceIds) {
