@@ -70,6 +70,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   }, []);
 
   useEffect(() => {
+    cancelledRef.current = false;
     const makePulse = (anim: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([

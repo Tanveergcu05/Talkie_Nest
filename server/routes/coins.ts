@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { coinsRateLimiter } from '../middleware/rateLimit.js';
 import { env } from '../config/env.js';
+import { sendRouteError } from '../middleware/errors.js';
 import { validateCoinLoadAmount } from '../utils/validation.js';
 import { validateMediaRef } from '../utils/mediaValidation.js';
 import * as coinService from '../services/coinService.js';
@@ -53,7 +54,13 @@ async function handleSendMedia(req: Request, res: Response) {
 
   const contentType = kind;
 
-  const msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
+  let msg: Awaited<ReturnType<typeof chatService.saveMessage>>;
+  try {
+    msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
+  } catch (err) {
+    await coinService.creditCoins(req.user!.id, MEDIA_COST, `Refund: ${spendLabel}`, 'bonus');
+    return sendRouteError(res, err, 'Could not send media', 500, req);
+  }
   const payload = {
     id: msg.id,
     sender: 'user' as const,
@@ -129,8 +136,13 @@ router.post('/daily-reward', authMiddleware, async (req, res) => {
   res.json(result);
 });
 
-/** Client calls this only after a rewarded ad earns (AdMob EARNED_REWARD). Rate-limited server-side. */
+/** Client claims after AdMob EARNED_REWARD. Production fails closed unless SSV/staging override is set. */
 router.post('/ad-reward', authMiddleware, async (req, res) => {
+  if (env.nodeEnv === 'production' && !env.admobAllowClientReward) {
+    return res.status(403).json({
+      error: 'Rewarded ads must be verified by AdMob server-side verification.',
+    });
+  }
   const result = await coinService.claimAdReward(req.user!.id);
   if (!result.ok) {
     return res.status(400).json({

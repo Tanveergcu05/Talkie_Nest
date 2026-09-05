@@ -18,7 +18,7 @@ import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
   onSocket, offSocket, reportUser, blockUser, unblockUser, fetchBlockStatus,
   connectSocket, sendGift, emitSocket, emitTyping, markMessagesSeen,
-  isSocketConnected,
+  isSocketConnected, extendChatTimer,
 } from '../services/socketService';
 import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
@@ -438,15 +438,23 @@ export default function ChatScreen({
     const onTimer = (data: { secondsLeft: number }) => {
       if (isSafeZoneRef.current) return;
       const secs = Math.max(0, data.secondsLeft);
-      // Local +5min extensions are client-only (no server extend API).
-      // Don't let base-window ticks shrink an active extension, but still
-      // adopt a higher server value if the room was re-synced.
-      if (inExtensionRef.current || extensionCountRef.current > 0) {
-        setSecondsLeft((prev) => (secs > prev ? secs : prev));
-        return;
+      setSecondsLeft(secs);
+      if (secs === 0 && !timerEndedRef.current && !isSafeZoneRef.current) {
+        timerEndedRef.current = true;
+        if (extensionCountRef.current >= MAX_EXTENSIONS) {
+          endChatSession('Time is up — you used both 5-minute extensions. Leaving chat...', true);
+        } else {
+          setShowExtensionPrompt(true);
+        }
       }
-      const capped = Math.min(CHAT_SECONDS, secs);
-      setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, capped)));
+    };
+    const onTimerExtended = (data: { secondsLeft?: number }) => {
+      timerEndedRef.current = false;
+      setShowExtensionPrompt(false);
+      setExtensionCount((c) => Math.min(MAX_EXTENSIONS, c + 1));
+      if (typeof data.secondsLeft === 'number') {
+        setSecondsLeft(Math.max(0, data.secondsLeft));
+      }
     };
     const onNewMsg = (msg: ChatMessage & { roomId?: string }) => {
       // Ignore messages belonging to another room (handled as inbox unread in App)
@@ -641,6 +649,7 @@ export default function ChatScreen({
     };
 
     onSocket('timer_tick', onTimer as (...args: unknown[]) => void);
+    onSocket('timer_extended', onTimerExtended as (...args: unknown[]) => void);
     onSocket('new_message', onNewMsg as (...args: unknown[]) => void);
     onSocket('chat_history', onHistory as (...args: unknown[]) => void);
     onSocket('typing', onTyping as (...args: unknown[]) => void);
@@ -664,6 +673,7 @@ export default function ChatScreen({
       offSocket('connect', rejoin);
       offSocket('disconnect', onDisconnectSoft);
       offSocket('timer_tick', onTimer as (...args: unknown[]) => void);
+      offSocket('timer_extended', onTimerExtended as (...args: unknown[]) => void);
       offSocket('new_message', onNewMsg as (...args: unknown[]) => void);
       offSocket('chat_history', onHistory as (...args: unknown[]) => void);
       offSocket('typing', onTyping as (...args: unknown[]) => void);
@@ -883,7 +893,6 @@ export default function ChatScreen({
   const handleExtensionYes = () => {
     setShowExtensionPrompt(false);
     timerEndedRef.current = false;
-    setExtensionCount((c) => c + 1);
     setSecondsLeft(EXTENSION_SECONDS);
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setMessages((prev) => [...prev, {
@@ -892,9 +901,10 @@ export default function ChatScreen({
       timestamp: timeStr,
       createdAt: new Date().toISOString(),
     }]);
-    // No server extend API — surface a peer-visible message so the other side knows.
     if (roomId && !isAiChat) {
-      sendSocketMessage(roomId, EXTENSION_NOTICE);
+      extendChatTimer(roomId);
+    } else {
+      setExtensionCount((c) => c + 1);
     }
   };
 

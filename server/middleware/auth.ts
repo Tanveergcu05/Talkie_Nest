@@ -23,7 +23,7 @@ export function signToken(payload: AuthUser): string {
 
 export function verifyToken(token: string): AuthUser | null {
   try {
-    return jwt.verify(token, env.jwtSecret) as AuthUser;
+    return jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] }) as AuthUser;
   } catch {
     return null;
   }

@@ -166,7 +166,18 @@ export async function initIapService(): Promise<boolean> {
 }
 
 export async function shutdownIapService(): Promise<void> {
-  if (!connected) return;
+  try {
+    updateSub?.remove();
+    errorSub?.remove();
+  } catch {
+    // ignore
+  }
+  updateSub = null;
+  errorSub = null;
+  if (!connected) {
+    cachedProducts = [];
+    return;
+  }
   try {
     await endConnection();
   } catch {

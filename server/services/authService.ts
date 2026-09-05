@@ -112,6 +112,11 @@ export async function registerUser(data: {
 }) {
   const passwordError = validatePassword(data.password);
   if (passwordError) throw new Error(passwordError);
+  const age = Number(data.age);
+  if (!Number.isFinite(age) || age < 18 || age > 120) {
+    throw new Error('Age must be between 18 and 120');
+  }
+  data.age = Math.round(age);
 
   const gender = normalizeGender(data.gender);
   const passwordHash = hashPassword(data.password);
@@ -146,11 +151,17 @@ export async function loginUser(displayName: string, password: string) {
   if (!password) throw new Error('Password required');
 
   if (useMemoryStore) {
-    const user = memoryStore.login(displayName, password);
-    if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
-    const publicUser = toPublicUser(user as UserRow);
-    const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
-    return { token, user: publicUser };
+    try {
+      const user = memoryStore.login(displayName, password);
+      if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
+      const publicUser = toPublicUser(user as UserRow);
+      const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+      return { token, user: publicUser };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === ACCOUNT_RESTRICTED_MESSAGE) throw err;
+      throw new Error('Invalid credentials');
+    }
   }
 
   const result = await query<UserRow & { is_flagged?: boolean }>(
@@ -160,11 +171,10 @@ export async function loginUser(displayName: string, password: string) {
   );
 
   const user = result.rows[0];
-  if (!user) throw new Error('User not found');
-  if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
-  if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
-    throw new Error('Invalid password');
+  if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
+    throw new Error('Invalid credentials');
   }
+  if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
 
   const publicUser = toPublicUser(user);
   const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
@@ -201,8 +211,8 @@ function validateProfileUpdate(data: {
   }
   if (data.age !== undefined) {
     const age = Number(data.age);
-    if (!Number.isFinite(age) || age < 13 || age > 120) {
-      throw new Error('Age must be between 13 and 120');
+    if (!Number.isFinite(age) || age < 18 || age > 120) {
+      throw new Error('Age must be between 18 and 120');
     }
     data.age = Math.round(age);
   }

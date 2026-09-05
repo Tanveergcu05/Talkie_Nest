@@ -185,8 +185,11 @@ describe('TalkieNest App Check — 80 cases', () => {
 
   // ─── Match (17–28) ────────────────────────────────────────────────────────
 
-  it('TC17 GET /online-count returns numbers', async () => {
-    const res = await api<{ count: number; freeCount: number }>(app, 'GET', '/api/match/online-count');
+  it('TC17 GET /online-count requires auth and returns numbers', async () => {
+    const anon = await api(app, 'GET', '/api/match/online-count');
+    expect(anon.status).toBe(401);
+    const { token } = await registerUser(app, 'Online Count Authed');
+    const res = await api<{ count: number; freeCount: number }>(app, 'GET', '/api/match/online-count', { token });
     expect(res.status).toBe(200);
     expect(typeof res.body.count).toBe('number');
     expect(typeof res.body.freeCount).toBe('number');
@@ -317,9 +320,9 @@ describe('TalkieNest App Check — 80 cases', () => {
   });
 
   it('TC28 online-count increases after join presence path', async () => {
-    const before = await api<{ count: number }>(app, 'GET', '/api/match/online-count');
-    await registerUser(app, 'Online Counter');
-    const after = await api<{ count: number }>(app, 'GET', '/api/match/online-count');
+    const { token } = await registerUser(app, 'Online Counter');
+    const before = await api<{ count: number }>(app, 'GET', '/api/match/online-count', { token });
+    const after = await api<{ count: number }>(app, 'GET', '/api/match/online-count', { token });
     expect(after.status).toBe(200);
     expect(typeof before.body.count).toBe('number');
     expect(typeof after.body.count).toBe('number');

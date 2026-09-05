@@ -36,6 +36,9 @@ export async function getCoinHistory(): Promise<CoinTransaction[]> {
 }
 
 export async function loadCoins(amount = 500): Promise<CoinWalletInfo> {
+  if (!__DEV__) {
+    throw new Error('Dev coin load is not available in this build');
+  }
   const res = await apiFetch<{ balance: number; hasPurchased?: boolean }>('/api/coins/load', {
     method: 'POST',
     body: JSON.stringify({ amount }),
@@ -156,21 +159,3 @@ export async function sendImage(
   return { balance: res.balance, message: res.message };
 }
 
-export async function verifyPurchaseOnServer(body: {
-  productId: string;
-  purchaseToken: string;
-  platform: 'ios' | 'android';
-  orderId?: string;
-}): Promise<CoinWalletInfo> {
-  const res = await apiFetch<{
-    balance: number;
-    hasPurchased?: boolean;
-    coinsGranted?: number;
-    duplicate?: boolean;
-  }>('/api/coins/verify-purchase', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-  const wallet = await getCoinWallet();
-  return { ...wallet, balance: res.balance, hasPurchased: true };
-}
