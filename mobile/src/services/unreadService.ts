@@ -11,8 +11,14 @@ export async function getUnreadMap(): Promise<UnreadMap> {
   try {
     const raw = await AsyncStorage.getItem(UNREAD_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as UnreadMap;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: UnreadMap = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const n = Number(value);
+      if (key && Number.isFinite(n) && n >= 0) out[key] = n;
+    }
+    return out;
   } catch {
     return {};
   }

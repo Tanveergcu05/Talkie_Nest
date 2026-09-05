@@ -10,7 +10,7 @@ const router = Router();
 
 router.post('/report', authMiddleware, reportRateLimiter, async (req, res) => {
   try {
-    const { reportedUserId, chatId } = req.body;
+    const { reportedUserId, chatId } = req.body ?? {};
     if (!reportedUserId || typeof reportedUserId !== 'string') {
       return res.status(400).json({ error: 'reportedUserId required' });
     }
@@ -32,7 +32,7 @@ router.post('/report', authMiddleware, reportRateLimiter, async (req, res) => {
 
 router.post('/block', authMiddleware, reportRateLimiter, async (req, res) => {
   try {
-    const { blockedUserId } = req.body;
+    const { blockedUserId } = req.body ?? {};
     if (!blockedUserId || typeof blockedUserId !== 'string') {
       return res.status(400).json({ error: 'blockedUserId required' });
     }
@@ -48,7 +48,7 @@ router.post('/block', authMiddleware, reportRateLimiter, async (req, res) => {
 
 router.post('/unblock', authMiddleware, reportRateLimiter, async (req, res) => {
   try {
-    const { blockedUserId } = req.body;
+    const { blockedUserId } = req.body ?? {};
     if (!blockedUserId || typeof blockedUserId !== 'string') {
       return res.status(400).json({ error: 'blockedUserId required' });
     }

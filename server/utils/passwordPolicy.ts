@@ -7,8 +7,8 @@ const HAS_DIGIT = /[0-9]/;
 export const PASSWORD_POLICY_HINT =
   'Password must be 8–12 characters with English letters and numbers mixed.';
 
-export function validatePassword(password: string): string | null {
-  if (!password) return 'Password is required';
+export function validatePassword(password: unknown): string | null {
+  if (typeof password !== 'string' || !password) return 'Password is required';
   if (password.length < MIN_LEN) {
     return `Password must be at least ${MIN_LEN} characters`;
   }

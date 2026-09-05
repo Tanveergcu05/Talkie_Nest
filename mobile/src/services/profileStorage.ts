@@ -15,7 +15,9 @@ export async function getLocalProfile(userId: string): Promise<LocalProfileExtra
   try {
     const raw = await AsyncStorage.getItem(`${KEY_PREFIX}${userId}`);
     if (!raw) return {};
-    return JSON.parse(raw) as LocalProfileExtras;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as LocalProfileExtras;
   } catch {
     return {};
   }

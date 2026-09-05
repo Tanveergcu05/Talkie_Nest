@@ -25,7 +25,17 @@ export async function loadStreak(userId: string): Promise<StreakInfo> {
   try {
     const raw = await AsyncStorage.getItem(`${KEY_PREFIX}${userId}`);
     if (!raw) return { count: 0, lastDate: '', isNewToday: false };
-    return JSON.parse(raw) as StreakInfo;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { count: 0, lastDate: '', isNewToday: false };
+    }
+    const rec = parsed as { count?: unknown; lastDate?: unknown; isNewToday?: unknown };
+    const count = Number(rec.count);
+    return {
+      count: Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0,
+      lastDate: typeof rec.lastDate === 'string' ? rec.lastDate : '',
+      isNewToday: !!rec.isNewToday,
+    };
   } catch {
     return { count: 0, lastDate: '', isNewToday: false };
   }

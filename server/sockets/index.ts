@@ -8,6 +8,7 @@ import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import * as pushService from '../services/pushService.js';
 import { getUserRowById } from '../services/authService.js';
+import { MAX_CHAT_TEXT } from '../utils/validation.js';
 import {
   AuthedSocket,
   logSocketAuthFailure,
@@ -374,7 +375,8 @@ export function setupSockets(io: Server): void {
       await freeUser(io, userId);
     }));
 
-    socket.on('join_room', safeSocketHandler(socket, 'join_room', async ({ roomId }: { roomId: string }) => {
+    socket.on('join_room', safeSocketHandler(socket, 'join_room', async (payload?: { roomId?: string }) => {
+      const roomId = payload?.roomId;
       if (!roomId || typeof roomId !== 'string') {
         socket.emit('error_message', { error: 'Invalid room' });
         return;
@@ -418,16 +420,28 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('send_message', safeSocketHandler(socket, 'send_message', async ({ roomId, text, type, replyTo, clientTempId }: {
-      roomId: string;
-      text: string;
+    socket.on('send_message', safeSocketHandler(socket, 'send_message', async (payload?: {
+      roomId?: string;
+      text?: unknown;
       type?: string;
       replyTo?: { id: string; text: string; sender?: 'user' | 'matched' };
       clientTempId?: string;
     }) => {
-      const tempId = typeof clientTempId === 'string' ? clientTempId.slice(0, 80) : undefined;
-      if (!text?.trim() || /\d/.test(text)) {
+      const tempId = typeof payload?.clientTempId === 'string' ? payload.clientTempId.slice(0, 80) : undefined;
+      const text = payload?.text;
+      const roomId = payload?.roomId;
+      const type = payload?.type;
+      const replyTo = payload?.replyTo;
+      if (typeof roomId !== 'string' || !roomId) {
+        socket.emit('error_message', { error: 'Chat not available. Try again.', clientTempId: tempId });
+        return;
+      }
+      if (typeof text !== 'string' || !text.trim() || /\d/.test(text)) {
         socket.emit('error_message', { error: 'Digits blocked or empty message', clientTempId: tempId });
+        return;
+      }
+      if (text.length > MAX_CHAT_TEXT) {
+        socket.emit('error_message', { error: 'Message is too long', clientTempId: tempId });
         return;
       }
       const chat = await chatService.getChatByRoom(roomId);
@@ -450,10 +464,10 @@ export function setupSockets(io: Server): void {
         }
         : null;
       const msg = await chatService.saveMessage(chat.id, userId, text, 'text', type === 'view-once', replySnippet);
-      const payload = { ...msg, sender: 'user' as const, roomId, clientTempId: tempId };
-      socket.emit('message_ack', payload);
+      const ackPayload = { ...msg, sender: 'user' as const, roomId, clientTempId: tempId };
+      socket.emit('message_ack', ackPayload);
       const forPeer = {
-        ...payload,
+        ...ackPayload,
         sender: 'matched' as const,
         // Flip the reply perspective for the receiver
         replyTo: msg.replyTo
@@ -471,8 +485,9 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
-      socket.to(roomId).emit('typing', { active });
+    socket.on('typing', (payload?: { roomId?: string; active?: boolean }) => {
+      if (typeof payload?.roomId !== 'string' || !payload.roomId) return;
+      socket.to(payload.roomId).emit('typing', { active: !!payload.active });
     });
 
     socket.on('messages_seen', safeSocketHandler(socket, 'messages_seen', async ({ roomId, messageIds }: {
@@ -532,7 +547,12 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('send_gift', safeSocketHandler(socket, 'send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
+    socket.on('send_gift', safeSocketHandler(socket, 'send_gift', async (payload?: { roomId?: string; amount?: unknown }) => {
+      const roomId = payload?.roomId;
+      if (typeof roomId !== 'string' || !roomId) {
+        socket.emit('error_message', { error: 'Gift could not be sent right now. Please try again.' });
+        return;
+      }
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat || chat.mode !== 'p2p') {
         socket.emit('error_message', { error: 'Gift could not be sent right now. Please try again.' });
@@ -546,7 +566,11 @@ export function setupSockets(io: Server): void {
       const receiverId = chatService.peerIdFromChat(chat, userId);
       if (!receiverId) return;
 
-      const giftAmount = Math.floor(Number(amount));
+      const giftAmount = Math.floor(Number(payload?.amount));
+      if (!Number.isFinite(giftAmount) || giftAmount < 50) {
+        socket.emit('error_message', { error: 'Minimum gift is 50 coins' });
+        return;
+      }
       const result = await coinService.transferGift(userId, receiverId, giftAmount);
       if (!result.ok) {
         socket.emit('error_message', { error: result.error || 'Could not send gift' });
@@ -555,10 +579,10 @@ export function setupSockets(io: Server): void {
 
       const msgText = `[GIFT] ${giftAmount} coins`;
       const msg = await chatService.saveMessage(chat.id, userId, msgText, 'text');
-      const payload = { ...msg, sender: 'user' as const, roomId };
-      socket.emit('message_ack', payload);
+      const ackPayload = { ...msg, sender: 'user' as const, roomId };
+      socket.emit('message_ack', ackPayload);
       socket.emit('gift_sent', { balance: result.balance, amount: giftAmount });
-      const forPeer = { ...payload, sender: 'matched' as const };
+      const forPeer = { ...ackPayload, sender: 'matched' as const };
       io.to(roomId).except(socket.id).emit('new_message', forPeer);
       await notifyPeerInbox(io, chat, userId, roomId, forPeer);
 

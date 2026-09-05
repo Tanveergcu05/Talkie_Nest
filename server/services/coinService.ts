@@ -78,42 +78,61 @@ export async function unlockWelcomeBonus(userId: string): Promise<boolean> {
 export async function claimWelcomeBonus(userId: string): Promise<{ ok: boolean; balance: number; error?: string }> {
   if (useMemoryStore) return memoryStore.claimWelcomeBonus(userId);
 
-  const row = await query<{
-    welcome_bonus_claimed: boolean;
-    welcome_bonus_unlocked: boolean;
-    coins_balance: number;
-  }>(
-    `SELECT welcome_bonus_claimed, welcome_bonus_unlocked, coins_balance
-     FROM users WHERE id = $1`,
-    [userId],
-  );
-  const u = row.rows[0];
-  if (!u) return { ok: false, balance: 0, error: 'User not found' };
-  if (u.welcome_bonus_claimed) {
-    return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
-  }
-  if (!u.welcome_bonus_unlocked) {
-    return {
-      ok: false,
-      balance: u.coins_balance,
-      error: 'Tap Continue in a chat first to unlock your bonus',
-    };
-  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const row = await client.query<{
+      welcome_bonus_claimed: boolean;
+      welcome_bonus_unlocked: boolean;
+      coins_balance: number;
+    }>(
+      `SELECT welcome_bonus_claimed, welcome_bonus_unlocked, coins_balance
+       FROM users WHERE id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const u = row.rows[0];
+    if (!u) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: 0, error: 'User not found' };
+    }
+    if (u.welcome_bonus_claimed) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
+    }
+    if (!u.welcome_bonus_unlocked) {
+      await client.query('ROLLBACK');
+      return {
+        ok: false,
+        balance: u.coins_balance,
+        error: 'Tap Continue in a chat first to unlock your bonus',
+      };
+    }
 
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description)
-     VALUES ($1, $2, 'welcome', $3)`,
-    [userId, WELCOME_COINS, 'Welcome bonus — 1,000 coins'],
-  );
-  const updated = await query<{ coins_balance: number }>(
-    `UPDATE users
-     SET coins_balance = coins_balance + $2,
-         welcome_bonus_claimed = TRUE
-     WHERE id = $1
-     RETURNING coins_balance`,
-    [userId, WELCOME_COINS],
-  );
-  return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0 };
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description)
+       VALUES ($1, $2, 'welcome', $3)`,
+      [userId, WELCOME_COINS, 'Welcome bonus — 1,000 coins'],
+    );
+    const updated = await client.query<{ coins_balance: number }>(
+      `UPDATE users
+       SET coins_balance = coins_balance + $2,
+           welcome_bonus_claimed = TRUE
+       WHERE id = $1 AND welcome_bonus_claimed = FALSE AND welcome_bonus_unlocked = TRUE
+       RETURNING coins_balance`,
+      [userId, WELCOME_COINS],
+    );
+    if (!updated.rows[0]) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
+    }
+    await client.query('COMMIT');
+    return { ok: true, balance: updated.rows[0].coins_balance };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function getWalletInfo(userId: string) {
@@ -285,19 +304,26 @@ export async function deductCoins(
   amount: number,
   description = 'Coins spent',
 ): Promise<{ ok: boolean; balance: number }> {
+  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0) {
+    const balance = useMemoryStore ? memoryStore.getCoinBalance(userId) : await getBalance(userId);
+    return { ok: false, balance };
+  }
   if (useMemoryStore) return memoryStore.deductCoins(userId, amount, description);
-  const current = await getBalance(userId);
-  if (current < amount) return { ok: false, balance: current };
+  const result = await query<{ coins_balance: number }>(
+    `UPDATE users SET coins_balance = coins_balance - $2
+     WHERE id = $1 AND coins_balance >= $2
+     RETURNING coins_balance`,
+    [userId, amount],
+  );
+  if (!result.rows[0]) {
+    return { ok: false, balance: await getBalance(userId) };
+  }
   await query(
     `INSERT INTO coin_transactions (user_id, amount, type, description)
      VALUES ($1, $2, 'spend', $3)`,
     [userId, -amount, description],
   );
-  const result = await query<{ coins_balance: number }>(
-    `UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1 RETURNING coins_balance`,
-    [userId, amount],
-  );
-  return { ok: true, balance: result.rows[0]?.coins_balance ?? 0 };
+  return { ok: true, balance: result.rows[0].coins_balance };
 }
 
 export async function grantWelcomeBonus(_userId: string): Promise<void> {
@@ -446,24 +472,69 @@ export async function transferGift(
   receiverId: string,
   amount: number,
 ): Promise<{ ok: boolean; balance: number; receiverBalance?: number; error?: string }> {
-  if (useMemoryStore) return memoryStore.transferGift(senderId, receiverId, amount);
   const MIN = 50;
-  if (amount < MIN) return { ok: false, balance: await getBalance(senderId), error: `Minimum gift is ${MIN} coins` };
-  const current = await getBalance(senderId);
-  if (current < amount) return { ok: false, balance: current, error: 'Insufficient coins' };
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'spend', $3)`,
-    [senderId, -amount, `Gift sent`],
-  );
-  await query(`UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1`, [senderId, amount]);
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'bonus', $3)`,
-    [receiverId, amount, `Gift received`],
-  );
-  await query(`UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1`, [receiverId, amount]);
-  return {
-    ok: true,
-    balance: await getBalance(senderId),
-    receiverBalance: await getBalance(receiverId),
-  };
+  const senderBalance = () => (useMemoryStore ? memoryStore.getCoinBalance(senderId) : getBalance(senderId));
+  if (senderId === receiverId) {
+    return { ok: false, balance: await senderBalance(), error: 'Cannot gift yourself' };
+  }
+  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < MIN) {
+    return { ok: false, balance: await senderBalance(), error: `Minimum gift is ${MIN} coins` };
+  }
+  if (useMemoryStore) return memoryStore.transferGift(senderId, receiverId, amount);
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const sender = await client.query<{ coins_balance: number }>(
+      `SELECT coins_balance FROM users WHERE id = $1 FOR UPDATE`,
+      [senderId],
+    );
+    if (!sender.rows[0]) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: 0, error: 'User not found' };
+    }
+    if (sender.rows[0].coins_balance < amount) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: sender.rows[0].coins_balance, error: 'Insufficient coins' };
+    }
+    const receiver = await client.query<{ id: string }>(
+      `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
+      [receiverId],
+    );
+    if (!receiver.rows[0]) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: sender.rows[0].coins_balance, error: 'User not found' };
+    }
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'spend', $3)`,
+      [senderId, -amount, 'Gift sent'],
+    );
+    const updatedSender = await client.query<{ coins_balance: number }>(
+      `UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1 AND coins_balance >= $2 RETURNING coins_balance`,
+      [senderId, amount],
+    );
+    if (!updatedSender.rows[0]) {
+      await client.query('ROLLBACK');
+      return { ok: false, balance: sender.rows[0].coins_balance, error: 'Insufficient coins' };
+    }
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'bonus', $3)`,
+      [receiverId, amount, 'Gift received'],
+    );
+    const updatedReceiver = await client.query<{ coins_balance: number }>(
+      `UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1 RETURNING coins_balance`,
+      [receiverId, amount],
+    );
+    await client.query('COMMIT');
+    return {
+      ok: true,
+      balance: updatedSender.rows[0].coins_balance,
+      receiverBalance: updatedReceiver.rows[0]?.coins_balance,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }

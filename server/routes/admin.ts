@@ -140,7 +140,7 @@ router.post('/unban/:userId', async (req, res) => {
 });
 
 router.post('/users/:userId/coins', async (req, res) => {
-  const { amount, description } = req.body as { amount?: number; description?: string };
+  const { amount, description } = (req.body ?? {}) as { amount?: number; description?: string };
   if (amount === undefined) return res.status(400).json({ error: 'amount is required' });
   const result = await adminService.adjustCoins(
     req.params.userId,

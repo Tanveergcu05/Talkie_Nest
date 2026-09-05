@@ -52,7 +52,8 @@ async function readCachedConfig(): Promise<AppVersionConfig | null> {
   try {
     const raw = await AsyncStorage.getItem(CACHE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as AppVersionConfig;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as AppVersionConfig;
   } catch {
     return null;
   }
