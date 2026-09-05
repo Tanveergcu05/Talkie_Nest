@@ -4,8 +4,14 @@
 
 **Automated pre-check:**
 ```bash
+npm run validate:dry-run       # Phase 11 — dry-run automation (recommended first)
+npm run verify:dry-run         # Phase 11 — manifest + QA + go-live manifest
+npm run validate:qa            # Phase 10 — deploy/smoke/listing automation
+npm run verify:go-live         # Phase 10 — full go-live gate
+npm run verify:ship            # Phase 9 — ship gate (subset)
 npm run validate:production    # gitignore + EAS + build
 npm run dry-run:prod           # full Docker stack dry run (Windows)
+npm run deploy:full            # deploy + smoke (after credentials set)
 # npm run dry-run:prod:sh      # Linux/macOS
 ```
 
@@ -135,6 +141,7 @@ See `mobile/store/submit-checklist.md` for full store listing steps.
 ## Phase 11 complete when
 
 - [ ] `.env.production.example` + `mobile/.env.production.example` complete
+- [ ] `npm run validate:dry-run` passes
 - [ ] `npm run validate:production` passes
 - [ ] `npm run dry-run:prod` passes (Docker + health)
 - [ ] `npm run validate:eas` passes
@@ -152,3 +159,5 @@ See `mobile/store/submit-checklist.md` for full store listing steps.
 | Android preview APK | `npm run mobile:eas:preview` |
 | Android production AAB | `npm run mobile:eas:production` |
 | Full dry run | `npm run dry-run:prod` |
+| Dry-run gate | `npm run verify:dry-run` |
+| Dry-run automation | `npm run validate:dry-run` |

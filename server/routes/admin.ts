@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
 import { adminRateLimiter } from '../middleware/rateLimit.js';
+import { secureCompareSecret } from '../utils/secureCompare.js';
 import * as adminService from '../services/adminService.js';
 import {
   getAdminAppConfig,
@@ -12,7 +13,7 @@ const router = Router();
 
 function adminGuard(req: Request, res: Response, next: NextFunction) {
   const key = req.headers['x-admin-key'];
-  if (!key || key !== env.adminKey) {
+  if (!secureCompareSecret(key, env.adminKey)) {
     return res.status(401).json({ error: 'Admin key required' });
   }
   next();

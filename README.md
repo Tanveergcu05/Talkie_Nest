@@ -79,6 +79,7 @@ Regenerate: `npm run docs:all` (both) · `npm run docs:workflow` (workflow only)
 | [Mobile App](docs/MOBILE.md) | Expo app structure, networking, screens |
 | [User Flows](docs/USER-FLOWS.md) | Features, matching, chat, coins |
 | [Deployment](docs/DEPLOYMENT.md) | Production build aur hosting |
+| [Production Readiness](docs/PRODUCTION-READINESS.md) | Verified launch status (Phases 1–9) |
 
 ## Key Scripts
 
@@ -88,7 +89,31 @@ Regenerate: `npm run docs:all` (both) · `npm run docs:workflow` (workflow only)
 | `npm run app` | Server + mobile Expo concurrently |
 | `npm run phone` | Native Android build via USB |
 | `npm run phone:app` | Server + USB Expo |
+| `npm run verify:dry-run` | **Phase 11** — production dry-run gate |
+| `npm run verify:deploy` | **Phase 12** — final deployment gate |
+| `npm run verify:deploy:full` | Phase 12 + full dry-run chain |
+| `npm run validate:deploy` | Deploy scripts, SSL, backup, CI workflow |
+| `npm run verify:go-live` | **Phase 10** — go-live gate (QA + ship) |
+| `npm run verify:go-live:full` | Phase 10 + production boot smoke |
+| `npm run validate:qa` | Deploy scripts, smoke coverage, Play listing |
+| `npm run smoke:test:prod` | Live URL smoke (`-- --url https://api...`) |
+| `npm run verify:ship` | **Phase 9** — unified ship gate (all phases) |
+| `npm run verify:ship:full` | Phase 9 + production boot smoke |
+| `npm run validate:ship` | Git secrets + nginx/SSL/Docker infra |
+| `npm run verify:mobile` | **Phase 8** — mobile/EAS/Play Store release gate |
+| `npm run verify:mobile:full` | Phase 8 + Phase 7 backend gate |
+| `npm run validate:mobile` | EAS config, IAP parity, store assets |
+| `npm run verify:release` | **Phase 7** — CI/CD + Dockerfile validation |
+| `npm run verify:release:full` | Phase 7 + Phase 6 launch gate |
+| `npm run validate:workflows` | Prevent ci.yml/deploy.yml/Dockerfile drift |
+| `npm run verify:launch` | **Phase 6** — full launch gate (manifest + lint + test + build) |
+| `npm run verify:launch:full` | Launch gate + production boot + API smoke |
 | `npm run build` | Production build (Vite + esbuild) |
+| `npm run verify:prod-bundle` | Bundle does not sync-load Vite at startup |
+| `npm run verify:bundle` | Production bundle boots (`/health`) |
+| `npm run validate:audit` | npm audit gate (runtime deps) |
+| `npm run validate:production-env` | `.env.production` consistency check |
+| `npm run dry-run:prod` | Full local production dry run (Docker) |
 | `npm run start` | Production server (`dist/server.cjs`) |
 | `npm run docker:prod` | Full production stack (Postgres + Redis + API) |
 | `npm run deploy:prod` | Build + deploy via Docker (Windows) |
@@ -99,8 +124,11 @@ Regenerate: `npm run docs:all` (both) · `npm run docs:workflow` (workflow only)
 
 ## Clients
 
-- **`mobile/`** — Production-ready React Native app, fully wired to backend
-- **`src/`** — Web UI prototype (Google AI Studio origin); mock matching only, no real API
+- **`mobile/`** — Primary Expo/React Native app, fully wired to backend API
+- **`server/`** — Production API + Socket.IO (deploy via Docker or PM2)
+- **`src/`** — Web UI prototype (Google AI Studio origin); mock matching only in prototype mode
+
+**Launch status:** Code and deploy tooling are ready; live hosting + Play Console are still required. See [Production Readiness](docs/PRODUCTION-READINESS.md).
 
 ## License
 

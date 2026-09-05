@@ -23,7 +23,7 @@ FILE="$OUT_DIR/talkienest_${STAMP}.sql.gz"
 
 echo "Backing up ${POSTGRES_DB:-talkienest} → $FILE"
 
-docker compose -f docker-compose.prod.yml exec -T postgres \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
   pg_dump -U "${POSTGRES_USER:-talkienest}" "${POSTGRES_DB:-talkienest}" \
   | gzip > "$FILE"
 

@@ -42,7 +42,7 @@ content = content
   .replace(/api\.yourdomain\.com/g, domain.replace(/^https?:\/\//, ''))
   .replace(/https:\/\/api\.yourdomain\.com/g, httpsUrl);
 
-// Wire Redis URL when password is set
+// Wire Redis URL when password is set (optional — app also auto-injects REDIS_PASSWORD at runtime)
 content = content.replace(
   /^REDIS_URL=redis:\/\/redis:6379$/m,
   `REDIS_URL=redis://:${redisPass}@redis:6379`,

@@ -18,16 +18,19 @@ if grep -q '^API_DOMAIN=' .env.production 2>/dev/null; then
   node scripts/configure-nginx.mjs
 fi
 
-echo "[1/5] Validating production config..."
+echo "[1/6] Validating deployment readiness..."
+npm run validate:deploy
+
+echo "[2/6] Validating production config..."
 npm run validate:production
 
-echo "[2/5] Building and starting Docker stack..."
+echo "[3/6] Building and starting Docker stack..."
 npm run build
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 
 PORT=$(grep -E '^APP_PORT=' .env.production 2>/dev/null | cut -d= -f2 || echo 3000)
 
-echo "[3/5] Waiting for health check..."
+echo "[4/6] Waiting for health check..."
 for i in $(seq 1 45); do
   if curl -sf "http://localhost:${PORT}/health" | grep -q '"healthy":true'; then
     break
@@ -40,10 +43,10 @@ for i in $(seq 1 45); do
   fi
 done
 
-echo "[4/5] Running smoke tests..."
+echo "[5/6] Running smoke tests..."
 node scripts/smoke-test-production.mjs --url "http://localhost:${PORT}"
 
-echo "[5/5] Optional HTTPS:"
+echo "[6/6] Optional HTTPS:"
 echo "  sudo bash scripts/setup-ssl.sh api.yourdomain.com"
 echo "  npm run docker:prod:nginx"
 echo ""

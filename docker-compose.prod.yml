@@ -1,11 +1,16 @@
 # Full production stack: Postgres + Redis + TalkieNest API
-# Usage: copy .env.production.example → .env.production, then:
-#   docker compose -f docker-compose.prod.yml up -d --build
+# Usage:
+#   cp .env.production.example .env.production   (or npm run env:generate)
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#
+# All services read .env.production (--env-file wires compose ${VAR} substitution too).
 
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    env_file:
+      - .env.production
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-talkienest}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
@@ -23,6 +28,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    env_file:
+      - .env.production
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     command: >
@@ -54,7 +61,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-talkienest}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-talkienest}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      # REDIS_URL + REDIS_PASSWORD from env_file — server/config/redisUrl.ts injects password if URL omits it
       TRUST_PROXY: 'true'
     depends_on:
       postgres:

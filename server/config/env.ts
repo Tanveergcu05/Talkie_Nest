@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
-
+import { resolveRedisUrl } from './redisUrl.js';
+import { parseSocketRedisAdapterMode } from './socketAdapter.js';
 dotenv.config();
 
 function requireProductionSecret(name: string, value: string, minLength = 32): void {
@@ -18,7 +19,12 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   appUrl: process.env.APP_URL || 'http://localhost:3000',
   databaseUrl: process.env.DATABASE_URL || 'postgresql://talkienest:talkienest@localhost:5432/talkienest',
-  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  redisUrl: resolveRedisUrl(
+    process.env.REDIS_URL || 'redis://localhost:6379',
+    process.env.REDIS_PASSWORD,
+  ),
+  /** Socket.IO cross-instance pub/sub: auto (default) | on | off */
+  socketRedisAdapter: parseSocketRedisAdapterMode(process.env.SOCKET_REDIS_ADAPTER),
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret-change-in-production',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   geminiApiKey: process.env.GEMINI_API_KEY || '',

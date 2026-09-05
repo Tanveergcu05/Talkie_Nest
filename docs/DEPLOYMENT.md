@@ -2,7 +2,16 @@
 
 TalkieNest production deploy guide — Docker, HTTPS, Nginx, mobile, Play Store.
 
+**Production readiness (verified):** [PRODUCTION-READINESS.md](./PRODUCTION-READINESS.md)  
 **Full Phase 12 checklist:** [PHASE12-DEPLOYMENT.md](./PHASE12-DEPLOYMENT.md)
+
+Before paying for hosting, run locally:
+
+```bash
+npm run verify:deploy        # Phases 1–12 final gate (recommended)
+npm run dry-run:prod         # full Docker stack dry run
+npm run verify:deploy:full   # + full dry-run / go-live chain
+```
 
 ---
 
@@ -86,6 +95,7 @@ See `.env.production.example`. **Required in production:**
 | `API_DOMAIN` | Domain for Nginx SSL setup |
 | `CORS_ORIGIN` | Allowed origins (comma-separated) |
 | `TRUST_PROXY` | `true` when behind Nginx |
+| `SOCKET_REDIS_ADAPTER` | `auto` (default), `on`, or `off` — cross-node Socket.IO via Redis |
 
 Generate secrets:
 ```bash
@@ -108,6 +118,18 @@ npm run docker:prod          # start
 npm run docker:prod:down     # stop
 npm run docker:prod:nginx    # start with HTTPS proxy
 ```
+
+### Multi-instance (horizontal scaling)
+
+When running more than one `app` replica, Socket.IO uses the Redis adapter (Phase 5) so events reach clients on any node:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --scale app=3
+```
+
+- Keep `SOCKET_REDIS_ADAPTER=auto` (default)
+- All replicas must share `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, and `ADMIN_KEY`
+- Verify: `GET /health` should show `"socketAdapter":"redis"`
 
 ---
 
@@ -199,8 +221,11 @@ npm run deploy:full:sh
 Full manual QA checklist: [`docs/PHASE11-PRODUCTION-QA-CHECKLIST.md`](PHASE11-PRODUCTION-QA-CHECKLIST.md)
 
 ```bash
+npm run validate:deploy                               # Phase 12 automation (CI runs this)
+npm run verify:deploy                                   # manifest + prior phase checks
 npm run env:generate -- --domain api.yourdomain.com   # create .env.production
 npm run validate:production                           # secrets + EAS + build
 npm run dry-run:prod                                  # Docker stack test (Windows)
+npm run verify:dry-run -- --url http://localhost:3000 # smoke after docker:prod
 npm run mobile:eas:preview                            # Android preview APK (requires eas login)
 ```

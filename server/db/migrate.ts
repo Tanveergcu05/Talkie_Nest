@@ -1,17 +1,16 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
 import pg from 'pg';
 import { pool } from './pool.js';
 import { logger } from '../logging/logger.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { isExecutedDirectly, moduleDirectory } from '../utils/moduleRefs.js';
 
 const MIGRATIONS_TABLE = 'schema_migrations';
 
 function resolveMigrationsDir(): string {
+  const moduleDir = moduleDirectory(import.meta.url);
   const candidates = [
-    path.join(__dirname, 'migrations'),
+    path.join(moduleDir, 'migrations'),
     path.join(process.cwd(), 'server', 'db', 'migrations'),
     path.join(process.cwd(), 'dist', 'db', 'migrations'),
   ];
@@ -192,18 +191,7 @@ export async function resetDatabaseForTests(dbPool: pg.Pool): Promise<void> {
   await dbPool.query('GRANT ALL ON SCHEMA public TO public');
 }
 
-const isMain = (() => {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    const entryUrl = pathToFileURL(path.resolve(entry)).href;
-    return import.meta.url === entryUrl;
-  } catch {
-    return false;
-  }
-})();
-
-if (isMain) {
+if (isExecutedDirectly(import.meta.url)) {
   runMigrations()
     .then(() => { logger.info('Migrations complete'); process.exit(0); })
     .catch((err) => { logger.error({ err }, 'Migration failed'); process.exit(1); });

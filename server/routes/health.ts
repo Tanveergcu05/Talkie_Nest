@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { useMemoryStore } from '../store/memory.js';
 import { checkDatabaseHealth, checkRedisHealth } from '../db/health.js';
 import { isServerReady } from '../logging/startup.js';
+import { getSocketAdapterStatus } from '../sockets/redisAdapter.js';
 
 const router = Router();
 
@@ -18,6 +19,7 @@ async function dependencyChecks() {
   if (useMemoryStore) {
     checks.database = 'unavailable';
     checks.redis = 'unavailable';
+    checks.socketAdapter = 'disabled';
     if (env.nodeEnv === 'production') healthy = false;
   } else {
     try {
@@ -34,6 +36,17 @@ async function dependencyChecks() {
       if (!redisOk) healthy = false;
     } catch {
       checks.redis = 'error';
+      healthy = false;
+    }
+
+    const adapterStatus = getSocketAdapterStatus();
+    checks.socketAdapter = adapterStatus;
+    if (adapterStatus === 'failed') healthy = false;
+    if (
+      env.nodeEnv === 'production'
+      && env.socketRedisAdapter !== 'off'
+      && adapterStatus !== 'redis'
+    ) {
       healthy = false;
     }
   }

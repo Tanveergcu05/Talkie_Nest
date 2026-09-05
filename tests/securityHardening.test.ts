@@ -6,6 +6,8 @@ import { submitVerification } from '../server/services/verificationService.js';
 import { submitReport, isChatParticipant } from '../server/services/chatService.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from '../server/services/accountService.js';
 import { validateCoinLoadAmount, validateVerificationSubmission } from '../server/utils/validation.js';
+import { createAppChecker, api } from './helpers/appFactory.js';
+import { env } from '../server/config/env.js';
 
 const SAMPLE_IMAGE = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCwAA8A/9k=';
 
@@ -64,6 +66,14 @@ describe('security hardening', () => {
     expect(isChatParticipant(chat, 'user-a')).toBe(true);
     expect(isChatParticipant(chat, 'user-b')).toBe(true);
     expect(isChatParticipant(chat, 'stranger')).toBe(false);
+  });
+
+  it('rejects admin requests with invalid key (timing-safe compare)', async () => {
+    const app = createAppChecker();
+    const bad = await api(app, 'GET', '/api/admin/stats', { adminKey: 'not-the-real-admin-key' });
+    expect(bad.status).toBe(401);
+    const ok = await api(app, 'GET', '/api/admin/stats', { adminKey: env.adminKey });
+    expect(ok.status).toBe(200);
   });
 
   it('auto-flags and restricts after repeated reports', async () => {

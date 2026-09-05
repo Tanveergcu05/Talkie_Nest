@@ -8,8 +8,6 @@ import { Server } from 'socket.io';
 
 import cors from 'cors';
 
-import { createServer as createViteServer } from 'vite';
-
 import { env, getCorsOrigins } from './config/env.js';
 
 import { runMigrations } from './db/migrate.js';
@@ -41,6 +39,7 @@ import { markServerReady } from './logging/startup.js';
 import { setupSockets } from './sockets/index.js';
 
 import { registerIo } from './sockets/io.js';
+import { attachSocketRedisAdapter, disconnectSocketRedisAdapter } from './sockets/redisAdapter.js';
 
 
 
@@ -113,7 +112,7 @@ export async function createAppServer() {
 
   });
 
-
+  await attachSocketRedisAdapter(io);
 
   registerIo(io);
 
@@ -178,8 +177,9 @@ p{line-height:1.5;color:#4b5563}
 
   if (env.nodeEnv !== 'production') {
 
-    const vite = await createViteServer({
+    const { createServer: createViteServer } = await import('vite');
 
+    const vite = await createViteServer({
       server: { middlewareMode: true, hmr: { server: httpServer } },
 
       appType: 'spa',
@@ -222,7 +222,9 @@ export async function startServer() {
 
     logger.info({ signal }, 'Shutdown signal received');
 
-    httpServer.close(() => process.exit(0));
+    void disconnectSocketRedisAdapter().finally(() => {
+      httpServer.close(() => process.exit(0));
+    });
     setTimeout(() => process.exit(1), 10_000);
 
   };
@@ -240,6 +242,7 @@ export async function startServer() {
       nodeEnv: env.nodeEnv,
       appUrl: env.appUrl || undefined,
       storage: useMemoryStore ? 'in-memory (dev)' : 'PostgreSQL + Redis',
+      socketAdapter: useMemoryStore ? 'disabled' : env.socketRedisAdapter,
     }, 'TalkieNest server running');
 
   });

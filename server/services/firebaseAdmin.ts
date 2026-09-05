@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import { createRequire } from 'module';
 import { env } from '../config/env.js';
 import { logger } from '../logging/logger.js';
+import { moduleRequire } from '../utils/moduleRefs.js';
 
-const require = createRequire(import.meta.url);
+const require = moduleRequire(import.meta.url);
 
 type DecodedIdToken = {
   uid: string;

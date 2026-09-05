@@ -18,20 +18,24 @@ if ($domain) {
   node scripts/configure-nginx.mjs
 }
 
-Write-Host '[1/5] Validating production config...'
+Write-Host '[1/6] Validating deployment readiness...'
+npm run validate:deploy
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
+Write-Host '[2/6] Validating production config...'
 npm run validate:production
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-Write-Host '[2/5] Building and starting Docker stack...'
+Write-Host '[3/6] Building and starting Docker stack...'
 npm run build
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 $port = 3000
 $match = Select-String -Path '.env.production' -Pattern '^APP_PORT=(.+)$' | Select-Object -First 1
 if ($match) { $port = [int]$match.Matches.Groups[1].Value }
 
-Write-Host '[3/5] Waiting for health check...'
+Write-Host '[4/6] Waiting for health check...'
 $healthy = $false
 for ($i = 1; $i -le 45; $i++) {
   try {
@@ -44,11 +48,11 @@ if (-not $healthy) {
   exit 1
 }
 
-Write-Host '[4/5] Running smoke tests...'
+Write-Host '[5/6] Running smoke tests...'
 node scripts/smoke-test-production.mjs --url "http://localhost:$port"
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-Write-Host '[5/5] Optional HTTPS:'
+Write-Host '[6/6] Optional HTTPS:'
 Write-Host '  npm run ssl:setup:sh api.yourdomain.com   # on Linux VPS'
 Write-Host '  npm run docker:prod:nginx'
 Write-Host ''

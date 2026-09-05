@@ -4,10 +4,23 @@
 
 **Automated validation:**
 ```bash
+npm run validate:deploy         # Phase 12 — deployment automation (recommended first)
+npm run verify:deploy           # Phase 12 — full manifest + prior phases
+npm run validate:dry-run        # Phase 11 — dry-run automation
+npm run verify:dry-run          # Phase 11 — dry-run gate
+npm run validate:qa             # Phase 10 — go-live QA automation
+npm run verify:go-live          # Phase 10 — QA + ship gate
+npm run verify:ship             # Phase 9 — ship gate
 npm run validate:production     # secrets + EAS + build
 npm run dry-run:prod            # Docker stack dry run (Phase 11)
 npm run deploy:full             # full deploy + smoke tests (Windows)
-# npm run deploy:full:sh        # Linux/macOS VPS
+npm run deploy:full:sh          # Linux/macOS VPS deploy + smoke
+```
+
+**After VPS deploy (live smoke):**
+```bash
+npm run verify:deploy -- --url https://api.yourdomain.com
+npm run smoke:test:prod -- --url https://api.yourdomain.com
 ```
 
 ---
@@ -229,6 +242,8 @@ npm run smoke:test -- --url https://api.yourdomain.com
 
 | Command | Purpose |
 |---------|---------|
+| `npm run validate:deploy` | Phase 12 automation (CI runs this) |
+| `npm run verify:deploy` | manifest + Phases 10–11 checks |
 | `node scripts/generate-production-env.mjs --domain api.example.com` | Create `.env.production` |
 | `npm run deploy:full:sh` | Full server deploy + smoke |
 | `sudo bash scripts/setup-ssl.sh api.example.com` | Let's Encrypt SSL |

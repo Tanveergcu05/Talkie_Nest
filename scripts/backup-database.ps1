@@ -21,5 +21,5 @@ $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 $file = Join-Path $OutDir "talkienest_$stamp.sql"
 
 Write-Host "Backing up $db → $file"
-docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U $user $db | Set-Content -Encoding utf8 $file
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres pg_dump -U $user $db | Set-Content -Encoding utf8 $file
 Write-Host "Backup complete: $file"

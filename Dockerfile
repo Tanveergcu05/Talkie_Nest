@@ -1,5 +1,5 @@
-# TalkieNest production image — multi-stage build
-FROM node:20-alpine AS builder
+# TalkieNest production image — multi-stage build (Node 22, Phases 1–7)
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
 WORKDIR /app
 

@@ -9,11 +9,15 @@ if (-not (Test-Path '.env.production')) {
   exit 1
 }
 
-Write-Host '[1/4] Building production bundle...'
+Write-Host '[1/5] Building production bundle...'
 npm run build
 
-Write-Host '[2/4] Starting Postgres + Redis + App...'
-docker compose -f docker-compose.prod.yml up -d --build
+Write-Host '[2/5] Validating production env...'
+node scripts/validate-production-env.mjs
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
+Write-Host '[3/5] Starting Postgres + Redis + App...'
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 
 $port = 3000
 if (Test-Path '.env.production') {
@@ -21,7 +25,7 @@ if (Test-Path '.env.production') {
   if ($match) { $port = [int]$match.Matches.Groups[1].Value }
 }
 
-Write-Host '[3/4] Waiting for health check...'
+Write-Host '[4/5] Waiting for health check...'
 $healthy = $false
 for ($i = 1; $i -le 30; $i++) {
   try {
@@ -30,11 +34,11 @@ for ($i = 1; $i -le 30; $i++) {
   } catch { Start-Sleep -Seconds 2 }
 }
 if (-not $healthy) {
-  Write-Host 'Health check timed out. Run: docker compose -f docker-compose.prod.yml logs app' -ForegroundColor Yellow
+  Write-Host 'Health check timed out. Run: docker compose --env-file .env.production -f docker-compose.prod.yml logs app' -ForegroundColor Yellow
   exit 1
 }
 
-Write-Host '[4/4] Running smoke tests...'
+Write-Host '[5/5] Running smoke tests...'
 node scripts/smoke-test-production.mjs --url "http://localhost:$port"
 if ($LASTEXITCODE -ne 0) {
   Write-Host 'Smoke tests failed.' -ForegroundColor Red

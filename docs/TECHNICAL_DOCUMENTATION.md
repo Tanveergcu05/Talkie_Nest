@@ -49,8 +49,8 @@
 
 | Surface | Path | Status |
 |---------|------|--------|
-| **Mobile App** | `mobile/` | Production-ready — Expo 57 / React Native |
-| **Backend Server** | `server/` | Production-ready — Express + Socket.IO |
+| **Mobile App** | `mobile/` | Feature-complete — Expo 57 / React Native; needs EAS + Play Console for release |
+| **Backend Server** | `server/` | Launch-ready — Express + Socket.IO; needs VPS + `.env.production` |
 | **Web Prototype** | `src/` | UI demo only — no real API integration |
 
 ---

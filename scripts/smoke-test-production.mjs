@@ -35,6 +35,7 @@ async function fetchJson(path, options = {}) {
 
 async function testHealthEndpoints() {
   console.log('\n[1/6] Health endpoints');
+  let healthBody = null;
   for (const path of ['/live', '/ready', '/health', '/api/health']) {
     try {
       const { res, body } = await fetchJson(path);
@@ -42,12 +43,26 @@ async function testHealthEndpoints() {
         if (res.status === 200 && body?.status === 'alive') ok(path, 'liveness');
         else fail(path, `status ${res.status}`);
       } else if (res.status === 200 && (body?.healthy === true || body?.status === 'ready' || body?.status === 'ok')) {
-        ok(path, body?.checks ? `db=${body.checks.database}, redis=${body.checks.redis}` : '');
+        const detail = body?.checks
+          ? `db=${body.checks.database}, redis=${body.checks.redis}, adapter=${body.checks.socketAdapter ?? 'n/a'}`
+          : '';
+        ok(path, detail);
+        if (path === '/health') healthBody = body;
       } else {
         fail(path, `status ${res.status} body=${JSON.stringify(body).slice(0, 120)}`);
       }
     } catch (e) {
       fail(path, e.message);
+    }
+  }
+
+  if (healthBody?.checks?.mode === 'postgres+redis') {
+    const adapter = healthBody.checks.socketAdapter;
+    if (adapter === 'redis') ok('Socket.IO Redis adapter', 'multi-instance ready');
+    else if (adapter === 'disabled' && process.env.SOCKET_REDIS_ADAPTER === 'off') {
+      ok('Socket.IO Redis adapter', 'explicitly disabled (single-node)');
+    } else {
+      fail('Socket.IO Redis adapter', `expected redis in postgres+redis mode, got ${adapter ?? 'missing'}`);
     }
   }
 }
