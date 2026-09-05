@@ -454,7 +454,9 @@ export const memoryStore = {
 
   deductCoins(id: string, amount: number, description = 'Coins spent') {
     const u = users.get(id);
-    if (!u || u.coins_balance < amount) return { ok: false, balance: u?.coins_balance ?? 0 };
+    if (!u || !Number.isFinite(amount) || amount <= 0 || u.coins_balance < amount) {
+      return { ok: false, balance: u?.coins_balance ?? 0 };
+    }
     u.coins_balance -= amount;
     coinTransactions.push({
       id: randomUUID(), user_id: id, amount: -amount, type: 'spend',
@@ -475,7 +477,12 @@ export const memoryStore = {
 
   transferGift(fromId: string, toId: string, amount: number) {
     const MIN = 50;
-    if (amount < MIN) return { ok: false as const, error: `Minimum gift is ${MIN} coins`, balance: 0 };
+    if (fromId === toId) {
+      return { ok: false as const, error: 'You cannot gift yourself', balance: 0 };
+    }
+    if (!Number.isFinite(amount) || amount < MIN) {
+      return { ok: false as const, error: `Minimum gift is ${MIN} coins`, balance: 0 };
+    }
     const from = users.get(fromId);
     const to = users.get(toId);
     if (!from || !to) return { ok: false as const, error: 'User not found', balance: from?.coins_balance ?? 0 };

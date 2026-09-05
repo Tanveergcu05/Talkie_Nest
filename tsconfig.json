@@ -33,7 +33,12 @@
     "src/**/*.tsx",
     "src/**/*.d.ts",
     "tests/**/*.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "mobile/src/utils/talkieIdPolicy.ts",
+    "mobile/src/utils/passwordPolicy.ts",
+    "mobile/src/utils/matchUtils.ts",
+    "mobile/src/utils/userFacingError.ts",
+    "mobile/src/types.ts"
   ],
   "exclude": [
     "node_modules",

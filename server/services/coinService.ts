@@ -534,6 +534,12 @@ export async function transferGift(
   receiverId: string,
   amount: number,
 ): Promise<{ ok: boolean; balance: number; receiverBalance?: number; error?: string }> {
+  if (senderId === receiverId) {
+    const balance = useMemoryStore
+      ? (memoryStore.getUser(senderId)?.coins_balance ?? 0)
+      : await getBalance(senderId);
+    return { ok: false, balance, error: 'You cannot gift yourself' };
+  }
   if (useMemoryStore) return memoryStore.transferGift(senderId, receiverId, amount);
   const MIN = 50;
   if (!Number.isFinite(amount) || amount < MIN) {

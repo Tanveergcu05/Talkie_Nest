@@ -14,6 +14,15 @@ describe('JWT auth tokens', () => {
     expect(verifyToken('not.a.jwt')).toBeNull();
   });
 
+  it('verifyToken returns null for empty, truncated, and tampered tokens', () => {
+    expect(verifyToken('')).toBeNull();
+    expect(verifyToken('abc')).toBeNull();
+    const token = signToken(payload);
+    const parts = token.split('.');
+    expect(verifyToken(parts[0])).toBeNull();
+    expect(verifyToken(`${parts[0]}.${parts[1]}.deadbeef`)).toBeNull();
+  });
+
   it('verifyToken preserves user payload fields', () => {
     const token = signToken(payload);
     const decoded = verifyToken(token);

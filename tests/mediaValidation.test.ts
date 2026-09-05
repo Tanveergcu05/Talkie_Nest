@@ -29,6 +29,20 @@ describe('mediaValidation', () => {
   it('rejects disallowed image mime types', () => {
     expect(() => validateMediaRef('data:image/svg+xml;base64,x', 'image')).toThrow(/Unsupported/i);
   });
+
+  it('rejects empty, missing, and non-data-URI refs', () => {
+    expect(() => validateMediaRef('', 'image')).toThrow(/required/i);
+    expect(() => validateMediaRef('   ', 'image')).toThrow(/required/i);
+    expect(() => validateMediaRef('https://cdn.example/photo.jpg', 'image')).toThrow(/data URI/i);
+    expect(detectMediaKind('')).toBeNull();
+    expect(detectMediaKind('not-a-uri')).toBeNull();
+  });
+
+  it('accepts allowed audio and video mime types', () => {
+    expect(() => validateMediaRef('data:audio/mpeg;base64,xx', 'audio')).not.toThrow();
+    expect(() => validateMediaRef('data:video/webm;base64,xx', 'video')).not.toThrow();
+    expect(detectMediaKind('data:audio/wav;base64,xx')).toBe('audio');
+  });
 });
 
 describe('coin products', () => {
