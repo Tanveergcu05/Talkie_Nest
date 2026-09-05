@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 interface SearchingScreenProps {
@@ -9,6 +9,8 @@ interface SearchingScreenProps {
 export default function SearchingScreen({ onCancel, onMatched }: SearchingScreenProps) {
   const [nodes, setNodes] = useState<number>(1418);
   const [latency, setLatency] = useState<number>(30);
+  const onMatchedRef = useRef(onMatched);
+  onMatchedRef.current = onMatched;
 
   useEffect(() => {
     // Simulated live node count changes slightly
@@ -19,14 +21,14 @@ export default function SearchingScreen({ onCancel, onMatched }: SearchingScreen
 
     // After 3 seconds, match found!
     const matchTimeout = setTimeout(() => {
-      onMatched();
+      onMatchedRef.current();
     }, 3200);
 
     return () => {
       clearInterval(interval);
       clearTimeout(matchTimeout);
     };
-  }, [onMatched]);
+  }, []);
 
   return (
     <div className="flex-1 flex flex-col justify-between bg-gradient-to-b from-[#fffaf9] via-[#fff5f4] to-[#ffeceb] px-6 py-8 relative select-none text-center">
@@ -34,7 +36,7 @@ export default function SearchingScreen({ onCancel, onMatched }: SearchingScreen
       {/* Top Section */}
       <div className="space-y-1 mt-4">
         <h4 className="text-xs font-bold tracking-[0.2em] text-[#b33c49] font-mono uppercase">
-          SEARCHING FOR FRIENS
+          SEARCHING FOR FRIENDS
           <span className="inline-flex gap-0.5 ml-1">
             <span className="w-1.5 h-1.5 bg-[#b33c49] rounded-full animate-bounce [animation-delay:-0.3s]"></span>
             <span className="w-1.5 h-1.5 bg-[#b33c49] rounded-full animate-bounce [animation-delay:-0.15s]"></span>

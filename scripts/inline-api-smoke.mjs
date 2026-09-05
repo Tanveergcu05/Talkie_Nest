@@ -88,11 +88,11 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
       const { res, body } = await fetchJson('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
-          displayName: `LaunchGate ${suffix}`,
+          fullName: `LaunchGate ${suffix}`,
           gender: 'Male',
           age: 25,
           interests: ['Music'],
-          password: `LaunchGate!${suffix}`,
+          password: `Pw${String(suffix).slice(-6)}`,
         }),
       });
       if ((res.status === 200 || res.status === 201) && body?.token) {
@@ -103,7 +103,7 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
         if (count.res.status === 200) ok('GET /api/match/online-count');
         else fail('GET /api/match/online-count', `status ${count.res.status}`);
       } else {
-        fail('POST /api/auth/register', `status ${res.status}`);
+        fail('POST /api/auth/register', `status ${res.status}: ${JSON.stringify(body)}`);
       }
     } catch (err) {
       fail('Auth + match flow', err.message);

@@ -29,8 +29,8 @@ async function adminFetch<T>(path: string, key: string, init?: RequestInit): Pro
 
 export async function verifyAdminKey(key: string): Promise<boolean> {
   try {
-    await adminFetch('/stats', key);
-    return true;
+    const stats = await adminFetch<{ totalUsers?: unknown }>('/stats', key);
+    return typeof stats.totalUsers === 'number';
   } catch {
     return false;
   }

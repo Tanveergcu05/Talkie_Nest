@@ -8,7 +8,8 @@ dist
 !.env.production.example
 *.md
 docs
-TalkieNest-*
+# Root-only: keep src/assets logos in the image context.
+/TalkieNest-*
 mobile/.expo-tmp-check
 mobile/android/app/build
 .cursor

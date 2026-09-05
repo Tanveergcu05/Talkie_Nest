@@ -77,7 +77,7 @@ export default function AdminApp() {
       refreshing={refreshing}
     >
       {error && (
-        <div className="mb-4 bg-red-500/10 text-red-400 text-sm px-4 py-2 rounded-lg">{error}</div>
+        <div role="alert" className="mb-4 bg-red-500/10 text-red-400 text-sm px-4 py-2 rounded-lg">{error}</div>
       )}
 
       {page === 'dashboard' && <DashboardPage stats={stats} />}

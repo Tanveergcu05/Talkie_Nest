@@ -24,7 +24,7 @@ function statusBadge(user: AdminUser) {
 
 export default function VerificationsPage({ adminKey, users, onRefresh }: VerificationsPageProps) {
   const [confirm, setConfirm] = useState<{ action: ConfirmAction; user: AdminUser } | null>(null);
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'err' } | null>(null);
   const [docsUser, setDocsUser] = useState<AdminUser | null>(null);
   const [docs, setDocs] = useState<{
     phone: string | null;
@@ -47,7 +47,7 @@ export default function VerificationsPage({ adminKey, users, onRefresh }: Verifi
         unverify: 'Revoked',
         reject: 'Rejected',
       };
-      setMessage(`${labels[action]} ${user.displayName}`);
+      setNotice({ text: `${labels[action]} ${user.displayName}`, kind: 'ok' });
       if (docsUser?.id === user.id) {
         setDocsUser({
           ...user,
@@ -58,7 +58,7 @@ export default function VerificationsPage({ adminKey, users, onRefresh }: Verifi
       }
       onRefresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Action failed');
+      setNotice({ text: err instanceof Error ? err.message : 'Action failed', kind: 'err' });
     }
   };
 
@@ -70,7 +70,7 @@ export default function VerificationsPage({ adminKey, users, onRefresh }: Verifi
       const result = await adminApi.getVerificationDocs(adminKey, user.id);
       setDocs(result.docs);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Could not load documents');
+      setNotice({ text: err instanceof Error ? err.message : 'Could not load documents', kind: 'err' });
       setDocsUser(null);
     } finally {
       setDocsLoading(false);
@@ -93,10 +93,15 @@ export default function VerificationsPage({ adminKey, users, onRefresh }: Verifi
 
   return (
     <div className="space-y-4">
-      {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {message}
-          <button type="button" onClick={() => setMessage('')} className="text-emerald-600">×</button>
+      {notice && (
+        <div
+          role={notice.kind === 'err' ? 'alert' : 'status'}
+          className={`text-sm px-4 py-2 rounded-lg flex justify-between ${
+            notice.kind === 'err' ? 'bg-red-500/10 text-red-400' : 'bg-emerald-500/10 text-emerald-400'
+          }`}
+        >
+          {notice.text}
+          <button type="button" onClick={() => setNotice(null)} className={notice.kind === 'err' ? 'text-red-600' : 'text-emerald-600'}>×</button>
         </div>
       )}
 
