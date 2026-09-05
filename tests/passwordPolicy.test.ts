@@ -41,6 +41,8 @@ describe('validatePassword', () => {
   it('accepts the 8-character alphanumeric pattern used by boot smoke', () => {
     expect(validatePassword(`Pw${String(1_725_545_123_456).slice(-6)}`)).toBeNull();
   });
+
+  it('exports PASSWORD_POLICY_HINT constant', () => {
     expect(PASSWORD_POLICY_HINT).toContain('8–12 characters');
   });
 });
