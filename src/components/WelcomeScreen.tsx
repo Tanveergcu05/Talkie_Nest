@@ -1,6 +1,6 @@
 import React from "react";
 // @ts-ignore
-import logoImg from "../assets/images/talkienest_logo_1782804367429.jpg";
+import logoImg from "../../TalkieNest-Logo.svg";
 import { UserPlus, LogIn, ShieldAlert } from "lucide-react";
 import { AppScreen } from "../types";
 

@@ -49,6 +49,18 @@ describe('AdminLogin', () => {
     queue[1](jsonResponse(sampleStats));
     await waitFor(() => expect(onLogin).toHaveBeenCalledWith('good-key-16chars'));
   });
+
+  it('rejects a 200 response that is not admin stats (SPA HTML fallback)', async () => {
+    stubFetch(async () => jsonResponse({}));
+    const onLogin = vi.fn();
+    renderUi(<AdminLogin onLogin={onLogin} />);
+    fireEvent.change(screen.getByPlaceholderText(/X-Admin-Key value/i), { target: { value: 'any-key-16chars' } });
+    fireEvent.submit(screen.getByPlaceholderText(/X-Admin-Key value/i).closest('form')!);
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/Invalid admin key/i);
+    });
+    expect(onLogin).not.toHaveBeenCalled();
+  });
 });
 
 describe('AdminLayout', () => {

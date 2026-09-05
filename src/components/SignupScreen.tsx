@@ -21,6 +21,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   const toggleInterest = (interest: string) => {
+    if (error) setError("");
     if (selectedInterests.includes(interest)) {
       setSelectedInterests(selectedInterests.filter(i => i !== interest));
     } else {
@@ -75,7 +76,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
       </div>
 
       {/* Forms Section */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         
         {/* Full Name input */}
         <div className="space-y-1.5">
@@ -119,6 +120,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
                 value={Number.isFinite(age) && age > 0 ? age : ""}
                 onChange={(e) => {
                   const raw = e.target.value;
+                  if (error) setError("");
                   if (raw === "") {
                     setAge(Number.NaN);
                     return;
