@@ -8,6 +8,7 @@ export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'TalkieNest',
   slug: 'talkienest',
+  platforms: ['ios', 'android'],
   version: process.env.APP_VERSION ?? '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
