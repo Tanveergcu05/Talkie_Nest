@@ -1,7 +1,5 @@
-import React from "react";
-// @ts-ignore
-import logoImg from "../../TalkieNest-Logo.svg";
-import { UserPlus, LogIn, ShieldAlert } from "lucide-react";
+import { UserPlus, LogIn } from "lucide-react";
+import logoImg from "../assets/logo.svg";
 import { AppScreen } from "../types";
 
 interface WelcomeScreenProps {
