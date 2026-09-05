@@ -14,15 +14,18 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body ?? {};
-    if (typeof fullName !== 'string' || !fullName.trim()) {
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body ?? {};
+    const name = typeof fullName === 'string' && fullName.trim()
+      ? fullName
+      : displayName;
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'fullName is required' });
     }
     if (typeof password !== 'string' || !password) {
       return res.status(400).json({ error: 'password is required' });
     }
     const result = await authService.registerUser({
-      fullName,
+      fullName: name,
       age,
       gender,
       interests,

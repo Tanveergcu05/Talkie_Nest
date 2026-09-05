@@ -6,6 +6,21 @@ import { ACCOUNT_RESTRICTED_MESSAGE } from '../../server/services/accountService
 const app = createAppChecker();
 
 describe('break: auth empty / null / invalid / long / unicode', () => {
+  it('accepts displayName as a fullName alias with a policy-compliant password', async () => {
+    const res = await api<{ token: string; user: { displayName: string } }>(app, 'POST', '/api/auth/register', {
+      body: {
+        displayName: 'Alias User',
+        age: 25,
+        gender: 'Male',
+        interests: ['Music'],
+        password: TEST_PASSWORD,
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTruthy();
+    expect(res.body.user.displayName).toBe('Alias User');
+  });
+
   it('rejects empty body, missing fields, and nulls with 400 (not 500)', async () => {
     const empty = await api(app, 'POST', '/api/auth/register');
     expect(empty.status).toBe(400);
