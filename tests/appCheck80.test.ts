@@ -39,6 +39,21 @@ describe('TalkieNest App Check — 80 cases', () => {
     expect(user.userId).toMatch(/^TN-/);
   });
 
+  it('register accepts displayName as an alias for fullName', async () => {
+    const res = await api<{ token: string; user: { displayName: string } }>(app, 'POST', '/api/auth/register', {
+      body: {
+        displayName: 'Alias User',
+        age: 25,
+        gender: 'Male',
+        interests: ['Music'],
+        password: TEST_PASSWORD,
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTruthy();
+    expect(res.body.user.displayName).toBe('Alias User');
+  });
+
   it('TC02 register rejects missing password', async () => {
     const res = await api(app, 'POST', '/api/auth/register', {
       body: { fullName: 'NoPass', age: 22, gender: 'Female', interests: ['Art'] },
