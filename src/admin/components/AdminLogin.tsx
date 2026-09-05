@@ -74,7 +74,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
           </button>
 
           <p className="text-xs text-gray-600 text-center">
-            Dev default: <code className="text-gray-500">talkienest-admin-dev</code>
+            Use the ADMIN_KEY from your server environment. It is not stored in the browser.
           </p>
         </form>
       </div>

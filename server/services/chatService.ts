@@ -125,9 +125,14 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
     read_at: string | null;
     created_at: string;
     reply_to: { id: string; text: string; senderId: string | null } | null;
+    hidden_for_user_ids: string[] | null;
   }>(
-    `SELECT * FROM messages WHERE chat_id = $1 AND is_deleted = false ORDER BY created_at ASC`,
-    [chatId],
+    `SELECT * FROM messages
+     WHERE chat_id = $1
+       AND is_deleted = false
+       AND NOT ($2 = ANY(COALESCE(hidden_for_user_ids, '{}')))
+     ORDER BY created_at ASC`,
+    [chatId, userId],
   );
 
   return result.rows
@@ -224,32 +229,78 @@ export async function wipeChat(chatId: string, roomId: string): Promise<void> {
   await redis.del(KEYS.room(roomId));
 }
 
+type MessageAuthRow = {
+  id: string;
+  chat_id: string;
+  sender_id: string | null;
+  is_view_once: boolean;
+  user_a_id: string;
+  user_b_id: string | null;
+  room_id: string;
+};
+
+export async function getMessageForActor(messageId: string, userId: string): Promise<MessageAuthRow | null> {
+  if (useMemoryStore) return memoryStore.getMessageForActor(messageId, userId);
+  const result = await query<MessageAuthRow>(
+    `SELECT m.id, m.chat_id, m.sender_id, m.is_view_once,
+            c.user_a_id, c.user_b_id, c.room_id
+     FROM messages m
+     JOIN chats c ON c.id = m.chat_id
+     WHERE m.id = $1`,
+    [messageId],
+  );
+  const row = result.rows[0];
+  if (!row || !isChatParticipant(row, userId)) return null;
+  return row;
+}
+
 export async function deleteMessage(
   messageId: string,
   userId: string,
   scope: 'me' | 'everyone',
 ): Promise<boolean> {
-  if (useMemoryStore) { memoryStore.deleteMessage(messageId, scope); return true; }
+  const msg = await getMessageForActor(messageId, userId);
+  if (!msg) return false;
+
+  if (useMemoryStore) return memoryStore.deleteMessage(messageId, userId, scope);
+
   if (scope === 'everyone') {
-    await query(
-      `UPDATE messages SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted' WHERE id = $1`,
-      [messageId],
-    );
-  } else {
-    await query(
-      `UPDATE messages SET deleted_for = 'me' WHERE id = $1 AND sender_id != $2`,
+    if (msg.sender_id !== userId) return false;
+    const result = await query(
+      `UPDATE messages
+       SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted'
+       WHERE id = $1 AND sender_id = $2`,
       [messageId, userId],
     );
+    return (result.rowCount ?? 0) > 0;
   }
-  return true;
+
+  const result = await query(
+    `UPDATE messages
+     SET hidden_for_user_ids = CASE
+       WHEN $2 = ANY(COALESCE(hidden_for_user_ids, '{}')) THEN hidden_for_user_ids
+       ELSE array_append(COALESCE(hidden_for_user_ids, '{}'), $2)
+     END
+     WHERE id = $1`,
+    [messageId, userId],
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
-export async function markViewOnceRead(messageId: string): Promise<void> {
-  if (useMemoryStore) { memoryStore.markViewOnceRead(messageId); return; }
-  await query(
-    `UPDATE messages SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed' WHERE id = $1`,
-    [messageId],
+export async function markViewOnceRead(messageId: string, userId: string): Promise<boolean> {
+  const msg = await getMessageForActor(messageId, userId);
+  if (!msg || !msg.is_view_once) return false;
+  if (msg.sender_id === userId) return false;
+
+  if (useMemoryStore) return memoryStore.markViewOnceRead(messageId, userId);
+
+  const result = await query(
+    `UPDATE messages
+     SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed'
+     WHERE id = $1 AND is_view_once = true AND sender_id IS DISTINCT FROM $2`,
+    [messageId, userId],
   );
+  return (result.rowCount ?? 0) > 0;
 }
 
 export async function generateAiResponse(

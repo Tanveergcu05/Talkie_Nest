@@ -54,9 +54,9 @@
       },
       "env": {
         "APP_VARIANT": "production",
-        "EXPO_PUBLIC_API_URL": "https://api.yourdomain.com",
-        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.yourdomain.com/privacy-policy",
-        "EXPO_PUBLIC_TERMS_OF_SERVICE_URL": "https://api.yourdomain.com/terms-of-service",
+        "EXPO_PUBLIC_API_URL": "https://api.talkienest.com",
+        "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://api.talkienest.com/privacy-policy",
+        "EXPO_PUBLIC_TERMS_OF_SERVICE_URL": "https://api.talkienest.com/terms-of-service",
         "EXPO_PUBLIC_SUPPORT_EMAIL": "support@talkienest.com",
         "GOOGLE_SERVICES_JSON": "./google-services.json"
       }

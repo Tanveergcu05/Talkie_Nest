@@ -104,7 +104,7 @@ async function testAuthAndMatch() {
     ok('POST /api/auth/register', `user ${body?.user?.userId ?? 'ok'}`);
 
     const auth = { Authorization: `Bearer ${token}` };
-    const count = await fetchJson('/api/match/online-count');
+    const count = await fetchJson('/api/match/online-count', { headers: auth });
     if (count.res.status === 200) ok('GET /api/match/online-count', `count=${count.body?.count ?? 0}`);
     else fail('GET /api/match/online-count', `status ${count.res.status}`);
 

@@ -16,6 +16,9 @@ export function useChatScreenProtection(enabled = true): void {
     void (async () => {
       try {
         await ScreenCapture.preventScreenCaptureAsync(CHAT_CAPTURE_KEY);
+        if (!active) {
+          await ScreenCapture.allowScreenCaptureAsync(CHAT_CAPTURE_KEY).catch(() => {});
+        }
       } catch {
         // Expo Go / missing native module — ignore
       }

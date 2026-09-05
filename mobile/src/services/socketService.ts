@@ -8,19 +8,17 @@ type EventCallback = (...args: unknown[]) => void;
 
 let socket: Socket | null = null;
 let connectPromise: Promise<Socket> | null = null;
-const pendingListeners: Array<{ event: string; cb: EventCallback }> = [];
+const registeredListeners: Array<{ event: string; cb: EventCallback }> = [];
 
-function attachPendingListeners(): void {
+function attachRegisteredListeners(): void {
   if (!socket) return;
-  for (const { event, cb } of pendingListeners) {
+  for (const { event, cb } of registeredListeners) {
     socket.on(event, cb);
   }
-  pendingListeners.length = 0;
 }
 
 export async function connectSocket(): Promise<Socket> {
   if (socket?.connected) {
-    attachPendingListeners();
     return socket;
   }
   if (connectPromise) return connectPromise;
@@ -63,7 +61,7 @@ function connectWithRetry(wsUrl: string, token: string, attempt: number): Promis
     const onConnect = () => {
       clearTimeout(timeout);
       connectPromise = null;
-      attachPendingListeners();
+      attachRegisteredListeners();
       resolve(socket!);
     };
 
@@ -113,29 +111,26 @@ export function getSocket(): Socket | null {
 
 export function disconnectSocket(): void {
   connectPromise = null;
-  pendingListeners.length = 0;
+  registeredListeners.length = 0;
   socket?.removeAllListeners();
   socket?.disconnect();
   socket = null;
 }
 
 export function onSocket(event: string, cb: EventCallback): void {
-  if (socket) {
-    socket.on(event, cb);
-    return;
-  }
-  pendingListeners.push({ event, cb });
+  registeredListeners.push({ event, cb });
+  socket?.on(event, cb);
 }
 
 export function offSocket(event: string, cb?: EventCallback): void {
   if (cb) {
-    const idx = pendingListeners.findIndex((l) => l.event === event && l.cb === cb);
-    if (idx >= 0) pendingListeners.splice(idx, 1);
+    const idx = registeredListeners.findIndex((l) => l.event === event && l.cb === cb);
+    if (idx >= 0) registeredListeners.splice(idx, 1);
     socket?.off(event, cb);
     return;
   }
-  for (let i = pendingListeners.length - 1; i >= 0; i--) {
-    if (pendingListeners[i].event === event) pendingListeners.splice(i, 1);
+  for (let i = registeredListeners.length - 1; i >= 0; i--) {
+    if (registeredListeners[i].event === event) registeredListeners.splice(i, 1);
   }
   socket?.off(event);
 }
@@ -202,6 +197,11 @@ export function sendDecision(roomId: string, decision: 'agree' | 'skip'): void {
 export function sendGift(roomId: string, amount: number): boolean {
   if (!roomId) return false;
   return emitSocket('send_gift', { roomId, amount });
+}
+
+export function extendChatTimer(roomId: string): boolean {
+  if (!roomId) return false;
+  return emitSocket('extend_timer', { roomId });
 }
 
 export function deleteSocketMessage(messageId: string, scope: 'me' | 'everyone'): void {

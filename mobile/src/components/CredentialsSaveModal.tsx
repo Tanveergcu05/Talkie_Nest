@@ -56,8 +56,8 @@ export default function CredentialsSaveModal({
       setCopied(null);
       return;
     }
-    if (talkieId && password && displayName) {
-      void savePendingCredentials({ talkieId, password, displayName });
+    if (talkieId && displayName) {
+      void savePendingCredentials({ talkieId, displayName });
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => sub.remove();
