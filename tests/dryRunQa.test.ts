@@ -23,7 +23,7 @@ describe('validateDryRunQa (Phase 11)', () => {
     const { ok, errors } = validateDryRunQa({
       root: process.cwd(),
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'scripts/production-dry-run.sh' || rel === 'scripts/production-dry-run.ps1') {
           return '# dry run without phase 11 step';
         }
@@ -38,7 +38,7 @@ describe('validateDryRunQa (Phase 11)', () => {
     const { ok, errors } = validateDryRunQa({
       root: process.cwd(),
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'docs/PHASE11-PRODUCTION-QA-CHECKLIST.md') return '# incomplete checklist';
         return null;
       },

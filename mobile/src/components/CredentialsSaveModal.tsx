@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Modal, View, Text, StyleSheet, TouchableOpacity, Share, BackHandler, Platform, Alert,
 } from 'react-native';
@@ -56,8 +56,8 @@ export default function CredentialsSaveModal({
       setCopied(null);
       return;
     }
-    if (talkieId && password && displayName) {
-      void savePendingCredentials({ talkieId, password, displayName });
+    if (talkieId && displayName) {
+      void savePendingCredentials({ talkieId, displayName });
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => sub.remove();

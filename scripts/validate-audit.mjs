@@ -23,6 +23,7 @@ const PROD_RUNTIME_ROOTS = new Set([
   'pino',
   'pino-http',
   'express-rate-limit',
+  'helmet',
 ]);
 
 /** Dev-only — docs generation, local tooling (not in production container). */

@@ -20,7 +20,7 @@ describe('validateShipReadiness (Phase 9)', () => {
       root: process.cwd(),
       skipGit: true,
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'deploy/nginx/nginx.conf.template') return '# broken template';
         return null;
       },

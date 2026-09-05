@@ -1,36 +1,42 @@
-const STORAGE_KEY = 'talkienest_admin_key';
+const STORAGE_FLAG = 'talkienest_admin_ok';
 
 export function getStoredAdminKey(): string | null {
-  return sessionStorage.getItem(STORAGE_KEY);
+  return sessionStorage.getItem(STORAGE_FLAG) === '1' ? 'session' : null;
 }
 
-export function setStoredAdminKey(key: string): void {
-  sessionStorage.setItem(STORAGE_KEY, key);
+export function setStoredAdminKey(_key?: string): void {
+  sessionStorage.setItem(STORAGE_FLAG, '1');
 }
 
 export function clearStoredAdminKey(): void {
-  sessionStorage.removeItem(STORAGE_KEY);
+  sessionStorage.removeItem(STORAGE_FLAG);
+  void fetch('/api/admin/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
 }
 
-async function adminFetch<T>(path: string, key: string, init?: RequestInit): Promise<T> {
+async function adminFetch<T>(path: string, _key: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api/admin${path}`, {
     ...init,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      'X-Admin-Key': key,
       ...(init?.headers || {}),
     },
   });
   if (res.status === 401) throw new Error('Invalid admin key');
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
   return data as T;
 }
 
 export async function verifyAdminKey(key: string): Promise<boolean> {
   try {
-    await adminFetch('/stats', key);
-    return true;
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    });
+    return res.ok;
   } catch {
     return false;
   }

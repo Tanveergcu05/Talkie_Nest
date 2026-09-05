@@ -22,8 +22,12 @@ describe('mediaValidation', () => {
     expect(() => validateMediaRef(huge, 'image')).toThrow(/too large/i);
   });
 
-  it('rejects empty media', () => {
-    expect(() => validateMediaRef('', 'image')).toThrow(/required/i);
+  it('rejects unknown mime treated as the wrong kind', () => {
+    expect(() => validateMediaRef('data:application/octet-stream;base64,x', 'image')).toThrow(/image/i);
+  });
+
+  it('rejects disallowed image mime types', () => {
+    expect(() => validateMediaRef('data:image/svg+xml;base64,x', 'image')).toThrow(/Unsupported/i);
   });
 });
 

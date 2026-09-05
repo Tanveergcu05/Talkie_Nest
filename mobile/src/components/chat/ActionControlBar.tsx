@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Heart, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';

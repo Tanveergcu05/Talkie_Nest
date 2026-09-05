@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Platform,
 } from 'react-native';
@@ -186,7 +186,8 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
   };
 
   const handleWatchAd = async () => {
-    if (watchingAd) return;
+    if (watchingAdRef.current) return;
+    watchingAdRef.current = true;
     setWatchingAd(true);
     try {
       const ad = await showRewardedAd();
@@ -207,6 +208,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
     } catch (e: unknown) {
       showDialog('Ad reward', toUserMessage(e, 'Could not credit coins. Try again.'), 'error');
     } finally {
+      watchingAdRef.current = false;
       setWatchingAd(false);
     }
   };

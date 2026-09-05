@@ -1,10 +1,10 @@
 import { useMemoryStore } from '../store/memory.js';
-import { pool } from './pool.js';
+import { getPool } from './pool.js';
 import { getRedis } from '../redis/client.js';
 
 export async function checkDatabaseHealth(): Promise<boolean> {
   if (useMemoryStore) return false;
-  await pool.query('SELECT 1');
+  await getPool().query('SELECT 1');
   return true;
 }
 

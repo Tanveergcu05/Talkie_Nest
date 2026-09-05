@@ -101,8 +101,8 @@ export function validateMobileRelease(options = {}) {
     if (apiUrl.startsWith('http://')) {
       fail('eas.json production.env: EXPO_PUBLIC_API_URL must use HTTPS');
     }
-    if (apiUrl.includes('yourdomain.com') || apiUrl.includes('localhost')) {
-      warn('eas.json production: EXPO_PUBLIC_API_URL is still a placeholder — set EAS secret before store submit');
+    if (apiUrl.includes('yourdomain.com') || apiUrl.includes('example.com') || apiUrl.includes('localhost')) {
+      fail('eas.json production.env: EXPO_PUBLIC_API_URL must be a real HTTPS host, not a placeholder');
     }
   }
 

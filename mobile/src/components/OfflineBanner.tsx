@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, Text, StyleSheet, View } from 'react-native';
 import { WifiOff } from 'lucide-react-native';
 import { useNetwork } from '../context/NetworkContext';

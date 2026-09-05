@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, StyleSheet, Platform,
 } from 'react-native';

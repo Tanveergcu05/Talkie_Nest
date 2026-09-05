@@ -23,6 +23,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server/db/migrations ./server/db/migrations
+# IAP / FCM keys are injected at runtime via env JSON or mounted volumes
+# (GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, APPLE_PRIVATE_KEY, FIREBASE_SERVICE_ACCOUNT_PATH).
 
 USER talkienest
 
