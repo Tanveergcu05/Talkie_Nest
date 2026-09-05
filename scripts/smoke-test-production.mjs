@@ -88,7 +88,7 @@ async function testAuthAndMatch() {
     const { res, body } = await fetchJson('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
-        displayName: `Smoke Test ${suffix}`,
+        fullName: `Smoke Test ${suffix}`,
         gender: 'Male',
         age: 25,
         interests: ['Music'],
@@ -127,7 +127,7 @@ async function testPaymentsEndpoint() {
     const reg = await fetchJson('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
-        displayName: `Pay Smoke ${suffix}`,
+        fullName: `Pay Smoke ${suffix}`,
         gender: 'Female',
         age: 22,
         interests: ['Gaming'],
@@ -174,7 +174,7 @@ async function testChatApi() {
     const reg = await fetchJson('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
-        displayName: `Chat Smoke ${suffix}`,
+        fullName: `Chat Smoke ${suffix}`,
         gender: 'Male',
         age: 24,
         interests: ['Sports'],

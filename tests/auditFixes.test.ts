@@ -86,6 +86,21 @@ describe('audit fixes — authz, coins, auth', () => {
     expect(missing.status).toBe(400);
   });
 
+  it('register accepts displayName as an alias for fullName', async () => {
+    const res = await api<{ token: string; user: { displayName: string } }>(app, 'POST', '/api/auth/register', {
+      body: {
+        displayName: 'Alias User',
+        age: 25,
+        gender: 'Male',
+        interests: ['Music'],
+        password: 'Pass1234',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTruthy();
+    expect(res.body.user.displayName).toBe('Alias User');
+  });
+
   it('M5 login uses a generic credentials error', async () => {
     const { user } = await registerUser(app, 'Enum User');
     const unknown = await api<{ error: string }>(app, 'POST', '/api/auth/login', {
