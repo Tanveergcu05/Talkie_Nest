@@ -92,7 +92,7 @@ async function testAuthAndMatch() {
         gender: 'Male',
         age: 25,
         interests: ['Music'],
-        password: `SmokeTest!${suffix}`,
+        password: 'Pass1234',
       }),
     });
     if (res.status !== 201 && res.status !== 200) {
@@ -131,7 +131,7 @@ async function testPaymentsEndpoint() {
         gender: 'Female',
         age: 22,
         interests: ['Gaming'],
-        password: `PayTest!${suffix}`,
+        password: 'Pass1234',
       }),
     });
     const token = reg.body?.token;
@@ -178,7 +178,7 @@ async function testChatApi() {
         gender: 'Male',
         age: 24,
         interests: ['Sports'],
-        password: `ChatTest!${suffix}`,
+        password: 'Pass1234',
       }),
     });
     const token = reg.body?.token;

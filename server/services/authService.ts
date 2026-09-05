@@ -5,6 +5,11 @@ import { hashPassword, verifyPassword } from '../utils/password.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
+import {
+  validateDisplayName,
+  validateInterests,
+  validateRegisterAge,
+} from '../utils/validation.js';
 
 export interface UserRow {
   id: string;
@@ -65,9 +70,10 @@ function toPublicUser(row: UserRow) {
   };
 }
 
-function normalizeGender(gender: string): string {
-  if (!gender || gender === 'Other') return 'Non-binary';
-  return gender;
+function normalizeGender(gender: unknown): string {
+  const value = typeof gender === 'string' ? gender.trim() : '';
+  if (!value || value === 'Other') return 'Non-binary';
+  return value.length > 40 ? value.slice(0, 40) : value;
 }
 
 async function isUserIdTaken(userId: string): Promise<boolean> {
@@ -103,38 +109,45 @@ async function resolveRegistrationUserId(gender: string, customUserId?: string):
 }
 
 export async function registerUser(data: {
-  fullName: string;
-  age: number;
-  gender: string;
-  interests: string[];
-  password: string;
-  customUserId?: string;
+  fullName: unknown;
+  age: unknown;
+  gender?: unknown;
+  interests: unknown;
+  password: unknown;
+  customUserId?: unknown;
 }) {
+  const fullName = validateDisplayName(data.fullName);
+  const age = validateRegisterAge(data.age);
+  const interests = validateInterests(data.interests, true);
   const passwordError = validatePassword(data.password);
   if (passwordError) throw new Error(passwordError);
+  const password = data.password as string;
 
   const gender = normalizeGender(data.gender);
-  const passwordHash = hashPassword(data.password);
+  const passwordHash = hashPassword(password);
+  const customUserId = typeof data.customUserId === 'string' ? data.customUserId : undefined;
 
   if (useMemoryStore) {
     const user = memoryStore.register({
-      ...data,
+      fullName,
+      age,
       gender,
+      interests,
       passwordHash,
-      customUserId: data.customUserId?.trim() || undefined,
+      customUserId: customUserId?.trim() || undefined,
     });
     const publicUser = toPublicUser(user as UserRow);
     const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
     return { token, user: publicUser };
   }
 
-  const userId = await resolveRegistrationUserId(gender, data.customUserId);
+  const userId = await resolveRegistrationUserId(gender, customUserId);
 
   const result = await query<UserRow>(
     `INSERT INTO users (user_id, display_name, gender, age, interests, coins_balance, password_hash)
      VALUES ($1, $2, $3, $4, $5::jsonb, 0, $6)
      RETURNING id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash`,
-    [userId, data.fullName, gender, data.age, JSON.stringify(data.interests), passwordHash],
+    [userId, fullName, gender, age, JSON.stringify(interests), passwordHash],
   );
   const user = result.rows[0];
   const publicUser = toPublicUser(user);
@@ -142,11 +155,15 @@ export async function registerUser(data: {
   return { token, user: publicUser };
 }
 
-export async function loginUser(displayName: string, password: string) {
-  if (!password) throw new Error('Password required');
+export async function loginUser(displayName: unknown, password: unknown) {
+  if (typeof displayName !== 'string' || !displayName.trim()) {
+    throw new Error('displayName is required');
+  }
+  if (typeof password !== 'string' || !password) throw new Error('Password required');
+  const name = displayName.trim();
 
   if (useMemoryStore) {
-    const user = memoryStore.login(displayName, password);
+    const user = memoryStore.login(name, password);
     if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
     const publicUser = toPublicUser(user as UserRow);
     const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
@@ -156,7 +173,7 @@ export async function loginUser(displayName: string, password: string) {
   const result = await query<UserRow & { is_flagged?: boolean }>(
     `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
      FROM users WHERE display_name = $1 ORDER BY created_at DESC LIMIT 1`,
-    [displayName],
+    [name],
   );
 
   const user = result.rows[0];
@@ -184,27 +201,23 @@ function validateProfileUpdate(data: {
   userId?: string;
 }) {
   if (data.displayName !== undefined) {
-    const name = data.displayName.trim();
-    if (!name) throw new Error('Display name is required');
-    if (name.length > 100) throw new Error('Display name must be 100 characters or less');
-    data.displayName = name;
+    data.displayName = validateDisplayName(data.displayName);
   }
   if (data.userId !== undefined) {
+    if (typeof data.userId !== 'string') throw new Error('Talkie ID is required');
     const idError = validateTalkieId(data.userId);
     if (idError) throw new Error(idError);
     data.userId = normalizeUserId(data.userId);
   }
   if (data.interests !== undefined) {
-    if (!Array.isArray(data.interests)) throw new Error('Interests must be an array');
-    if (data.interests.length > 5) throw new Error('Maximum 5 interests allowed');
-    data.interests = data.interests.map((i) => String(i).trim()).filter(Boolean);
+    data.interests = validateInterests(data.interests, false);
   }
   if (data.age !== undefined) {
     const age = Number(data.age);
-    if (!Number.isFinite(age) || age < 13 || age > 120) {
+    if (!Number.isFinite(age) || !Number.isInteger(age) || age < 13 || age > 120) {
       throw new Error('Age must be between 13 and 120');
     }
-    data.age = Math.round(age);
+    data.age = age;
   }
   if (data.gender !== undefined) {
     data.gender = normalizeGender(String(data.gender));
@@ -232,6 +245,14 @@ export async function updateUserProfile(
   },
 ) {
   validateProfileUpdate(data);
+
+  const hasUpdate = data.displayName !== undefined
+    || data.interests !== undefined
+    || data.age !== undefined
+    || data.gender !== undefined
+    || data.avatarUri !== undefined
+    || data.userId !== undefined;
+  if (!hasUpdate) throw new Error('No profile fields to update');
 
   const currentRow = useMemoryStore
     ? memoryStore.getUser(id)

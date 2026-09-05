@@ -14,14 +14,21 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
-    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
-    if (!password) return res.status(400).json({ error: 'password is required' });
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body ?? {};
+    const name = typeof fullName === 'string' && fullName.trim()
+      ? fullName
+      : displayName;
+    if (typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'fullName is required' });
+    }
+    if (typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'password is required' });
+    }
     const result = await authService.registerUser({
-      fullName,
-      age: age || 24,
-      gender: gender || 'Non-binary',
-      interests: interests || ['Travel', 'Coffee'],
+      fullName: name,
+      age,
+      gender,
+      interests,
       password,
       customUserId,
     });
@@ -29,16 +36,20 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
+    const isClientError = /password|talkie id|already taken|must be|required|use only|interest|age|display name|select at least/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
 
 router.post('/login', authRateLimiter, async (req, res) => {
   try {
-    const { displayName, password } = req.body;
-    if (!displayName) return res.status(400).json({ error: 'displayName is required' });
-    if (!password) return res.status(400).json({ error: 'password is required' });
+    const { displayName, password } = req.body ?? {};
+    if (typeof displayName !== 'string' || !displayName.trim()) {
+      return res.status(400).json({ error: 'displayName is required' });
+    }
+    if (typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'password is required' });
+    }
     const result = await authService.loginUser(displayName, password);
     res.json(result);
   } catch (err: unknown) {
@@ -46,6 +57,9 @@ router.post('/login', authRateLimiter, async (req, res) => {
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Login error');
     if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
       return res.status(403).json({ error: msg, restricted: true });
+    }
+    if (/required|must be/i.test(msg)) {
+      return res.status(400).json({ error: msg });
     }
     res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
   }
@@ -59,7 +73,7 @@ router.get('/me', authMiddleware, async (req, res) => {
 
 router.patch('/me', authMiddleware, async (req, res) => {
   try {
-    const { displayName, fullName, interests, age, gender, avatarUri, userId, customUserId } = req.body;
+    const { displayName, fullName, interests, age, gender, avatarUri, userId, customUserId } = req.body ?? {};
     const result = await authService.updateUserProfile(req.user!.id, {
       displayName: displayName ?? fullName,
       interests,
@@ -72,7 +86,7 @@ router.patch('/me', authMiddleware, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Profile update failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Profile update error');
-    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only/i.test(msg);
+    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only|no profile/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });

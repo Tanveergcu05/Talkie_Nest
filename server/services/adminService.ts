@@ -571,7 +571,7 @@ export async function adjustCoins(
   amount: number,
   description: string,
 ): Promise<{ ok: boolean; balance: number; error?: string }> {
-  if (!Number.isFinite(amount) || amount === 0) {
+  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount === 0) {
     return { ok: false, balance: 0, error: 'Amount must be a non-zero number' };
   }
   if (useMemoryStore) {

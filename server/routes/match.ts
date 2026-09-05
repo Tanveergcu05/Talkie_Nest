@@ -136,7 +136,9 @@ router.post('/join', authMiddleware, async (req, res) => {
       return res.json(pending);
     }
 
-    const socketId = req.body.socketId || 'http-poll';
+    const socketId = (req.body && typeof req.body.socketId === 'string' && req.body.socketId.trim())
+      ? req.body.socketId.trim()
+      : 'http-poll';
     const result = await matchService.joinQueue(userId, socketId);
     if (result && (result.mode === 'p2p' || result.mode === 'ai_test')) {
       return res.json(result);
@@ -171,6 +173,12 @@ router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {
   try {
     const userId = req.user!.id;
     const peerId = req.params.peerId;
+    if (!peerId || typeof peerId !== 'string' || !peerId.trim()) {
+      return res.status(400).json({ error: 'peerId required' });
+    }
+    if (peerId === userId) {
+      return res.status(400).json({ error: 'Cannot reconnect to yourself' });
+    }
     if (await chatService.isBlockedEitherWay(userId, peerId)) {
       return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
     }

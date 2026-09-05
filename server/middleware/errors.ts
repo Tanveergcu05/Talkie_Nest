@@ -10,11 +10,31 @@ export function safeErrorMessage(err: unknown, fallback = 'Request failed'): str
 }
 
 export function isLikelyClientError(message: string): boolean {
-  return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted/i.test(message);
+  return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted|json/i.test(message);
 }
 
 function routeLog(req: Request | undefined) {
   return req?.log ?? logger;
+}
+
+/** Body-parser SyntaxError → 400 JSON instead of an HTML 500. */
+export function jsonSyntaxErrorHandler(
+  err: unknown,
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const e = err as { status?: number; type?: string; body?: unknown; message?: string };
+  const syntax = err instanceof SyntaxError && (
+    e.type === 'entity.parse.failed'
+    || (e.status === 400 && 'body' in (err as object))
+    || (e.status === 400 && /json|unexpected token/i.test(e.message || ''))
+  );
+  if (syntax) {
+    if (!res.headersSent) res.status(400).json({ error: 'Invalid JSON' });
+    return;
+  }
+  next(err);
 }
 
 export function sendRouteError(

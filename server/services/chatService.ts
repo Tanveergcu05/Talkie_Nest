@@ -4,6 +4,7 @@ import { generateAiReply } from './aiFallbackService.js';
 import { getUserRowById } from './authService.js';
 import { getGenderSuffix } from '../utils/ids.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { MAX_CHAT_TEXT } from '../utils/validation.js';
 import {
   REPORT_AUTO_FLAG_THRESHOLD,
   REPORT_BAN_DURATION_HOURS,
@@ -70,6 +71,10 @@ export async function saveMessage(
   isViewOnce = false,
   replyTo: MessageReplySnippet | null = null,
 ): Promise<MessagePayload> {
+  if (typeof body !== 'string') throw new Error('Message is required');
+  if (contentType === 'text' && body.length > MAX_CHAT_TEXT) {
+    throw new Error('Message is too long');
+  }
   const replyRecord = replyTo
     ? { id: replyTo.id, text: replyTo.text, senderId: replyTo.senderId ?? null }
     : null;

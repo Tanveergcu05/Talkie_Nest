@@ -353,6 +353,9 @@ export const memoryStore = {
   loadCoins(id: string, amount: number) {
     const u = users.get(id);
     if (!u) return 0;
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0) {
+      return u.coins_balance;
+    }
     u.coins_balance += amount;
     u.has_purchased_coins = true;
     coinTransactions.push({
@@ -434,7 +437,10 @@ export const memoryStore = {
 
   deductCoins(id: string, amount: number, description = 'Coins spent') {
     const u = users.get(id);
-    if (!u || u.coins_balance < amount) return { ok: false, balance: u?.coins_balance ?? 0 };
+    if (!u) return { ok: false, balance: 0 };
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0 || u.coins_balance < amount) {
+      return { ok: false, balance: u.coins_balance };
+    }
     u.coins_balance -= amount;
     coinTransactions.push({
       id: randomUUID(), user_id: id, amount: -amount, type: 'spend',
@@ -445,9 +451,14 @@ export const memoryStore = {
 
   transferGift(fromId: string, toId: string, amount: number) {
     const MIN = 50;
-    if (amount < MIN) return { ok: false as const, error: `Minimum gift is ${MIN} coins`, balance: 0 };
     const from = users.get(fromId);
     const to = users.get(toId);
+    if (fromId === toId) {
+      return { ok: false as const, error: 'Cannot gift yourself', balance: from?.coins_balance ?? 0 };
+    }
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < MIN) {
+      return { ok: false as const, error: `Minimum gift is ${MIN} coins`, balance: from?.coins_balance ?? 0 };
+    }
     if (!from || !to) return { ok: false as const, error: 'User not found', balance: from?.coins_balance ?? 0 };
     if (from.coins_balance < amount) {
       return { ok: false as const, error: 'Insufficient coins', balance: from.coins_balance };
