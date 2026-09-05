@@ -21,16 +21,17 @@ export default function ProtectedChatImage({
 }: Props) {
   return (
     <View style={[styles.wrap, containerStyle]} collapsable={false}>
-      <Image
-        source={{ uri }}
-        style={style}
-        resizeMode={resizeMode}
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        pointerEvents="none"
-        fadeDuration={0}
-      />
+      <View pointerEvents="none">
+        <Image
+          source={{ uri }}
+          style={style}
+          resizeMode={resizeMode}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          fadeDuration={0}
+        />
+      </View>
       <Pressable
         style={styles.shield}
         onPress={onPress}
@@ -48,6 +49,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   shield: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
 });

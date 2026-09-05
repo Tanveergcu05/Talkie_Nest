@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import pg from 'pg';
-import { pool } from './pool.js';
+import { getPool } from './pool.js';
 import { logger } from '../logging/logger.js';
 import { isExecutedDirectly, moduleDirectory } from '../utils/moduleRefs.js';
 
@@ -69,13 +69,14 @@ async function columnExists(client: pg.PoolClient, tableName: string, columnName
 async function detectLegacyApplied(client: pg.PoolClient, filename: string): Promise<boolean> {
   switch (filename) {
     case '001_initial.sql':
-      return tableExists(client, 'users');
+      return tableExists(client, 'users') && tableExists(client, 'messages');
     case '002_coins_welcome.sql':
       return tableExists(client, 'coin_transactions');
     case '003_password.sql':
       return columnExists(client, 'users', 'password_hash');
     case '004_verification.sql':
-      return columnExists(client, 'users', 'is_verified');
+      return columnExists(client, 'users', 'is_verified')
+        && columnExists(client, 'users', 'verification_id_card');
     case '005_product_ready.sql':
       return tableExists(client, 'blocked_users');
     case '006_push_token.sql':
@@ -157,7 +158,7 @@ async function applyMigration(
   }
 }
 
-export async function runMigrations(dbPool: pg.Pool = pool): Promise<string[]> {
+export async function runMigrations(dbPool: pg.Pool = getPool()): Promise<string[]> {
   const migrationsDir = resolveMigrationsDir();
   const files = listMigrationFiles(migrationsDir);
   const client = await dbPool.connect();
