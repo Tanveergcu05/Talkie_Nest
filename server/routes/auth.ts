@@ -14,11 +14,14 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
-    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body;
+    const name = typeof fullName === 'string' && fullName.trim()
+      ? fullName.trim()
+      : (typeof displayName === 'string' ? displayName.trim() : '');
+    if (!name) return res.status(400).json({ error: 'fullName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.registerUser({
-      fullName,
+      fullName: name,
       age: age || 24,
       gender: gender || 'Non-binary',
       interests: interests || ['Travel', 'Coffee'],
@@ -92,8 +95,9 @@ router.delete('/me', authMiddleware, async (req, res) => {
 
 router.post('/push-token', authMiddleware, async (req, res) => {
   try {
-    const { token } = req.body as { token?: string | null };
-    await pushService.savePushToken(req.user!.id, token ?? null);
+    const body = req.body as { token?: string | null; pushToken?: string | null };
+    const token = body.token ?? body.pushToken ?? null;
+    await pushService.savePushToken(req.user!.id, token);
     res.json({ ok: true, enabled: !!token });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Could not save push token';

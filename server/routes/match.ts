@@ -5,6 +5,7 @@ import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import { getUserRowByTalkieId } from '../services/authService.js';
+import { broadcastMatchFromHttp } from '../sockets/index.js';
 
 const router = Router();
 const ID_SEARCH_COST = 100;
@@ -133,12 +134,14 @@ router.post('/join', authMiddleware, async (req, res) => {
     }
     const pending = await matchService.getMatchResult(userId);
     if (pending && (pending.mode === 'p2p' || pending.mode === 'ai_test')) {
+      await broadcastMatchFromHttp(userId, pending);
       return res.json(pending);
     }
 
     const socketId = req.body.socketId || 'http-poll';
     const result = await matchService.joinQueue(userId, socketId);
     if (result && (result.mode === 'p2p' || result.mode === 'ai_test')) {
+      await broadcastMatchFromHttp(userId, result);
       return res.json(result);
     }
     res.json({ status: 'waiting' });

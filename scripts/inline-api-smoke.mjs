@@ -92,7 +92,7 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
           gender: 'Male',
           age: 25,
           interests: ['Music'],
-          password: `LaunchGate!${suffix}`,
+          password: `Pw${String(suffix).slice(-6)}`,
         }),
       });
       if ((res.status === 200 || res.status === 201) && body?.token) {

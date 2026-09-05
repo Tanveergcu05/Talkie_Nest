@@ -2,6 +2,7 @@ import { Server } from 'socket.io';
 import { verifyToken } from '../middleware/auth.js';
 import { env } from '../config/env.js';
 import { logger } from '../logging/logger.js';
+import { getIo } from './io.js';
 import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
@@ -111,6 +112,33 @@ function clearRoomTimer(roomId: string) {
   roomTimers.delete(roomId);
   roomSeconds.delete(roomId);
   agreeState.delete(roomId);
+}
+
+export function stopAllRoomTimersForTests(): void {
+  for (const roomId of [...roomTimers.keys()]) {
+    clearRoomTimer(roomId);
+  }
+}
+
+/** HTTP /join pairing must still start the chat timer and notify waiting sockets. */
+export async function broadcastMatchFromHttp(
+  callerId: string,
+  result: matchService.MatchResult,
+): Promise<void> {
+  const io = getIo();
+  if (!io || !result?.roomId) return;
+  if (!roomSeconds.has(result.roomId)) {
+    startRoomTimer(io, result.roomId);
+  }
+  const callerSid = await matchService.getSocketId(callerId);
+  if (callerSid && callerSid !== 'http-poll') {
+    io.to(callerSid).emit('match_found', result);
+  }
+  if (result.mode !== 'p2p' || !result.peer?.id) return;
+  const peerSid = await matchService.getSocketId(result.peer.id);
+  if (!peerSid || peerSid === 'http-poll') return;
+  const peerResult = await matchService.peekMatchResult(result.peer.id);
+  if (peerResult) io.to(peerSid).emit('match_found', peerResult);
 }
 
 function startRoomTimer(io: Server, roomId: string) {
@@ -407,6 +435,9 @@ export function setupSockets(io: Server): void {
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
         });
       } else {
+        if (!roomSeconds.has(roomId)) {
+          startRoomTimer(io, roomId);
+        }
         const secs = roomSeconds.get(roomId) ?? env.matchWindowSeconds;
         socket.emit('timer_tick', { secondsLeft: secs });
       }

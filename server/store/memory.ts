@@ -537,7 +537,7 @@ export const memoryStore = {
   createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser) {
     const room_id = generateRoomId();
     const id = randomUUID();
-    const expires_at = new Date(Date.now() + 90000).toISOString();
+    const expires_at = new Date(Date.now() + env.matchWindowSeconds * 1000).toISOString();
     const chat: MemChat = {
       id, room_id, user_a_id: userAId, user_b_id: userBId,
       is_locked: false, mode, expires_at, user_a_agreed: false, user_b_agreed: false,

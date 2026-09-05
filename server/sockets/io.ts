@@ -9,3 +9,7 @@ export function registerIo(server: Server): void {
 export function getIo(): Server | null {
   return io;
 }
+
+export function unregisterIo(): void {
+  io = null;
+}
