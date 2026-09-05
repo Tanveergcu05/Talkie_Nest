@@ -84,7 +84,9 @@ export default function AdminLayout({
         <header className="h-14 border-b border-white/5 bg-[#161922]/80 backdrop-blur flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation"
               className="lg:hidden p-2 rounded-lg hover:bg-white/5 text-gray-400"
             >
               <Menu size={20} />

@@ -83,13 +83,13 @@ export default function SettingsPage({ adminKey }: SettingsPageProps) {
   return (
     <div className="space-y-6 max-w-3xl">
       {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
+        <div role="status" className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
           {message}
           <button type="button" onClick={() => setMessage('')} className="text-emerald-600">×</button>
         </div>
       )}
       {error && (
-        <div className="bg-red-500/10 text-red-400 text-sm px-4 py-2 rounded-lg">{error}</div>
+        <div role="alert" className="bg-red-500/10 text-red-400 text-sm px-4 py-2 rounded-lg">{error}</div>
       )}
 
       <div className="bg-[#161922] border border-white/5 rounded-xl p-5 space-y-4">
@@ -114,6 +114,7 @@ export default function SettingsPage({ adminKey }: SettingsPageProps) {
             checked={forceEnabled}
             onChange={(e) => {
               const on = e.target.checked;
+              setError('');
               setForceEnabled(on);
               if (on && !minAppVersion.trim()) {
                 setMinAppVersion(latestAppVersion.trim() || '1.0.1');
@@ -128,7 +129,10 @@ export default function SettingsPage({ adminKey }: SettingsPageProps) {
             <span className="text-gray-400">Minimum version (required)</span>
             <input
               value={minAppVersion}
-              onChange={(e) => setMinAppVersion(e.target.value)}
+              onChange={(e) => {
+                setError('');
+                setMinAppVersion(e.target.value);
+              }}
               placeholder="e.g. 1.0.1"
               disabled={!forceEnabled}
               className="mt-1 w-full bg-[#0f1117] border border-white/10 rounded-lg px-3 py-2 text-sm disabled:opacity-40"

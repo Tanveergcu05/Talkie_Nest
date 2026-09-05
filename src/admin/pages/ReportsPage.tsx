@@ -13,7 +13,7 @@ interface ReportsPageProps {
 
 export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPageProps) {
   const [confirm, setConfirm] = useState<{ type: 'ban' | 'dismiss'; report: AdminReport } | null>(null);
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'err' } | null>(null);
   const [reviewReport, setReviewReport] = useState<AdminReport | null>(null);
   const [chats, setChats] = useState<AdminUserChat[]>([]);
   const [chatsLoading, setChatsLoading] = useState(false);
@@ -28,14 +28,14 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
     try {
       if (type === 'ban') {
         await adminApi.banUserForReports(adminKey, report.reportedUserId);
-        setMessage(`24h ban applied to ${report.reportedDisplayId || report.reportedUserId}`);
+        setNotice({ text: `24h ban applied to ${report.reportedDisplayId || report.reportedUserId}`, kind: 'ok' });
       } else {
         await adminApi.dismissReport(adminKey, report.id);
-        setMessage('Report dismissed');
+        setNotice({ text: 'Report dismissed', kind: 'ok' });
       }
       onRefresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Action failed');
+      setNotice({ text: err instanceof Error ? err.message : 'Action failed', kind: 'err' });
     }
   };
 
@@ -76,7 +76,7 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
         }
       })
       .catch((err) => {
-        if (!cancelled) setMessage(err instanceof Error ? err.message : 'Failed to load chats');
+        if (!cancelled) setNotice({ text: err instanceof Error ? err.message : 'Failed to load chats', kind: 'err' });
       })
       .finally(() => {
         if (!cancelled) setChatsLoading(false);
@@ -93,7 +93,7 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
       const data = await adminApi.getChatMessages(adminKey, chatId);
       setChatMessages(data.messages);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Failed to load messages');
+      setNotice({ text: err instanceof Error ? err.message : 'Failed to load messages', kind: 'err' });
     } finally {
       setMessagesLoading(false);
     }
@@ -101,10 +101,15 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
 
   return (
     <div className="space-y-4">
-      {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {message}
-          <button onClick={() => setMessage('')} className="text-emerald-600">×</button>
+      {notice && (
+        <div
+          role={notice.kind === 'err' ? 'alert' : 'status'}
+          className={`text-sm px-4 py-2 rounded-lg flex justify-between ${
+            notice.kind === 'err' ? 'bg-red-500/10 text-red-400' : 'bg-emerald-500/10 text-emerald-400'
+          }`}
+        >
+          {notice.text}
+          <button type="button" onClick={() => setNotice(null)} className={notice.kind === 'err' ? 'text-red-600' : 'text-emerald-600'}>×</button>
         </div>
       )}
 

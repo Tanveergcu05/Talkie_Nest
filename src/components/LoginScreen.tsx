@@ -12,14 +12,17 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
   const [password, setPassword] = useState<string>("password123");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
+  const [submitting, setSubmitting] = useState<boolean>(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!name.trim()) {
       setError("Please enter your name");
       return;
     }
     setError("");
+    setSubmitting(true);
     onLogin(name);
   };
 
@@ -66,7 +69,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
                 className="w-full h-12 px-5 bg-white border border-gray-200 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ff4c62] focus:ring-1 focus:ring-[#ff4c62]/20 transition-all font-sans"
               />
             </div>
-            {error && <p className="text-xs text-rose-500 font-medium px-2">{error}</p>}
+            {error && <p role="alert" className="text-xs text-rose-500 font-medium px-2">{error}</p>}
           </div>
 
           {/* Password Field */}
@@ -96,6 +99,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -106,7 +110,8 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
           {/* Action button */}
           <button
             type="submit"
-            className="w-full h-12.5 rounded-full bg-gradient-to-r from-[#ff5e50] to-[#ff4260] text-white font-semibold flex items-center justify-center gap-2 shadow-md shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer mt-2"
+            disabled={submitting}
+            className="w-full h-12.5 rounded-full bg-gradient-to-r from-[#ff5e50] to-[#ff4260] text-white font-semibold flex items-center justify-center gap-2 shadow-md shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer mt-2 disabled:opacity-60"
           >
             <span>Login</span>
             <ArrowRight className="w-4 h-4" />

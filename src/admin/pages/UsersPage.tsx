@@ -30,7 +30,7 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
   const [coinAmount, setCoinAmount] = useState('');
   const [coinReason, setCoinReason] = useState('Admin adjustment');
   const [confirm, setConfirm] = useState<{ action: string; user: AdminUser } | null>(null);
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'err' } | null>(null);
 
   const filtered = users.filter((u) => {
     const q = search.toLowerCase();
@@ -58,7 +58,7 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
       })
       .catch((err) => {
         if (!cancelled) {
-          setMessage(err instanceof Error ? err.message : 'Failed to load coin overview');
+          setNotice({ text: err instanceof Error ? err.message : 'Failed to load coin overview', kind: 'err' });
         }
       })
       .finally(() => {
@@ -83,7 +83,7 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
         if (!cancelled) setUserChats(data.chats);
       })
       .catch((err) => {
-        if (!cancelled) setMessage(err instanceof Error ? err.message : 'Failed to load chats');
+        if (!cancelled) setNotice({ text: err instanceof Error ? err.message : 'Failed to load chats', kind: 'err' });
       })
       .finally(() => {
         if (!cancelled) setChatsLoading(false);
@@ -99,7 +99,7 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
       const data = await adminApi.getChatMessages(adminKey, chatId);
       setChatMessages(data.messages);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Failed to load messages');
+      setNotice({ text: err instanceof Error ? err.message : 'Failed to load messages', kind: 'err' });
     } finally {
       setMessagesLoading(false);
     }
@@ -114,10 +114,10 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
       else if (action === 'unban') await adminApi.unbanUser(adminKey, user.id);
       else if (action === 'verify') await adminApi.verifyUser(adminKey, user.id);
       else if (action === 'unverify') await adminApi.unverifyUser(adminKey, user.id);
-      setMessage(`${action} successful for ${user.displayName}`);
+      setNotice({ text: `${action} successful for ${user.displayName}`, kind: 'ok' });
       onRefresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Action failed');
+      setNotice({ text: err instanceof Error ? err.message : 'Action failed', kind: 'err' });
     }
   };
 
@@ -127,12 +127,12 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
     if (!amount || amount === 0) return;
     try {
       await adminApi.adjustCoins(adminKey, coinModal.id, amount, coinReason);
-      setMessage(`Coins adjusted for ${coinModal.displayName}`);
+      setNotice({ text: `Coins adjusted for ${coinModal.displayName}`, kind: 'ok' });
       setCoinModal(null);
       setCoinAmount('');
       onRefresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Coin adjustment failed');
+      setNotice({ text: err instanceof Error ? err.message : 'Coin adjustment failed', kind: 'err' });
     }
   };
 
@@ -149,10 +149,15 @@ export default function UsersPage({ adminKey, users, total, onRefresh }: UsersPa
 
   return (
     <div className="space-y-4">
-      {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {message}
-          <button onClick={() => setMessage('')} className="text-emerald-600">×</button>
+      {notice && (
+        <div
+          role={notice.kind === 'err' ? 'alert' : 'status'}
+          className={`text-sm px-4 py-2 rounded-lg flex justify-between ${
+            notice.kind === 'err' ? 'bg-red-500/10 text-red-400' : 'bg-emerald-500/10 text-emerald-400'
+          }`}
+        >
+          {notice.text}
+          <button type="button" onClick={() => setNotice(null)} className={notice.kind === 'err' ? 'text-red-600' : 'text-emerald-600'}>×</button>
         </div>
       )}
 

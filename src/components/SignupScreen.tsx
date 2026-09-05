@@ -18,6 +18,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
   const availableInterests = ["Music", "Travel", "Gaming", "Art", "Coffee", "Fitness"];
   const [selectedInterests, setSelectedInterests] = useState<string[]>(["Travel", "Coffee"]);
   const [error, setError] = useState<string>("");
+  const [submitting, setSubmitting] = useState<boolean>(false);
 
   const toggleInterest = (interest: string) => {
     if (selectedInterests.includes(interest)) {
@@ -29,6 +30,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!fullName.trim()) {
       setError("Please enter your name");
       return;
@@ -37,11 +39,16 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
       setError("Please select at least one interest");
       return;
     }
+    if (!Number.isFinite(age) || age < 18 || age > 120) {
+      setError("Please enter a valid age between 18 and 120");
+      return;
+    }
     setError("");
+    setSubmitting(true);
     
     onSignup({
       fullName,
-      age: age || 24,
+      age,
       gender: gender === "Select" ? "Non-binary" : gender,
       interests: selectedInterests
     });
@@ -72,7 +79,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
         
         {/* Full Name input */}
         <div className="space-y-1.5">
-          <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+          <label htmlFor="signup-full-name" className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
             FULL NAME
           </label>
           <div className="relative">
@@ -80,6 +87,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
               <User className="w-4 h-4" />
             </span>
             <input
+              id="signup-full-name"
               type="text"
               value={fullName}
               onChange={(e) => {
@@ -96,7 +104,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
         <div className="grid grid-cols-2 gap-3">
           {/* Age field */}
           <div className="space-y-1.5">
-            <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+            <label htmlFor="signup-age" className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
               AGE
             </label>
             <div className="relative">
@@ -104,9 +112,19 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
                 <Calendar className="w-4 h-4" />
               </span>
               <input
+                id="signup-age"
                 type="number"
-                value={age || ""}
-                onChange={(e) => setAge(parseInt(e.target.value))}
+                min={18}
+                max={120}
+                value={Number.isFinite(age) && age > 0 ? age : ""}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === "") {
+                    setAge(Number.NaN);
+                    return;
+                  }
+                  setAge(parseInt(raw, 10));
+                }}
                 placeholder="24"
                 className="w-full h-11 pl-11 pr-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ff4c62] transition-all"
               />
@@ -115,11 +133,12 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
 
           {/* Gender select field */}
           <div className="space-y-1.5">
-            <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+            <label htmlFor="signup-gender" className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
               GENDER
             </label>
             <div className="relative">
               <select
+                id="signup-gender"
                 value={gender}
                 onChange={(e) => setGender(e.target.value)}
                 className="w-full h-11 px-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 appearance-none focus:outline-none focus:border-[#ff4c62] transition-all"
@@ -182,6 +201,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
               className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -191,7 +211,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
 
         {/* General input error block */}
         {error && (
-          <p className="text-xs text-rose-500 font-medium text-center bg-rose-50/50 py-1 rounded-full border border-rose-100">
+          <p role="alert" className="text-xs text-rose-500 font-medium text-center bg-rose-50/50 py-1 rounded-full border border-rose-100">
             {error}
           </p>
         )}
@@ -199,7 +219,8 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
         {/* Signup trigger Button */}
         <button
           type="submit"
-          className="w-full h-12 rounded-full bg-gradient-to-r from-[#ff7550] to-[#ff4260] text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer pt-0.5"
+          disabled={submitting}
+          className="w-full h-12 rounded-full bg-gradient-to-r from-[#ff7550] to-[#ff4260] text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer pt-0.5 disabled:opacity-60"
         >
           <span>Create Account</span>
           <ArrowRight className="w-4.5 h-4.5" />

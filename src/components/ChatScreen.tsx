@@ -28,6 +28,8 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
   const [deleteActionType, setDeleteActionType] = useState<"me" | "everyone" | null>(null);
   const [showPlusMenu, setShowPlusMenu] = useState<boolean>(false);
 
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Helper to determine gender suffix
@@ -70,24 +72,22 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
     }
   ]);
 
-  // Handle countdown timer
+  // Handle countdown timer without recreating the interval every second
   useEffect(() => {
-    if (isSafeZone || secondsLeft <= 0) return;
+    if (isSafeZone) return undefined;
 
     const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          alert("Time's up! Ghost protocol initiated. Poof! Your connection has been wiped cleanly.");
-          onExit();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [secondsLeft, isSafeZone, onExit]);
+  }, [isSafeZone]);
+
+  useEffect(() => {
+    if (isSafeZone || secondsLeft > 0) return;
+    window.alert("Time's up! Ghost protocol initiated. Poof! Your connection has been wiped cleanly.");
+    onExitRef.current();
+  }, [secondsLeft, isSafeZone]);
 
   // Scroll to bottom whenever messages list or encrypting state changes
   useEffect(() => {
@@ -283,7 +283,9 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
       <header className="h-14 bg-[#111722] border-b border-[#1b2536] px-4 flex items-center justify-between shrink-0 z-10 relative">
         <div className="flex items-center gap-2">
           <button 
+            type="button"
             onClick={onExit}
+            title="Leave chat"
             className="p-1 hover:bg-[#1b2536] rounded-full text-gray-400 hover:text-white cursor-pointer transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -327,7 +329,9 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
         {/* Options vertical dots menu */}
         <div className="relative">
           <button 
+            type="button"
             onClick={() => setShowMenuDropdown(!showMenuDropdown)}
+            title="Chat options"
             className="p-1.5 text-gray-400 hover:text-white hover:bg-[#1b2536] rounded-full cursor-pointer transition-colors"
           >
             <MoreVertical className="w-5 h-5" />
@@ -656,7 +660,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
 
         {/* Error message warnings (e.g., numeric restriction warning popup) */}
         {errorMessage && (
-          <div className="bg-rose-950/80 border border-rose-500/30 px-3.5 py-2 rounded-xl text-xs text-rose-200 animate-bounce font-sans leading-relaxed">
+          <div role="alert" className="bg-rose-950/80 border border-rose-500/30 px-3.5 py-2 rounded-xl text-xs text-rose-200 animate-bounce font-sans leading-relaxed">
             {errorMessage}
           </div>
         )}
@@ -680,7 +684,10 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
               <input
                 type="text"
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => {
+                  setInputText(e.target.value);
+                  if (errorMessage) setErrorMessage("");
+                }}
                 placeholder="Paighaam likhain..."
                 className="w-full h-10 pl-4 pr-11 bg-[#1a2333] border border-[#26344d] rounded-full text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-rose-500 transition-all font-sans"
               />
@@ -698,9 +705,9 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
             {/* Send gradient square button */}
             <button
               type="submit"
-              disabled={!inputText.trim()}
+              disabled={!inputText.trim() || isEncrypting}
               className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md transition-all shrink-0 cursor-pointer ${
-                inputText.trim() 
+                inputText.trim() && !isEncrypting
                   ? "bg-gradient-to-tr from-[#ff6050] to-[#ff4260] shadow-rose-500/15 active:scale-95" 
                   : "bg-gray-800 text-gray-500 cursor-not-allowed"
               }`}

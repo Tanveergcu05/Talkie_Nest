@@ -50,7 +50,10 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
               <input
                 type="password"
                 value={key}
-                onChange={(e) => setKey(e.target.value)}
+                onChange={(e) => {
+                  setKey(e.target.value);
+                  if (error) setError('');
+                }}
                 placeholder="X-Admin-Key value"
                 className="w-full bg-[#0f1117] border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-[#ff6040]/50"
                 autoFocus
@@ -59,7 +62,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 rounded-lg px-3 py-2">
+            <div role="alert" className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 rounded-lg px-3 py-2">
               <AlertCircle size={16} />
               {error}
             </div>
