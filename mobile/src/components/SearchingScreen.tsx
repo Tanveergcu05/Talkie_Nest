@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+﻿import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Animated, Easing, ScrollView, TouchableOpacity,
 } from 'react-native';
@@ -70,6 +70,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   }, []);
 
   useEffect(() => {
+    cancelledRef.current = false;
     const makePulse = (anim: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([

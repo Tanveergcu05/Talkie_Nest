@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { adminRateLimiter } from '../middleware/rateLimit.js';
 import { secureCompareSecret } from '../utils/secureCompare.js';
@@ -10,13 +11,37 @@ import {
 } from '../services/appSettingsService.js';
 
 const router = Router();
+const ADMIN_COOKIE = 'tn_admin';
+
+function readCookie(req: Request, name: string): string | undefined {
+  const raw = req.headers.cookie;
+  if (!raw) return undefined;
+  for (const part of raw.split(';')) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq < 0) continue;
+    if (trimmed.slice(0, eq) === name) {
+      return decodeURIComponent(trimmed.slice(eq + 1));
+    }
+  }
+  return undefined;
+}
 
 function adminGuard(req: Request, res: Response, next: NextFunction) {
-  const key = req.headers['x-admin-key'];
-  if (!secureCompareSecret(key, env.adminKey)) {
-    return res.status(401).json({ error: 'Admin key required' });
+  const headerKey = req.headers['x-admin-key'];
+  if (typeof headerKey === 'string' && secureCompareSecret(headerKey, env.adminKey)) {
+    return next();
   }
-  next();
+  const session = readCookie(req, ADMIN_COOKIE);
+  if (session) {
+    try {
+      const payload = jwt.verify(session, env.jwtSecret, { algorithms: ['HS256'] }) as { role?: string };
+      if (payload.role === 'admin') return next();
+    } catch {
+      /* fall through */
+    }
+  }
+  return res.status(401).json({ error: 'Admin key required' });
 }
 
 function parseBool(val: unknown): boolean | undefined {
@@ -24,6 +49,27 @@ function parseBool(val: unknown): boolean | undefined {
   if (val === 'false' || val === '0') return false;
   return undefined;
 }
+
+router.post('/login', adminRateLimiter, (req, res) => {
+  const key = String(req.body?.key || '');
+  if (!secureCompareSecret(key, env.adminKey)) {
+    return res.status(401).json({ error: 'Invalid admin key' });
+  }
+  const token = jwt.sign({ role: 'admin' }, env.jwtSecret, { expiresIn: '8h', algorithm: 'HS256' });
+  res.cookie(ADMIN_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: env.nodeEnv === 'production',
+    path: '/',
+    maxAge: 8 * 60 * 60 * 1000,
+  });
+  res.json({ ok: true });
+});
+
+router.post('/logout', (_req, res) => {
+  res.clearCookie(ADMIN_COOKIE, { path: '/' });
+  res.json({ ok: true });
+});
 
 router.use(adminGuard);
 router.use(adminRateLimiter);

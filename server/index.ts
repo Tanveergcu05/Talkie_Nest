@@ -7,6 +7,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 
 import cors from 'cors';
+import helmet from 'helmet';
 
 import { env, getCorsOrigins } from './config/env.js';
 
@@ -83,33 +84,20 @@ export async function createAppServer() {
 
   const corsOrigins = getCorsOrigins();
 
-  const corsOptions = corsOrigins === true
-
-    ? { origin: true }
-
-    : {
-        origin: corsOrigins,
-        credentials: true,
-        methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key', 'X-Request-Id'],
-      };
-
-
+  const corsOptions = {
+    origin: corsOrigins,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key', 'X-Request-Id'],
+  };
 
   const io = new Server(httpServer, {
-
     cors: {
-
-      origin: corsOrigins === true ? '*' : corsOrigins,
-
+      origin: corsOrigins,
       methods: ['GET', 'POST'],
-
       allowedHeaders: ['Content-Type', 'Authorization'],
-
     },
-
     transports: ['websocket', 'polling'],
-
   });
 
   await attachSocketRedisAdapter(io);
@@ -120,9 +108,30 @@ export async function createAppServer() {
 
   app.use(requestIdMiddleware);
   app.use(httpLogger);
+  app.use(helmet({
+    contentSecurityPolicy: env.nodeEnv === 'production'
+      ? {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'", 'wss:', 'ws:'],
+          frameAncestors: ["'none'"],
+        },
+      }
+      : false,
+    crossOriginEmbedderPolicy: false,
+  }));
   app.use(cors(corsOptions));
 
-  app.use(express.json({ limit: '20mb' }));
+  app.use((req, res, next) => {
+    const reqPath = req.path || req.originalUrl || '';
+    const large = reqPath.startsWith('/api/coins/send-')
+      || reqPath === '/api/auth/verify'
+      || (reqPath === '/api/auth/me' && req.method === 'PATCH');
+    express.json({ limit: large ? '20mb' : '256kb' })(req, res, next);
+  });
 
 
 
@@ -191,13 +200,12 @@ p{line-height:1.5;color:#4b5563}
   } else {
 
     const distPath = path.join(process.cwd(), 'dist');
-
-    app.use(express.static(distPath));
-
-    app.get('*', (_req, res) => {
-
+    app.use(express.static(distPath, { index: false }));
+    app.get(/^\/admin(\/.*)?$/, (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
-
+    });
+    app.get('/', (_req, res) => {
+      res.type('text').send('TalkieNest API');
     });
 
   }

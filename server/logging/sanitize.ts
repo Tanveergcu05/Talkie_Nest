@@ -41,13 +41,13 @@ export const PINO_REDACT_PATHS = [
 ] as const;
 
 const SENSITIVE_KEY = /password|token|secret|authorization|api[_-]?key|jwt|credential|purchase|push[_-]?token|base64|selfie|idcard|avatar/i;
-const DATA_URI_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,/i;
+const DATA_URI_MEDIA = /^data:(?:image|video|audio)\/[a-z0-9.+-]+;base64,/i;
 const LONG_BASE64 = /^[A-Za-z0-9+/]{200,}={0,2}$/;
 
 export const REDACTED = '[REDACTED]';
 
 function redactString(value: string): string {
-  if (DATA_URI_IMAGE.test(value)) return REDACTED;
+  if (DATA_URI_MEDIA.test(value)) return REDACTED;
   if (LONG_BASE64.test(value)) return REDACTED;
   if (value.length > 500 && /base64/i.test(value)) return REDACTED;
   return value;

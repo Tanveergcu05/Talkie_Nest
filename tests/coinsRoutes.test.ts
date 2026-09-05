@@ -95,4 +95,14 @@ describe('coins route security', () => {
     });
     expect(res.status).toBe(401);
   });
+
+  it('blocks client ad-reward claims in production without SSV', async () => {
+    const { app, token } = await buildCoinsApp('production');
+    const res = await requestApp<{ error: string }>(app, 'POST', '/api/coins/ad-reward', {
+      headers: { Authorization: `Bearer ${token}` },
+      body: {},
+    });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/server-side verification/i);
+  });
 });

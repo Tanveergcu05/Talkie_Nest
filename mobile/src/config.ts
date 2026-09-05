@@ -125,7 +125,7 @@ export async function resolveApiBaseUrl(): Promise<string> {
         () => ctrl.abort(),
         BAKED_USE_HTTPS || base.startsWith('https') ? 4000 : isLocal ? 2500 : 3500,
       );
-      const res = await fetch(`${base}/api/match/online-count`, { signal: ctrl.signal });
+      const res = await fetch(`${base}/health`, { signal: ctrl.signal });
       clearTimeout(timer);
       if (res.ok) {
         resolvedBaseUrl = base;

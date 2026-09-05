@@ -56,6 +56,31 @@ describe('log sanitization', () => {
     expect(serialized).not.toContain('/9j/4AAQ');
     expect(serialized).toContain(REDACTED);
   });
+
+  it('redacts short video and audio data URIs, not only images', () => {
+    const out = sanitizeForLog({
+      clip: 'data:video/mp4;base64,AAAA',
+      note: 'data:audio/mpeg;base64,//uQ',
+      ok: 'hello',
+    });
+    expect(out.clip).toBe(REDACTED);
+    expect(out.note).toBe(REDACTED);
+    expect(out.ok).toBe('hello');
+  });
+
+  it('redacts long raw base64 blobs and leaves null/empty values alone', () => {
+    expect(sanitizeForLog(null)).toBeNull();
+    expect(sanitizeForLog(undefined)).toBeUndefined();
+    expect(sanitizeForLog('')).toBe('');
+    const blob = 'A'.repeat(200) + '==';
+    expect(sanitizeForLog({ payload: blob }).payload).toBe(REDACTED);
+  });
+
+  it('redacts secrets inside arrays', () => {
+    const out = sanitizeForLog([{ password: 'x' }, { note: 'ok' }]);
+    expect(out[0].password).toBe(REDACTED);
+    expect(out[1].note).toBe('ok');
+  });
 });
 
 describe('server readiness state', () => {

@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, Image, Text, StyleSheet, ViewStyle } from 'react-native';
 import { colors } from '../../theme';
 

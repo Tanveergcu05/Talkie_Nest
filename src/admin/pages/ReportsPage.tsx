@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ban, MessageSquare, Trash2 } from 'lucide-react';
 import { adminApi } from '../api';
 import { labelForReportReason } from '../constants/reportReasons';

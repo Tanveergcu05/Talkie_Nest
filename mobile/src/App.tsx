@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   SafeAreaProvider, SafeAreaView,
 } from 'react-native-safe-area-context';
@@ -269,7 +269,7 @@ function TalkieNestAppInner() {
         if (pending) {
           setCredentialsSave({
             talkieId: pending.talkieId,
-            password: pending.password,
+            password: '',
             displayName: pending.displayName,
             profile: profile ?? {
               fullName: pending.displayName,
@@ -476,7 +476,7 @@ function TalkieNestAppInner() {
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || name;
       const payload = { talkieId, password, displayName, profile: saved };
-      await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
+      await savePendingCredentials({ talkieId, displayName }).catch(() => {});
       setCredentialsSave(payload);
     } catch (err) {
       Alert.alert('Quick Start failed', toUserMessage(err, 'Could not create account. Try again.'));
@@ -500,12 +500,16 @@ function TalkieNestAppInner() {
     } catch {
       // fall through
     }
-    try {
-      const loggedIn = await loginUser(displayName, password);
-      await enterApp(loggedIn);
-    } catch {
-      await enterApp(profile);
+    if (password) {
+      try {
+        const loggedIn = await loginUser(displayName, password);
+        await enterApp(loggedIn);
+        return;
+      } catch {
+        // fall through
+      }
     }
+    await enterApp(profile);
   }, [credentialsSave, enterApp]);
 
   const handleSignup = useCallback(async (profile: UserProfile, password: string, customUserId?: string) => {
@@ -523,7 +527,7 @@ function TalkieNestAppInner() {
       const displayName = saved.fullName || profile.fullName;
       // Auto-assigned ID: require save modal. Custom ID: brief Alert then enter.
       if (!customUserId) {
-        await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
+        await savePendingCredentials({ talkieId, displayName }).catch(() => {});
         setCredentialsSave({ talkieId, password, displayName, profile: saved });
       } else {
         Alert.alert(
@@ -919,8 +923,6 @@ function TalkieNestAppInner() {
     </>
   );
 }
-
-const styles = StyleSheet.create({});
 
 const inviteStyles = StyleSheet.create({
   overlay: {

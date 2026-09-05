@@ -90,6 +90,25 @@ export interface MemChat {
   ai_peer_persona_id?: string;
 }
 
+export interface MemPeerProfile {
+  id: string;
+  name: string;
+  age: number;
+  gender: string;
+  interests: string[];
+  displayId: string;
+  isVerified?: boolean;
+  avatarUri?: string;
+}
+
+export interface MemMatchResult {
+  roomId: string;
+  chatId: string;
+  mode: 'p2p' | 'ai_test';
+  peer: MemPeerProfile;
+  expiresAt: string;
+}
+
 export interface MemMessage {
   id: string;
   chat_id: string;
@@ -102,6 +121,7 @@ export interface MemMessage {
   read_at: string | null;
   created_at: string;
   reply_to?: MessageReplyTo | null;
+  hidden_for_user_ids?: string[];
 }
 
 const users = new Map<string, MemUser>();
@@ -434,7 +454,9 @@ export const memoryStore = {
 
   deductCoins(id: string, amount: number, description = 'Coins spent') {
     const u = users.get(id);
-    if (!u || u.coins_balance < amount) return { ok: false, balance: u?.coins_balance ?? 0 };
+    if (!u || !Number.isFinite(amount) || amount <= 0 || u.coins_balance < amount) {
+      return { ok: false, balance: u?.coins_balance ?? 0 };
+    }
     u.coins_balance -= amount;
     coinTransactions.push({
       id: randomUUID(), user_id: id, amount: -amount, type: 'spend',
@@ -443,9 +465,24 @@ export const memoryStore = {
     return { ok: true, balance: u.coins_balance };
   },
 
+  creditCoins(id: string, amount: number, description: string, type: 'bonus' | 'spend' = 'bonus') {
+    const u = users.get(id);
+    if (!u) return 0;
+    u.coins_balance += amount;
+    coinTransactions.push({
+      id: randomUUID(), user_id: id, amount, type, description, created_at: new Date().toISOString(),
+    });
+    return u.coins_balance;
+  },
+
   transferGift(fromId: string, toId: string, amount: number) {
     const MIN = 50;
-    if (amount < MIN) return { ok: false as const, error: `Minimum gift is ${MIN} coins`, balance: 0 };
+    if (fromId === toId) {
+      return { ok: false as const, error: 'You cannot gift yourself', balance: 0 };
+    }
+    if (!Number.isFinite(amount) || amount < MIN) {
+      return { ok: false as const, error: `Minimum gift is ${MIN} coins`, balance: 0 };
+    }
     const from = users.get(fromId);
     const to = users.get(toId);
     if (!from || !to) return { ok: false as const, error: 'User not found', balance: from?.coins_balance ?? 0 };
@@ -466,7 +503,7 @@ export const memoryStore = {
     return { ok: true as const, balance: from.coins_balance, receiverBalance: to.coins_balance };
   },
 
-  joinQueue(userId: string, socketId: string) {
+  joinQueue(userId: string, socketId: string): MemMatchResult | null {
     onlineUsers.add(userId);
     busyUsers.delete(userId);
     if (socketId && socketId !== 'http-poll') {
@@ -479,7 +516,7 @@ export const memoryStore = {
     const pending = matchResults.get(userId);
     if (pending) {
       matchResults.delete(userId);
-      return JSON.parse(pending);
+      return JSON.parse(pending) as MemMatchResult;
     }
 
     if (!matchQueue.includes(userId)) {
@@ -514,7 +551,7 @@ export const memoryStore = {
       const raw = matchResults.get(userId);
       if (raw) {
         matchResults.delete(userId);
-        return JSON.parse(raw);
+        return JSON.parse(raw) as MemMatchResult;
       }
       break;
     }
@@ -534,7 +571,7 @@ export const memoryStore = {
 
 
 
-  createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser) {
+  createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser): MemMatchResult {
     const room_id = generateRoomId();
     const id = randomUUID();
     const expires_at = new Date(Date.now() + 90000).toISOString();
@@ -558,7 +595,7 @@ export const memoryStore = {
     return resultA;
   },
 
-  tryAiFallback(userId: string) {
+  tryAiFallback(userId: string): MemMatchResult | null {
     if (!env.aiFallbackEnabled) return null;
     const user = users.get(userId);
     if (!user) return null;
@@ -694,7 +731,7 @@ export const memoryStore = {
       id: randomUUID(), chat_id: chatId, sender_id: senderId, body,
       content_type: contentType, is_view_once: isViewOnce, is_deleted: false,
       deleted_for: null, read_at: null, created_at: new Date().toISOString(),
-      reply_to: replyTo,
+      reply_to: replyTo, hidden_for_user_ids: [],
     };
     messages.push(msg);
     return msg;
@@ -703,6 +740,7 @@ export const memoryStore = {
   getMessages(chatId: string, userId: string) {
     return messages
       .filter((m) => m.chat_id === chatId && !m.is_deleted)
+      .filter((m) => !(m.hidden_for_user_ids || []).includes(userId))
       .filter((m) => m.deleted_for !== 'me' || m.sender_id === userId)
       .map((m) => ({
         id: m.id,
@@ -781,11 +819,39 @@ export const memoryStore = {
     chats.delete(roomId);
   },
 
-  deleteMessage(messageId: string, scope: 'me' | 'everyone') {
+  getMessageForActor(messageId: string, userId: string) {
     const m = messages.find((x) => x.id === messageId);
-    if (!m) return;
-    if (scope === 'everyone') { m.is_deleted = true; m.body = 'This message was deleted'; m.deleted_for = 'everyone'; }
-    else m.deleted_for = 'me';
+    if (!m) return null;
+    const chat = [...chats.values()].find((c) => c.id === m.chat_id);
+    if (!chat) return null;
+    if (chat.user_a_id !== userId && chat.user_b_id !== userId) return null;
+    return {
+      id: m.id,
+      chat_id: m.chat_id,
+      sender_id: m.sender_id,
+      is_view_once: m.is_view_once,
+      user_a_id: chat.user_a_id,
+      user_b_id: chat.user_b_id,
+      room_id: chat.room_id,
+    };
+  },
+
+  deleteMessage(messageId: string, userId: string, scope: 'me' | 'everyone') {
+    const m = messages.find((x) => x.id === messageId);
+    if (!m) return false;
+    const chat = [...chats.values()].find((c) => c.id === m.chat_id);
+    if (!chat) return false;
+    if (chat.user_a_id !== userId && chat.user_b_id !== userId) return false;
+    if (scope === 'everyone') {
+      if (m.sender_id !== userId) return false;
+      m.is_deleted = true;
+      m.body = 'This message was deleted';
+      m.deleted_for = 'everyone';
+      return true;
+    }
+    if (!m.hidden_for_user_ids) m.hidden_for_user_ids = [];
+    if (!m.hidden_for_user_ids.includes(userId)) m.hidden_for_user_ids.push(userId);
+    return true;
   },
 
   addCooldown(userA: string, userB: string) {
@@ -796,12 +862,17 @@ export const memoryStore = {
     cooldowns.delete([userA, userB].sort().join(':'));
   },
 
-  markViewOnceRead(messageId: string) {
+  markViewOnceRead(messageId: string, userId: string) {
     const m = messages.find((x) => x.id === messageId);
-    if (!m) return;
+    if (!m || !m.is_view_once) return false;
+    if (m.sender_id === userId) return false;
+    const chat = [...chats.values()].find((c) => c.id === m.chat_id);
+    if (!chat) return false;
+    if (chat.user_a_id !== userId && chat.user_b_id !== userId) return false;
     m.read_at = new Date().toISOString();
     m.body = 'VIEW ONCE';
     m.deleted_for = 'viewed';
+    return true;
   },
 
   addReport(reporterId: string, reportedId: string, reason?: string, chatId?: string | null) {
@@ -1248,8 +1319,8 @@ export function resetMemoryStoreForTests(): void {
 export async function initStorage(): Promise<void> {
   const { env } = await import('../config/env.js');
   try {
-    const { pool } = await import('../db/pool.js');
-    await pool.query('SELECT 1');
+    const { getPool } = await import('../db/pool.js');
+    await getPool().query('SELECT 1');
     const { connectRedis } = await import('../redis/client.js');
     await connectRedis();
     useMemoryStore = false;

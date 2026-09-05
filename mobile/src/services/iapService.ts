@@ -9,12 +9,13 @@ import {
   purchaseErrorListener,
   getAvailablePurchases,
   type Product,
+  type ProductOrSubscription,
   type Purchase,
   type PurchaseError,
   ErrorCode,
 } from 'react-native-iap';
 import { COIN_PRODUCT_IDS, type CoinProductId } from '../constants/products';
-import { verifyPurchase, type CoinWalletInfo, type VerifyPurchaseResult } from './coinsApi';
+import { verifyPurchase, type VerifyPurchaseResult } from './coinsApi';
 
 type PurchaseCallback = {
   resolve: (result: VerifyPurchaseResult) => void;
@@ -28,6 +29,10 @@ let updateSub: ReturnType<typeof purchaseUpdatedListener> | null = null;
 let errorSub: ReturnType<typeof purchaseErrorListener> | null = null;
 let pendingPurchase: PurchaseCallback | null = null;
 let cachedProducts: Product[] = [];
+
+function cacheInAppProducts(items: ProductOrSubscription[] | null | undefined): Product[] {
+  return (items ?? []).filter((item): item is Product => item.type === 'in-app');
+}
 
 export type IapStatus = {
   connected: boolean;
@@ -146,7 +151,7 @@ export async function initIapService(): Promise<boolean> {
       await initConnection();
       connected = true;
       const products = await fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
-      cachedProducts = products ?? [];
+      cachedProducts = cacheInAppProducts(products);
       await processPendingPurchases();
       return true;
     } catch {
@@ -161,7 +166,18 @@ export async function initIapService(): Promise<boolean> {
 }
 
 export async function shutdownIapService(): Promise<void> {
-  if (!connected) return;
+  try {
+    updateSub?.remove();
+    errorSub?.remove();
+  } catch {
+    // ignore
+  }
+  updateSub = null;
+  errorSub = null;
+  if (!connected) {
+    cachedProducts = [];
+    return;
+  }
   try {
     await endConnection();
   } catch {
@@ -233,7 +249,7 @@ export async function refreshStoreProducts(): Promise<Product[]> {
   if (!connected) return cachedProducts;
   try {
     const products = await fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
-    cachedProducts = products ?? [];
+    cachedProducts = cacheInAppProducts(products);
   } catch {
     // keep previous cache
   }

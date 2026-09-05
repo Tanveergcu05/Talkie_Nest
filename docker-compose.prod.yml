@@ -30,14 +30,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env.production
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     command: >
-      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
-        exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD";
-      else
-        exec redis-server --appendonly yes;
-      fi'
+      sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}
     volumes:
       - redisdata:/data
     healthcheck:
@@ -54,7 +50,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - '${APP_PORT:-3000}:3000'
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
     env_file:
       - .env.production
     environment:
