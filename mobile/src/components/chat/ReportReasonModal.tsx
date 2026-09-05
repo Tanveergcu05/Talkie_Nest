@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, ActivityIndicator, ScrollView,
 } from 'react-native';

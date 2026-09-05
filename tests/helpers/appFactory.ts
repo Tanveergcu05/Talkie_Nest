@@ -10,7 +10,7 @@ import { setUseMemoryStoreForTests } from '../../server/store/memory.js';
 import { markServerReady } from '../../server/logging/startup.js';
 import { requestApp, type HttpResponse } from './http.js';
 
-/** Valid password for TalkieNest policy (8–12 alphanumeric with letters + digits). */
+/** Valid password for TalkieNest policy (8–72 chars with letters + digits). */
 export const TEST_PASSWORD = 'Pass1234';
 
 export function createAppChecker(): Express {

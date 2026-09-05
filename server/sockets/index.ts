@@ -8,6 +8,8 @@ import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import * as pushService from '../services/pushService.js';
 import { getUserRowById } from '../services/authService.js';
+import { getRedis, KEYS } from '../redis/client.js';
+import { useMemoryStore } from '../store/memory.js';
 import {
   AuthedSocket,
   logSocketAuthFailure,
@@ -17,10 +19,13 @@ import {
 } from './socketLogger.js';
 
 const roomTimers = new Map<string, ReturnType<typeof setInterval>>();
-const roomSeconds = new Map<string, number>();
-const agreeState = new Map<string, Set<string>>();
-/** Throttle invite spam per user */
+const roomDeadlineMs = new Map<string, number>();
+const roomGraceUntilMs = new Map<string, number>();
+const roomExtensionCount = new Map<string, number>();
 const lastInviteAt = new Map<string, number>();
+const TIMER_GRACE_MS = 20_000;
+const EXTENSION_SECONDS = 300;
+const MAX_EXTENSIONS = 2;
 
 function inboxPreview(text: string, type?: string, mediaType?: string): string {
   if (type === 'image' || mediaType === 'image') return '📷 Photo';
@@ -32,6 +37,26 @@ function inboxPreview(text: string, type?: string, mediaType?: string): string {
 }
 
 const BLOCKED_MESSAGE_ERROR = 'You cannot message this user';
+
+async function rejectIfRestricted(socket: AuthedSocket, userId: string): Promise<boolean> {
+  if (await isUserFlagged(userId)) {
+    socket.emit('account_restricted', { message: ACCOUNT_RESTRICTED_MESSAGE });
+    socket.disconnect(true);
+    return true;
+  }
+  return false;
+}
+
+async function canSendInvite(userId: string): Promise<boolean> {
+  if (useMemoryStore) {
+    const last = lastInviteAt.get(userId) ?? 0;
+    if (Date.now() - last < 8000) return false;
+    lastInviteAt.set(userId, Date.now());
+    return true;
+  }
+  const ok = await getRedis().set(KEYS.inviteAt(userId), '1', 'EX', 8, 'NX');
+  return ok === 'OK';
+}
 
 async function rejectIfMessagingBlocked(
   socket: AuthedSocket,
@@ -105,33 +130,118 @@ async function notifyPeerInbox(
   }
 }
 
-function clearRoomTimer(roomId: string) {
+function stopRoomInterval(roomId: string) {
   const t = roomTimers.get(roomId);
   if (t) clearInterval(t);
   roomTimers.delete(roomId);
-  roomSeconds.delete(roomId);
-  agreeState.delete(roomId);
+}
+
+function clearRoomTimer(roomId: string) {
+  stopRoomInterval(roomId);
+  roomDeadlineMs.delete(roomId);
+  roomGraceUntilMs.delete(roomId);
+  roomExtensionCount.delete(roomId);
+  if (!useMemoryStore) {
+    const redis = getRedis();
+    void redis.del(KEYS.roomDeadline(roomId), KEYS.roomGrace(roomId), KEYS.roomExt(roomId), KEYS.roomWiped(roomId));
+  }
+}
+
+async function setRoomDeadline(roomId: string, deadlineMs: number): Promise<void> {
+  roomDeadlineMs.set(roomId, deadlineMs);
+  if (useMemoryStore) return;
+  const ttl = Math.max(60, Math.ceil((deadlineMs - Date.now()) / 1000) + 120);
+  await getRedis().set(KEYS.roomDeadline(roomId), String(deadlineMs), 'EX', ttl);
+}
+
+async function getRoomDeadline(roomId: string): Promise<number | null> {
+  if (!useMemoryStore) {
+    const raw = await getRedis().get(KEYS.roomDeadline(roomId));
+    if (raw) return Number(raw);
+  }
+  return roomDeadlineMs.get(roomId) ?? null;
+}
+
+async function getSecondsLeft(roomId: string): Promise<number> {
+  const deadline = await getRoomDeadline(roomId);
+  if (!deadline) return env.matchWindowSeconds;
+  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+}
+
+async function getExtensionCount(roomId: string): Promise<number> {
+  if (!useMemoryStore) {
+    const raw = await getRedis().get(KEYS.roomExt(roomId));
+    if (raw) return Number(raw) || 0;
+  }
+  return roomExtensionCount.get(roomId) ?? 0;
+}
+
+async function setExtensionCount(roomId: string, count: number): Promise<void> {
+  roomExtensionCount.set(roomId, count);
+  if (!useMemoryStore) {
+    await getRedis().set(KEYS.roomExt(roomId), String(count), 'EX', 86400);
+  }
+}
+
+async function tryClaimWipe(roomId: string): Promise<boolean> {
+  if (useMemoryStore) {
+    if (roomGraceUntilMs.has(`wiped:${roomId}`)) return false;
+    roomGraceUntilMs.set(`wiped:${roomId}`, 1);
+    return true;
+  }
+  const ok = await getRedis().set(KEYS.roomWiped(roomId), '1', 'EX', 120, 'NX');
+  return ok === 'OK';
+}
+
+async function extendRoomTimer(roomId: string, extraSeconds: number): Promise<{ ok: boolean; secondsLeft: number; error?: string }> {
+  const count = await getExtensionCount(roomId);
+  if (count >= MAX_EXTENSIONS) {
+    return { ok: false, secondsLeft: await getSecondsLeft(roomId), error: 'No more extensions left' };
+  }
+  const now = Date.now();
+  const current = await getRoomDeadline(roomId);
+  const base = current && current > now ? current : now;
+  await setRoomDeadline(roomId, base + extraSeconds * 1000);
+  await setExtensionCount(roomId, count + 1);
+  roomGraceUntilMs.delete(roomId);
+  if (!useMemoryStore) await getRedis().del(KEYS.roomGrace(roomId));
+  return { ok: true, secondsLeft: await getSecondsLeft(roomId) };
 }
 
 function startRoomTimer(io: Server, roomId: string) {
-  clearRoomTimer(roomId);
-  let seconds = env.matchWindowSeconds;
-  roomSeconds.set(roomId, seconds);
+  stopRoomInterval(roomId);
+  void setRoomDeadline(roomId, Date.now() + env.matchWindowSeconds * 1000);
 
   const interval = setInterval(async () => {
-    seconds -= 1;
-    roomSeconds.set(roomId, seconds);
+    const seconds = await getSecondsLeft(roomId);
     io.to(roomId).emit('timer_tick', { secondsLeft: seconds });
 
-    if (seconds <= 0) {
-      clearRoomTimer(roomId);
-      const chat = await chatService.getChatByRoom(roomId);
-      if (chat && !chat.is_locked) {
-        await chatService.wipeChat(chat.id, roomId);
-        io.to(roomId).emit('session_wiped', { reason: 'timeout' });
-        if (chat.user_a_id) await freeUser(io, chat.user_a_id);
-        if (chat.user_b_id) await freeUser(io, chat.user_b_id);
+    if (seconds > 0) return;
+
+    let graceUntil = roomGraceUntilMs.get(roomId) ?? 0;
+    if (!useMemoryStore) {
+      const raw = await getRedis().get(KEYS.roomGrace(roomId));
+      if (raw) graceUntil = Number(raw);
+    }
+    if (!graceUntil) {
+      graceUntil = Date.now() + TIMER_GRACE_MS;
+      roomGraceUntilMs.set(roomId, graceUntil);
+      if (!useMemoryStore) {
+        await getRedis().set(KEYS.roomGrace(roomId), String(graceUntil), 'PX', TIMER_GRACE_MS + 1000);
       }
+      io.to(roomId).emit('timer_expired', { graceSeconds: Math.ceil(TIMER_GRACE_MS / 1000) });
+      return;
+    }
+    if (Date.now() < graceUntil) return;
+
+    clearRoomTimer(roomId);
+    if (!(await tryClaimWipe(roomId))) return;
+    const chat = await chatService.getChatByRoom(roomId);
+    if (chat && !chat.is_locked) {
+      await chatService.wipeChat(chat.id, roomId);
+      io.to(roomId).emit('session_wiped', { reason: 'timeout' });
+      if (chat.user_a_id) await freeUser(io, chat.user_a_id);
+      if (chat.user_b_id) await freeUser(io, chat.user_b_id);
     }
   }, 1000);
 
@@ -152,16 +262,13 @@ async function sendChatInvites(io: Server, exceptUserId?: string) {
   const freeIds = await matchService.getFreeUserIds();
   if (freeIds.length < 2) return;
 
-  const now = Date.now();
   for (const id of freeIds) {
     if (exceptUserId && id === exceptUserId) continue;
-    const last = lastInviteAt.get(id) ?? 0;
-    if (now - last < 8000) continue; // throttle 8s
+    if (!(await canSendInvite(id))) continue;
 
     const sid = await matchService.getSocketId(id);
     if (!sid || sid === 'http-poll') continue;
 
-    lastInviteAt.set(id, now);
     io.to(sid).emit('chat_invite', {
       message: 'A user is online and wants to chat',
       freeCount: freeIds.length,
@@ -202,6 +309,9 @@ async function freeUser(io: Server, userId: string) {
         freeCount: freeIds.length,
       });
       lastInviteAt.set(userId, Date.now());
+      if (!useMemoryStore) {
+        void getRedis().set(KEYS.inviteAt(userId), '1', 'EX', 8);
+      }
     }
   }
   await broadcastPresence(io);
@@ -375,6 +485,7 @@ export function setupSockets(io: Server): void {
     }));
 
     socket.on('join_room', safeSocketHandler(socket, 'join_room', async ({ roomId }: { roomId: string }) => {
+      if (await rejectIfRestricted(socket, userId)) return;
       if (!roomId || typeof roomId !== 'string') {
         socket.emit('error_message', { error: 'Invalid room' });
         return;
@@ -407,7 +518,7 @@ export function setupSockets(io: Server): void {
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
         });
       } else {
-        const secs = roomSeconds.get(roomId) ?? env.matchWindowSeconds;
+        const secs = await getSecondsLeft(roomId);
         socket.emit('timer_tick', { secondsLeft: secs });
       }
 
@@ -425,6 +536,7 @@ export function setupSockets(io: Server): void {
       replyTo?: { id: string; text: string; sender?: 'user' | 'matched' };
       clientTempId?: string;
     }) => {
+      if (await rejectIfRestricted(socket, userId)) return;
       const tempId = typeof clientTempId === 'string' ? clientTempId.slice(0, 80) : undefined;
       if (!text?.trim() || /\d/.test(text)) {
         socket.emit('error_message', { error: 'Digits blocked or empty message', clientTempId: tempId });
@@ -496,6 +608,7 @@ export function setupSockets(io: Server): void {
     }));
 
     socket.on('decision', safeSocketHandler(socket, 'decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {
+      if (await rejectIfRestricted(socket, userId)) return;
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) return;
       if (!chatService.isChatParticipant(chat, userId)) {
@@ -533,6 +646,7 @@ export function setupSockets(io: Server): void {
     }));
 
     socket.on('send_gift', safeSocketHandler(socket, 'send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
+      if (await rejectIfRestricted(socket, userId)) return;
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat || chat.mode !== 'p2p') {
         socket.emit('error_message', { error: 'Gift could not be sent right now. Please try again.' });
@@ -569,7 +683,13 @@ export function setupSockets(io: Server): void {
     }));
 
     socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope, roomId }: { messageId: string; scope: 'me' | 'everyone'; roomId?: string }) => {
-      await chatService.deleteMessage(messageId, userId, scope);
+      if (await rejectIfRestricted(socket, userId)) return;
+      if (scope !== 'me' && scope !== 'everyone') return;
+      const ok = await chatService.deleteMessage(messageId, userId, scope);
+      if (!ok) {
+        socket.emit('error_message', { error: 'Cannot delete that message' });
+        return;
+      }
       socket.emit('message_deleted', { messageId, scope });
       const targetRoom = roomId || socket.roomId;
       if (scope === 'everyone' && targetRoom) {
@@ -578,9 +698,31 @@ export function setupSockets(io: Server): void {
     }));
 
     socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId, roomId }: { messageId: string; roomId?: string }) => {
-      await chatService.markViewOnceRead(messageId);
+      if (await rejectIfRestricted(socket, userId)) return;
+      const ok = await chatService.markViewOnceRead(messageId, userId);
+      if (!ok) return;
       const targetRoom = roomId || socket.roomId;
       if (targetRoom) socket.to(targetRoom).emit('view_once_opened', { messageId });
+    }));
+
+    socket.on('extend_timer', safeSocketHandler(socket, 'extend_timer', async ({ roomId }: { roomId: string }) => {
+      if (await rejectIfRestricted(socket, userId)) return;
+      if (!roomId || typeof roomId !== 'string') return;
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat || chat.is_locked || !chatService.isChatParticipant(chat, userId)) {
+        socket.emit('error_message', { error: 'Cannot extend this chat' });
+        return;
+      }
+      const result = await extendRoomTimer(roomId, EXTENSION_SECONDS);
+      if (!result.ok) {
+        socket.emit('error_message', { error: result.error || 'Could not extend timer' });
+        return;
+      }
+      io.to(roomId).emit('timer_extended', {
+        secondsLeft: result.secondsLeft,
+        extraSeconds: EXTENSION_SECONDS,
+      });
+      io.to(roomId).emit('timer_tick', { secondsLeft: result.secondsLeft });
     }));
 
     socket.on('disconnect', safeSocketHandler(socket, 'disconnect', async (reason: string) => {

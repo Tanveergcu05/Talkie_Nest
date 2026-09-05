@@ -11,11 +11,12 @@ describe('validatePassword', () => {
   });
 
   it('returns error when password is too long', () => {
-    expect(validatePassword('abcdefghijklm1')).toBe('Password can be at most 12 characters');
+    const long = `A1${'x'.repeat(71)}`;
+    expect(validatePassword(long)).toBe('Password can be at most 72 characters');
   });
 
-  it('returns error when password has special characters', () => {
-    expect(validatePassword('pass@word1')).toBe('Password may only contain English letters and numbers');
+  it('allows special characters when letters and numbers are mixed', () => {
+    expect(validatePassword('pass@word1')).toBeNull();
   });
 
   it('returns error when password has only letters', () => {
@@ -30,8 +31,8 @@ describe('validatePassword', () => {
     expect(validatePassword('pass1234')).toBeNull();
   });
 
-  it('accepts valid 12-character alphanumeric password', () => {
-    expect(validatePassword('password1234')).toBeNull();
+  it('accepts a 20-character password with symbols', () => {
+    expect(validatePassword('Password1234!@#abc')).toBeNull();
   });
 
   it('accepts valid mixed password in middle range', () => {
@@ -39,6 +40,6 @@ describe('validatePassword', () => {
   });
 
   it('exports PASSWORD_POLICY_HINT constant', () => {
-    expect(PASSWORD_POLICY_HINT).toContain('8–12 characters');
+    expect(PASSWORD_POLICY_HINT).toContain('8–72 characters');
   });
 });

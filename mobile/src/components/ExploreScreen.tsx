@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+﻿import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 import {
 
@@ -141,8 +141,6 @@ export default function ExploreScreen({
 
   const [coins, setCoins] = useState(userProfile.coinsBalance ?? 0);
 
-  const [hasPurchased, setHasPurchased] = useState(userProfile.hasPurchasedCoins ?? false);
-
   const [welcomeBonusClaimed, setWelcomeBonusClaimed] = useState(userProfile.welcomeBonusClaimed ?? false);
 
   const [showCoinsScreen, setShowCoinsScreen] = useState(false);
@@ -276,8 +274,6 @@ export default function ExploreScreen({
       const wallet = await getCoinWallet();
 
       setCoins(wallet.balance);
-
-      setHasPurchased(wallet.hasPurchased);
 
       setWelcomeBonusClaimed(wallet.welcomeBonusClaimed);
 
@@ -692,13 +688,6 @@ export default function ExploreScreen({
 
   };
 
-  const goTab = (tab: Tab) => {
-    setActiveTab(tab);
-    closeSidebar();
-  };
-
-
-
   const nameChangeDaysLeft = userProfile.displayNameChangeDaysLeft ?? 0;
   const canChangeDisplayName = nameChangeDaysLeft <= 0;
 
@@ -1040,7 +1029,6 @@ export default function ExploreScreen({
 
         onWalletUpdate={(w) => {
           setCoins(w.balance);
-          setHasPurchased(w.hasPurchased);
           setWelcomeBonusClaimed(w.welcomeBonusClaimed);
         }}
 

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Heart, ArrowLeft, MoreVertical, Plus, Camera, Send, X, Shield, Eye, Lock, Check, Trash2, ShieldAlert, Coins, Sparkles, Mic, MapPin, Gift, Gamepad2, Volume2 } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Heart, ArrowLeft, MoreVertical, Plus, Camera, Send, X, Shield, Eye, Lock, Trash2, ShieldAlert, Coins, Sparkles, Mic, MapPin, Gift, Gamepad2, Volume2 } from "lucide-react";
 import { ChatMessage, MatchedFriend, UserProfile } from "../types";
 
 interface ChatScreenProps {
@@ -9,12 +9,12 @@ interface ChatScreenProps {
   onSkip: () => void;
 }
 
-export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip }: ChatScreenProps) {
+export default function ChatScreen({ matchedFriend, onExit, onSkip }: ChatScreenProps) {
   // Timer state
   const [secondsLeft, setSecondsLeft] = useState<number>(90);
   const [isSafeZone, setIsSafeZone] = useState<boolean>(false);
   const [isEncrypting, setIsEncrypting] = useState<boolean>(false);
-  const [inputText, setInputText] = useState<string>(prev => "");
+  const [inputText, setInputText] = useState("");
   const [showViewOnceModal, setShowViewOnceModal] = useState<boolean>(false);
   const [viewOnceStatus, setViewOnceStatus] = useState<"unread" | "opened">("unread");
   const [modalTimer, setModalTimer] = useState<number>(5);

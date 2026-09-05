@@ -82,8 +82,8 @@ export default ({ config }: ConfigContext) => ({
     [
       'react-native-google-mobile-ads',
       {
-        androidAppId: 'ca-app-pub-5878879886685002~8434408222',
-        iosAppId: 'ca-app-pub-5878879886685002~8434408222',
+        androidAppId: process.env.EXPO_PUBLIC_ADMOB_ANDROID_APP_ID || 'ca-app-pub-5878879886685002~8434408222',
+        iosAppId: process.env.EXPO_PUBLIC_ADMOB_IOS_APP_ID || 'ca-app-pub-3940256099942544~1458002511',
       },
     ],
     'expo-sharing',

@@ -14,12 +14,17 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
-    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body;
+    const name = typeof fullName === 'string' && fullName.trim()
+      ? fullName.trim()
+      : (typeof displayName === 'string' ? displayName.trim() : '');
+    if (!name) return res.status(400).json({ error: 'fullName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
+    const ageNum = Number(age);
+    if (!Number.isFinite(ageNum)) return res.status(400).json({ error: 'Age is required' });
     const result = await authService.registerUser({
-      fullName,
-      age: age || 24,
+      fullName: name,
+      age: ageNum,
       gender: gender || 'Non-binary',
       interests: interests || ['Travel', 'Coffee'],
       password,
@@ -29,7 +34,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
+    const isClientError = /password|talkie id|already taken|must be|required|use only|age/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
@@ -47,7 +52,7 @@ router.post('/login', authRateLimiter, async (req, res) => {
     if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
       return res.status(403).json({ error: msg, restricted: true });
     }
-    res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
+    res.status(msg.includes('Invalid') || msg.includes('Password') || msg.includes('credentials') ? 401 : 500).json({ error: msg });
   }
 });
 

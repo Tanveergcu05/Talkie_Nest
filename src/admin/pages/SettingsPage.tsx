@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save, Shield, Smartphone } from 'lucide-react';
 import { adminApi } from '../api';
 import type { AdminAppConfig } from '../types';

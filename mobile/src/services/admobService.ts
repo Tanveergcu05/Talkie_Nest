@@ -78,8 +78,17 @@ export function showRewardedAd(): Promise<RewardedAdResult> {
       const finish = (result: RewardedAdResult) => {
         if (settled) return;
         settled = true;
+        clearTimeout(loadTimer);
         resolve(result);
       };
+
+      const loadTimer = setTimeout(() => {
+        finish({
+          ok: false,
+          reason: 'error',
+          message: 'Ad timed out. Try again.',
+        });
+      }, 20_000);
 
       try {
         const rewarded = ads.RewardedAd.createForAdRequest(AD_UNIT_REWARDED, {

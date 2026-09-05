@@ -70,6 +70,11 @@ export const env = {
    * dev = log code to server console
    */
   otpProvider: (process.env.OTP_PROVIDER || 'firebase').trim().toLowerCase() as 'firebase' | 'twilio' | 'dev',
+  /**
+   * Production ad-reward claims are disabled unless this is true (staging only).
+   * Real credits must come from AdMob SSV.
+   */
+  admobAllowClientReward: process.env.ADMOB_ALLOW_CLIENT_REWARD === 'true',
   /** Firebase Admin SDK service account JSON path (phone OTP token verify). */
   firebaseServiceAccountPath: (process.env.FIREBASE_SERVICE_ACCOUNT_PATH || 'mobile/store/fcm-service-account.json').trim(),
   /** Pino log level: trace | debug | info | warn | error | fatal */
@@ -83,15 +88,48 @@ export const env = {
 requireProductionSecret('JWT_SECRET', env.jwtSecret, 32);
 requireProductionSecret('ADMIN_KEY', env.adminKey, 16);
 
+if (env.nodeEnv === 'production' && env.otpProvider === 'dev') {
+  throw new Error('OTP_PROVIDER=dev is not allowed in production');
+}
+
 if (env.nodeEnv === 'production' && !env.corsOrigin.trim()) {
   throw new Error('CORS_ORIGIN must be set to one or more allowed origins in production');
 }
 
-export function getCorsOrigins(): string[] | true {
-  if (env.nodeEnv !== 'production') return true;
-  const origins = env.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
-  if (origins.length === 0) {
-    throw new Error('CORS_ORIGIN must include at least one origin in production');
+function isLocalDevOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    return false;
+  } catch {
+    return false;
   }
-  return origins;
+}
+
+export type CorsOriginOption = string[] | ((
+  origin: string | undefined,
+  callback: (err: Error | null, allow?: boolean) => void,
+) => void);
+
+export function getCorsOrigins(): CorsOriginOption {
+  if (env.nodeEnv === 'production') {
+    const origins = env.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+    if (origins.length === 0) {
+      throw new Error('CORS_ORIGIN must include at least one origin in production');
+    }
+    return origins;
+  }
+  if (env.corsOrigin.trim()) {
+    return env.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+  }
+  return (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (isLocalDevOrigin(origin)) return callback(null, true);
+    callback(new Error('CORS origin not allowed'));
+  };
 }

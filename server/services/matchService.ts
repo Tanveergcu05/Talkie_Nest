@@ -267,17 +267,28 @@ export async function getMatchResult(userId: string): Promise<MatchResult | null
   return JSON.parse(raw) as MatchResult;
 }
 
+const LEAVE_QUEUE_LUA = `
+local key = KEYS[1]
+local needle = '"userId":"' .. ARGV[1] .. '"'
+local items = redis.call('LRANGE', key, 0, -1)
+local kept = {}
+for i = 1, #items do
+  if not string.find(items[i], needle, 1, true) then
+    table.insert(kept, items[i])
+  end
+end
+redis.call('DEL', key)
+for i = 1, #kept do
+  redis.call('RPUSH', key, kept[i])
+end
+return #items - #kept
+`;
+
 export async function leaveQueue(userId: string): Promise<void> {
   if (useMemoryStore) { memoryStore.leaveQueue(userId); return; }
   const redis = getRedis();
   await redis.del(KEYS.queueWait(userId));
-  // Remove from queue - scan and filter
-  const items = await redis.lrange(KEYS.matchQueue, 0, -1);
-  await redis.del(KEYS.matchQueue);
-  for (const item of items) {
-    const parsed = JSON.parse(item) as { userId: string };
-    if (parsed.userId !== userId) await redis.lpush(KEYS.matchQueue, item);
-  }
+  await redis.eval(LEAVE_QUEUE_LUA, 1, KEYS.matchQueue, userId);
 }
 
 export async function getOnlineCount(): Promise<number> {

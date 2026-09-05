@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
 import { X } from 'lucide-react-native';
 import { ChatMessage } from '../../types';

@@ -23,7 +23,7 @@ describe('validateProductionQa (Phase 10)', () => {
     const { ok, errors } = validateProductionQa({
       root: process.cwd(),
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'scripts/production-dry-run.sh' || rel === 'scripts/production-dry-run.ps1') {
           return '# dry run without phase 10 step';
         }
@@ -38,7 +38,7 @@ describe('validateProductionQa (Phase 10)', () => {
     const { ok, errors } = validateProductionQa({
       root: process.cwd(),
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'scripts/smoke-test-production.mjs') return '// incomplete smoke';
         return null;
       },

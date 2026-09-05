@@ -78,7 +78,13 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
   const token = process.env.TWILIO_AUTH_TOKEN || '';
   const from = process.env.TWILIO_FROM_NUMBER || '';
 
-  if (sid && token && from) {
+  if (!sid || !token || !from) {
+    if (env.nodeEnv === 'production') {
+      throw new Error('SMS delivery is not configured.');
+    }
+    console.info(`[verification-otp] phone=${phone} code=${code}`);
+    return { delivered: false, channel: 'dev' };
+  }
     const body = new URLSearchParams({
       To: phone.startsWith('+') ? phone : `+${phone}`,
       From: from,
@@ -101,10 +107,6 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
       throw new Error(text || 'Could not send SMS. Try again.');
     }
     return { delivered: true, channel: 'sms' };
-  }
-
-  console.info(`[verification-otp] phone=${phone} code=${code}`);
-  return { delivered: false, channel: 'dev' };
 }
 
 async function setPendingPhone(userId: string, phone: string): Promise<void> {
@@ -202,7 +204,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
       provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
       phone,
       expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-      ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+      ...(env.nodeEnv !== 'production' && delivery.channel === 'dev' ? { devCode: code } : {}),
     };
   }
 
@@ -238,7 +240,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
     phone,
     expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-    ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+    ...(env.nodeEnv !== 'production' && delivery.channel === 'dev' ? { devCode: code } : {}),
   };
 }
 

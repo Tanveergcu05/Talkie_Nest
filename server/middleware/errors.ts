@@ -10,7 +10,7 @@ export function safeErrorMessage(err: unknown, fallback = 'Request failed'): str
 }
 
 export function isLikelyClientError(message: string): boolean {
-  return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted/i.test(message);
+  return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted|credentials|age /i.test(message);
 }
 
 function routeLog(req: Request | undefined) {
@@ -44,7 +44,9 @@ export function sendRouteError(
     });
   }
 
-  res.status(status).json({ error: message });
+  res.status(status).json({
+    error: env.nodeEnv === 'production' && status >= 500 ? fallback : message,
+  });
 }
 
 export function globalErrorHandler(

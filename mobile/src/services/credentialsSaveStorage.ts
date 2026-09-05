@@ -1,4 +1,4 @@
-/** Persist one-time credentials until the user confirms they saved them. */
+/** Persist Talkie ID + display name until the user confirms they saved them. Password stays in memory only. */
 
 type TokenStore = {
   getItemAsync: (key: string) => Promise<string | null>;
@@ -10,7 +10,6 @@ const KEY = 'talkienest_pending_credentials_v1';
 
 export type PendingCredentials = {
   talkieId: string;
-  password: string;
   displayName: string;
 };
 
@@ -42,16 +41,19 @@ function createStore(): TokenStore {
 const store = createStore();
 
 export async function savePendingCredentials(data: PendingCredentials): Promise<void> {
-  await store.setItemAsync(KEY, JSON.stringify(data));
+  await store.setItemAsync(KEY, JSON.stringify({
+    talkieId: data.talkieId,
+    displayName: data.displayName,
+  }));
 }
 
 export async function loadPendingCredentials(): Promise<PendingCredentials | null> {
   try {
     const raw = await store.getItemAsync(KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as PendingCredentials;
-    if (!parsed?.talkieId || !parsed?.password || !parsed?.displayName) return null;
-    return parsed;
+    const parsed = JSON.parse(raw) as PendingCredentials & { password?: string };
+    if (!parsed?.talkieId || !parsed?.displayName) return null;
+    return { talkieId: parsed.talkieId, displayName: parsed.displayName };
   } catch {
     return null;
   }

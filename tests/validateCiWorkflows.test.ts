@@ -21,7 +21,7 @@ validate-production-env.mjs
 `;
     const { ok, errors } = validateCiWorkflows({
       root: process.cwd(),
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === '.github/workflows/deploy.yml') return deploy;
         return null;
       },
@@ -46,7 +46,7 @@ redis:
 `;
     const { ok, errors } = validateCiWorkflows({
       root: process.cwd(),
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === '.github/workflows/ci.yml') return ci;
         return null;
       },
