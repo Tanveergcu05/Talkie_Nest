@@ -1,5 +1,7 @@
 # Phase 12 — CI/CD quality gate (+ final deployment validation)
-name: CIon:
+name: CI
+
+on:
   push:
     branches:
       - '**'

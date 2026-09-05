@@ -29,6 +29,9 @@ export function validateCiWorkflows(options = {}) {
   if (!pkg) errors.push('Missing package.json');
 
   if (ci) {
+    if (!/^on:/m.test(ci)) {
+      errors.push('ci.yml must declare a top-level on: trigger');
+    }
     if (!/node-version:\s*['"]22['"]/.test(ci)) {
       errors.push('ci.yml must use Node.js 22 (match package.json engines)');
     }
@@ -55,6 +58,9 @@ export function validateCiWorkflows(options = {}) {
     }
     if (!deploy.includes('smoke-test-production.mjs')) {
       errors.push('deploy.yml must run production smoke tests');
+    }
+    if (!deploy.includes('did not become healthy')) {
+      errors.push('deploy.yml docker smoke wait must fail if /health never becomes ready');
     }
     if (!deploy.includes('postgres:') || !deploy.includes('redis:')) {
       errors.push('deploy.yml quality gate must declare Postgres + Redis services');

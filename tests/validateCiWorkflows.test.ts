@@ -29,4 +29,29 @@ validate-production-env.mjs
     expect(ok).toBe(false);
     expect(errors.some((e) => e.includes('--env-file .env.production'))).toBe(true);
   });
+
+  it('fails when ci.yml is missing a top-level on: trigger', () => {
+    const ci = `# fake
+name: CIon:
+node-version: '22'
+validate:audit
+verify:prod-bundle
+verify:boot
+validate:ship
+validate:qa
+validate:dry-run
+validate:deploy
+postgres:
+redis:
+`;
+    const { ok, errors } = validateCiWorkflows({
+      root: process.cwd(),
+      readOverride: (rel) => {
+        if (rel === '.github/workflows/ci.yml') return ci;
+        return null;
+      },
+    });
+    expect(ok).toBe(false);
+    expect(errors.some((e) => e.includes('top-level on: trigger'))).toBe(true);
+  });
 });

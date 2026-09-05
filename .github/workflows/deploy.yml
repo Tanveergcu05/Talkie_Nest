@@ -131,19 +131,27 @@ jobs:
       - name: Build and start production stack
         run: |
           docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+          ready=0
           for i in $(seq 1 45); do
             if curl -sf http://localhost:3000/health >/tmp/tn-health.json; then
               cat /tmp/tn-health.json
-              node -e "
+              if node -e "
                 const h = JSON.parse(require('fs').readFileSync('/tmp/tn-health.json','utf8'));
                 if (!h.healthy) process.exit(1);
                 if (h.checks?.database !== 'ok' || h.checks?.redis !== 'ok') process.exit(1);
                 if (h.checks?.socketAdapter !== 'redis') process.exit(1);
-              "
-              break
+              "; then
+                ready=1
+                break
+              fi
             fi
             sleep 2
           done
+          if [ "$ready" != "1" ]; then
+            echo "Production stack did not become healthy within 90s"
+            docker compose --env-file .env.production -f docker-compose.prod.yml logs
+            exit 1
+          fi
 
       - name: Run production smoke tests
         run: node scripts/smoke-test-production.mjs --url http://localhost:3000
