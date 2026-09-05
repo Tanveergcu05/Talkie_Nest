@@ -7,7 +7,9 @@ import {
   type JourneyServer,
 } from '../helpers/journeyServer.js';
 import { createMobileClient } from '../helpers/mobileClient.js';
-import { toUserMessage, USER_ERROR } from '../../mobile/src/utils/userFacingError.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { toUserMessage, USER_ERROR } from '../helpers/userFacingError.js';
 import { validatePassword } from '../../server/utils/passwordPolicy.js';
 
 describe('HTTP integration journeys and client contracts', () => {
@@ -237,6 +239,18 @@ describe('HTTP integration journeys and client contracts', () => {
 });
 
 describe('client error mapping (mobile toUserMessage)', () => {
+  it('keeps the root-test helper identical to mobile/src/utils/userFacingError.ts', () => {
+    const mobile = readFileSync(
+      path.resolve('mobile/src/utils/userFacingError.ts'),
+      'utf8',
+    );
+    const helper = readFileSync(
+      path.resolve('tests/helpers/userFacingError.ts'),
+      'utf8',
+    );
+    expect(helper).toBe(mobile);
+  });
+
   it('keeps digit-block and room errors visible instead of generic copy', () => {
     expect(toUserMessage('Digits blocked or empty message')).toMatch(/digit/i);
     expect(toUserMessage('Not authorized for this room')).toMatch(/authorized/i);

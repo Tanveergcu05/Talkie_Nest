@@ -29,7 +29,6 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "tests/**/*.ts",
-    "mobile/src/utils/userFacingError.ts",
     "vitest.config.ts"
   ],
   "exclude": [
