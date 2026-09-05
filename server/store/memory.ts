@@ -90,6 +90,25 @@ export interface MemChat {
   ai_peer_persona_id?: string;
 }
 
+export interface MemPeerProfile {
+  id: string;
+  name: string;
+  age: number;
+  gender: string;
+  interests: string[];
+  displayId: string;
+  isVerified?: boolean;
+  avatarUri?: string;
+}
+
+export interface MemMatchResult {
+  roomId: string;
+  chatId: string;
+  mode: 'p2p' | 'ai_test';
+  peer: MemPeerProfile;
+  expiresAt: string;
+}
+
 export interface MemMessage {
   id: string;
   chat_id: string;
@@ -477,7 +496,7 @@ export const memoryStore = {
     return { ok: true as const, balance: from.coins_balance, receiverBalance: to.coins_balance };
   },
 
-  joinQueue(userId: string, socketId: string) {
+  joinQueue(userId: string, socketId: string): MemMatchResult | null {
     onlineUsers.add(userId);
     busyUsers.delete(userId);
     if (socketId && socketId !== 'http-poll') {
@@ -490,7 +509,7 @@ export const memoryStore = {
     const pending = matchResults.get(userId);
     if (pending) {
       matchResults.delete(userId);
-      return JSON.parse(pending);
+      return JSON.parse(pending) as MemMatchResult;
     }
 
     if (!matchQueue.includes(userId)) {
@@ -525,7 +544,7 @@ export const memoryStore = {
       const raw = matchResults.get(userId);
       if (raw) {
         matchResults.delete(userId);
-        return JSON.parse(raw);
+        return JSON.parse(raw) as MemMatchResult;
       }
       break;
     }
@@ -545,7 +564,7 @@ export const memoryStore = {
 
 
 
-  createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser) {
+  createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser): MemMatchResult {
     const room_id = generateRoomId();
     const id = randomUUID();
     const expires_at = new Date(Date.now() + 90000).toISOString();
@@ -569,7 +588,7 @@ export const memoryStore = {
     return resultA;
   },
 
-  tryAiFallback(userId: string) {
+  tryAiFallback(userId: string): MemMatchResult | null {
     if (!env.aiFallbackEnabled) return null;
     const user = users.get(userId);
     if (!user) return null;

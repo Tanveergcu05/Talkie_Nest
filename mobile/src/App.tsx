@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   SafeAreaProvider, SafeAreaView,
 } from 'react-native-safe-area-context';
@@ -923,8 +923,6 @@ function TalkieNestAppInner() {
     </>
   );
 }
-
-const styles = StyleSheet.create({});
 
 const inviteStyles = StyleSheet.create({
   overlay: {

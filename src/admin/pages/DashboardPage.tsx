@@ -1,4 +1,3 @@
-import React from 'react';
 import { Users, Wifi, MessageSquare, Flag, AlertTriangle, MessagesSquare, ShieldCheck } from 'lucide-react';
 import { StatCard } from '../components/AdminLayout';
 import type { AdminStats } from '../types';

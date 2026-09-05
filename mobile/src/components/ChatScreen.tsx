@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, StatusBar, Pressable, TouchableOpacity,
   ScrollView, Keyboard, Platform, KeyboardEvent, Dimensions, BackHandler,
@@ -1369,7 +1369,7 @@ export default function ChatScreen({
     setShowReportModal(true);
   };
 
-  const submitReportWithReason = async (reasonId: ReportReasonId, reasonLabel: string) => {
+  const submitReportWithReason = async (_reasonId: ReportReasonId, reasonLabel: string) => {
     if (reportSubmitting) return;
     setReportSubmitting(true);
     try {

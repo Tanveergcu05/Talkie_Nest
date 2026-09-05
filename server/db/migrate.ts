@@ -69,14 +69,15 @@ async function columnExists(client: pg.PoolClient, tableName: string, columnName
 async function detectLegacyApplied(client: pg.PoolClient, filename: string): Promise<boolean> {
   switch (filename) {
     case '001_initial.sql':
-      return tableExists(client, 'users') && tableExists(client, 'messages');
+      // Must await: a Promise is always truthy, so `tableExists() && tableExists()` never checks both.
+      return (await tableExists(client, 'users')) && (await tableExists(client, 'messages'));
     case '002_coins_welcome.sql':
       return tableExists(client, 'coin_transactions');
     case '003_password.sql':
       return columnExists(client, 'users', 'password_hash');
     case '004_verification.sql':
-      return columnExists(client, 'users', 'is_verified')
-        && columnExists(client, 'users', 'verification_id_card');
+      return (await columnExists(client, 'users', 'is_verified'))
+        && (await columnExists(client, 'users', 'verification_id_card'));
     case '005_product_ready.sql':
       return tableExists(client, 'blocked_users');
     case '006_push_token.sql':

@@ -46,7 +46,7 @@ describe('validateMobileRelease (Phase 8)', () => {
     const { ok, errors } = validateMobileRelease({
       root: process.cwd(),
       easOnly: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'mobile/eas.json') return eas;
         return null;
       },

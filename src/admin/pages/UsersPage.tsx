@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ban, CheckCircle, Coins, MessageSquare, Search, ShieldCheck } from 'lucide-react';
 import { adminApi } from '../api';
 import { Badge, TableWrap, EmptyState, ConfirmDialog } from '../components/AdminLayout';

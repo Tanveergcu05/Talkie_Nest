@@ -121,7 +121,7 @@ router.post('/claim-welcome', authMiddleware, async (req, res) => {
     });
   }
   const wallet = await coinService.getWalletInfo(req.user!.id);
-  res.json({ balance: result.balance, ...wallet });
+  res.json(wallet);
 });
 
 router.get('/daily-reward', authMiddleware, async (req, res) => {

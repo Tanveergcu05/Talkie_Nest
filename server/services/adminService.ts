@@ -5,9 +5,7 @@ import * as matchService from './matchService.js';
 import { sendPushToUser } from './pushService.js';
 import {
   REPORT_BAN_DURATION_HOURS,
-  clearRestriction,
   restrictUser,
-  type RestrictionSource,
 } from './accountService.js';
 
 export interface AdminStats {

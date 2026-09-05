@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { AppScreen, UserProfile, MatchedFriend } from "./types";
 import PhoneContainer from "./components/PhoneContainer";
 import WelcomeScreen from "./components/WelcomeScreen";

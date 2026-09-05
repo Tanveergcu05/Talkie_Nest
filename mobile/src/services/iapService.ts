@@ -15,7 +15,7 @@ import {
   ErrorCode,
 } from 'react-native-iap';
 import { COIN_PRODUCT_IDS, type CoinProductId } from '../constants/products';
-import { verifyPurchase, type CoinWalletInfo, type VerifyPurchaseResult } from './coinsApi';
+import { verifyPurchase, type VerifyPurchaseResult } from './coinsApi';
 
 type PurchaseCallback = {
   resolve: (result: VerifyPurchaseResult) => void;

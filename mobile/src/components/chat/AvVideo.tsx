@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { useVideoPlayer, VideoView, VideoContentFit } from 'expo-video';
 import { Play } from 'lucide-react-native';

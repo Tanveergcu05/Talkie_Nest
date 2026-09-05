@@ -1,4 +1,3 @@
-import React from 'react';
 import TalkieNestApp from './src/App';
 import ErrorBoundary from './src/components/ErrorBoundary';
 

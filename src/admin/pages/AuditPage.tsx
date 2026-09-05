@@ -1,4 +1,3 @@
-import React from 'react';
 import { Badge, TableWrap, EmptyState } from '../components/AdminLayout';
 import type { AdminAuditEntry } from '../types';
 

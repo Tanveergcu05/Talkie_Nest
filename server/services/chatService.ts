@@ -2,8 +2,7 @@ import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { generateAiReply } from './aiFallbackService.js';
 import { getUserRowById } from './authService.js';
-import { getGenderSuffix } from '../utils/ids.js';
-import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { memoryStore, useMemoryStore, type MemChat } from '../store/memory.js';
 import {
   REPORT_AUTO_FLAG_THRESHOLD,
   REPORT_BAN_DURATION_HOURS,
@@ -46,19 +45,14 @@ function mediaTypeFromRow(contentType: string): MessagePayload['mediaType'] {
   return undefined;
 }
 
-export async function getChatByRoom(roomId: string) {
-  if (useMemoryStore) return memoryStore.getChat(roomId) as Awaited<ReturnType<typeof getChatByRoom>> | null;
-  const result = await query<{
-    id: string;
-    room_id: string;
-    user_a_id: string;
-    user_b_id: string | null;
-    is_locked: boolean;
-    mode: string;
-    expires_at: string;
-    user_a_agreed: boolean;
-    user_b_agreed: boolean;
-  }>('SELECT * FROM chats WHERE room_id = $1', [roomId]);
+export type ChatRecord = Pick<
+  MemChat,
+  'id' | 'room_id' | 'user_a_id' | 'user_b_id' | 'is_locked' | 'mode' | 'expires_at' | 'user_a_agreed' | 'user_b_agreed'
+>;
+
+export async function getChatByRoom(roomId: string): Promise<ChatRecord | null> {
+  if (useMemoryStore) return memoryStore.getChat(roomId);
+  const result = await query<ChatRecord>('SELECT * FROM chats WHERE room_id = $1', [roomId]);
   return result.rows[0] || null;
 }
 

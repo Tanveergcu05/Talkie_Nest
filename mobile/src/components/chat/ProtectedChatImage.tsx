@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, Image, Pressable, StyleSheet, ImageStyle, StyleProp, ViewStyle } from 'react-native';
 
 interface Props {

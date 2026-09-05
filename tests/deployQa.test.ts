@@ -23,7 +23,7 @@ describe('validateDeployQa (Phase 12)', () => {
     const { ok, errors } = validateDeployQa({
       root: process.cwd(),
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'scripts/production-dry-run.sh' || rel === 'scripts/production-dry-run.ps1') {
           return '# dry run without phase 12 step';
         }
@@ -38,7 +38,7 @@ describe('validateDeployQa (Phase 12)', () => {
     const { ok, errors } = validateDeployQa({
       root: process.cwd(),
       skipManifest: true,
-      readOverride: (rel) => {
+      readOverride: (rel: string) => {
         if (rel === 'scripts/deploy-production.sh') return '# deploy without smoke';
         return null;
       },
