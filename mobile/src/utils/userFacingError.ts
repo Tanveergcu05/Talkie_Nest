@@ -10,7 +10,7 @@ const CONNECTION_RE =
   /cannot reach|network request failed|failed to fetch|econnrefused|etimedout|enotfound|socket connect|timeout|offline|no internet/i;
 
 const TECHNICAL_RE =
-  /server|npm run|expo_public|localhost|127\.0\.0\.1|usb|wi-?fi|eas secret|internal server|sql|stack|status code|http\/|unauthorized|forbidden|bad gateway|request failed|not authorized for this room|invalid room|digits blocked|roomid required|production api url|pc terminal/i;
+  /server|npm run|expo_public|localhost|127\.0\.0\.1|usb|wi-?fi|eas secret|internal server|sql|stack|status code|http\/|unauthorized|forbidden|bad gateway|request failed|production api url|pc terminal/i;
 
 /**
  * Map any thrown value to a short, safe message for alerts/notices.

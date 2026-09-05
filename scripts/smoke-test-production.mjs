@@ -92,7 +92,7 @@ async function testAuthAndMatch() {
         gender: 'Male',
         age: 25,
         interests: ['Music'],
-        password: `SmokeTest!${suffix}`,
+        password: `Sm${String(suffix).slice(-6)}`,
       }),
     });
     if (res.status !== 201 && res.status !== 200) {
@@ -111,7 +111,7 @@ async function testAuthAndMatch() {
     const push = await fetchJson('/api/auth/push-token', {
       method: 'POST',
       headers: auth,
-      body: JSON.stringify({ pushToken: `ExponentPushToken[smoke-test-${suffix}]` }),
+      body: JSON.stringify({ token: `ExponentPushToken[smoke-test-${suffix}]` }),
     });
     if (push.res.status === 200) ok('POST /api/auth/push-token', 'push registration');
     else fail('POST /api/auth/push-token', `status ${push.res.status}`);
@@ -131,7 +131,7 @@ async function testPaymentsEndpoint() {
         gender: 'Female',
         age: 22,
         interests: ['Gaming'],
-        password: `PayTest!${suffix}`,
+        password: `Py${String(suffix).slice(-6)}`,
       }),
     });
     const token = reg.body?.token;
@@ -178,7 +178,7 @@ async function testChatApi() {
         gender: 'Male',
         age: 24,
         interests: ['Sports'],
-        password: `ChatTest!${suffix}`,
+        password: `Ct${String(suffix).slice(-6)}`,
       }),
     });
     const token = reg.body?.token;
