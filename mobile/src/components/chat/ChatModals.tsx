@@ -615,7 +615,7 @@ const styles = StyleSheet.create({
   photoPreviewActions: { flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' },
   photoPreviewRetake: {
     flexDirection: 'row', gap: 6, justifyContent: 'center',
-    height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
+    height: 52, borderRadius: 999, alignItems: 'center',
     backgroundColor: '#1a2333', borderWidth: 1.5, borderColor: '#374151', flex: 1,
   },
   photoPreviewRetakeText: { color: colors.textGray, fontWeight: '700', fontSize: 13 },

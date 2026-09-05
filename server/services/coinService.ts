@@ -1,5 +1,4 @@
-import { query } from '../db/pool.js';
-import { pool } from '../db/pool.js';
+import { query, getPool } from '../db/pool.js';
 import {
   WELCOME_COINS,
   DAILY_REWARD_BASE,
@@ -207,7 +206,7 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
     };
   }
 
-  const client = await pool.connect();
+  const client = await getPool().connect();
   try {
     await client.query('BEGIN');
 

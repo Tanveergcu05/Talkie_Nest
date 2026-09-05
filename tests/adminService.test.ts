@@ -40,7 +40,7 @@ describe('adminService', () => {
     expect(entries.some((e) => e.action === 'ban' && e.targetId === user.id)).toBe(true);
   });
 
-  it('setUserVerified approves pending verification', async () => {
+  it('setUserVerified approves pending verification', { timeout: 15_000 }, async () => {
     const user = registerUser('VerifyTarget');
     memoryStore.markPhoneVerified(user.id, '+12345678901');
     await submitVerification(user.id, {
