@@ -85,6 +85,9 @@ jobs:
       - name: Validate production deploy (Phase 12)
         run: npm run validate:deploy
 
+      - name: Validate production-release report
+        run: npm run validate:production-release
+
       - name: Validate secrets gitignore
         run: npm run validate:secrets
 

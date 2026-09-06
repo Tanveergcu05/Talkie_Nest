@@ -126,6 +126,9 @@ export function validateCiWorkflows(options = {}) {
     if (!pkg.includes('verify:deploy')) {
       errors.push('package.json must expose verify:deploy script');
     }
+    if (!pkg.includes('validate:production-release')) {
+      errors.push('package.json must expose validate:production-release script');
+    }
   }
 
   if (ci && !ci.includes('validate:ship')) {
@@ -144,6 +147,10 @@ export function validateCiWorkflows(options = {}) {
     errors.push('ci.yml must run validate:deploy (Phase 12)');
   }
 
+  if (ci && !ci.includes('validate:production-release')) {
+    errors.push('ci.yml must run validate:production-release');
+  }
+
   if (deploy && !deploy.includes('validate:ship')) {
     errors.push('deploy.yml quality gate must run validate:ship (Phase 9)');
   }
@@ -158,6 +165,10 @@ export function validateCiWorkflows(options = {}) {
 
   if (deploy && !deploy.includes('validate:deploy')) {
     errors.push('deploy.yml quality gate must run validate:deploy (Phase 12)');
+  }
+
+  if (deploy && !deploy.includes('validate:production-release')) {
+    errors.push('deploy.yml quality gate must run validate:production-release');
   }
 
   return { ok: errors.length === 0, errors };
