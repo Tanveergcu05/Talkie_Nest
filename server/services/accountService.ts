@@ -42,24 +42,37 @@ async function clearFlagDb(userId: string): Promise<void> {
  * Returns true when the user is currently restricted.
  * Auto-clears expired timed bans (`flagged_until` in the past).
  */
-export async function isUserFlagged(userId: string): Promise<boolean> {
-  if (useMemoryStore) return memoryStore.isFlagged(userId);
+export type AccountGate = 'missing' | 'flagged' | 'ok';
+
+/**
+ * Single lookup used by HTTP/socket auth: deleted users must not keep working JWTs.
+ */
+export async function getAccountGate(userId: string): Promise<AccountGate> {
+  if (useMemoryStore) {
+    if (!memoryStore.getUser(userId)) return 'missing';
+    return memoryStore.isFlagged(userId) ? 'flagged' : 'ok';
+  }
 
   const result = await query<{ is_flagged: boolean; flagged_until: string | null }>(
     'SELECT is_flagged, flagged_until FROM users WHERE id = $1',
     [userId],
   );
   const row = result.rows[0];
-  if (!row?.is_flagged) return false;
+  if (!row) return 'missing';
+  if (!row.is_flagged) return 'ok';
 
   if (row.flagged_until) {
     const until = new Date(row.flagged_until).getTime();
     if (Number.isFinite(until) && until <= Date.now()) {
       await clearFlagDb(userId);
-      return false;
+      return 'ok';
     }
   }
-  return true;
+  return 'flagged';
+}
+
+export async function isUserFlagged(userId: string): Promise<boolean> {
+  return (await getAccountGate(userId)) === 'flagged';
 }
 
 export async function getRestrictionMessage(userId: string): Promise<string> {

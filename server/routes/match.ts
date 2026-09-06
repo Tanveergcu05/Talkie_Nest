@@ -88,13 +88,24 @@ router.post('/lookup', authMiddleware, async (req, res) => {
   }
 });
 
-/** @deprecated Prefer POST /lookup (paid). Kept for older clients. */
+/** @deprecated Prefer POST /lookup (paid). Same coin cost so older clients cannot enumerate for free. */
 router.get('/lookup/:talkieId', authMiddleware, async (req, res) => {
   try {
     const raw = decodeURIComponent(req.params.talkieId || '').trim();
     if (!raw || raw.length < 3) {
       return res.status(400).json({ error: 'Enter a User ID (at least 3 characters)' });
     }
+
+    const balance = await coinService.getBalance(req.user!.id);
+    if (balance < ID_SEARCH_COST) {
+      return res.status(402).json({
+        error: `Need ${ID_SEARCH_COST} coins to search by ID`,
+        balance,
+        needCoins: true,
+        cost: ID_SEARCH_COST,
+      });
+    }
+
     const row = await getUserRowByTalkieId(raw);
     if (!row) return res.status(404).json({ error: 'No user found with that User ID' });
     if (row.id === req.user!.id) {
@@ -103,8 +114,25 @@ router.get('/lookup/:talkieId', authMiddleware, async (req, res) => {
     if (await chatService.isBlockedEitherWay(req.user!.id, row.id)) {
       return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
     }
+
+    const spent = await coinService.deductCoins(
+      req.user!.id,
+      ID_SEARCH_COST,
+      'Search by User ID',
+    );
+    if (!spent.ok) {
+      return res.status(402).json({
+        error: `Need ${ID_SEARCH_COST} coins to search by ID`,
+        balance: spent.balance,
+        needCoins: true,
+        cost: ID_SEARCH_COST,
+      });
+    }
+
     const online = await matchService.isUserOnline(row.id);
     res.json({
+      balance: spent.balance,
+      cost: ID_SEARCH_COST,
       user: {
         id: row.id,
         userId: row.user_id,

@@ -163,10 +163,8 @@ export async function verifyAppStorePurchase(
   }
 
   if (!response.ok) {
-    const body = await response.text().catch(() => '');
-    throw new Error(
-      `App Store verification failed (${response.status})${body ? `: ${body.slice(0, 200)}` : ''}`,
-    );
+    await response.text().catch(() => '');
+    throw new Error('Could not verify this App Store purchase. Try again.');
   }
 
   const data = await response.json() as { signedTransactionInfo?: string };

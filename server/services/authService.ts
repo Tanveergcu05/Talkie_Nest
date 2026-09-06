@@ -142,33 +142,43 @@ export async function registerUser(data: {
   return { token, user: publicUser };
 }
 
+export const LOGIN_FAILED_MESSAGE = 'Invalid display name or password';
+
 export async function loginUser(displayName: string, password: string) {
   if (!password) throw new Error('Password required');
 
-  if (useMemoryStore) {
-    const user = memoryStore.login(displayName, password);
+  try {
+    if (useMemoryStore) {
+      const user = memoryStore.login(displayName, password);
+      if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
+      const publicUser = toPublicUser(user as UserRow);
+      const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+      return { token, user: publicUser };
+    }
+
+    const result = await query<UserRow & { is_flagged?: boolean }>(
+      `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
+       FROM users WHERE display_name = $1 ORDER BY created_at DESC LIMIT 1`,
+      [displayName],
+    );
+
+    const user = result.rows[0];
+    if (!user) throw new Error(LOGIN_FAILED_MESSAGE);
     if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
-    const publicUser = toPublicUser(user as UserRow);
+    if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
+      throw new Error(LOGIN_FAILED_MESSAGE);
+    }
+
+    const publicUser = toPublicUser(user);
     const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
     return { token, user: publicUser };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === ACCOUNT_RESTRICTED_MESSAGE || /restricted/i.test(msg)) throw err;
+    if (msg === 'Password required') throw err;
+    if (/not found|invalid password/i.test(msg)) throw new Error(LOGIN_FAILED_MESSAGE);
+    throw err;
   }
-
-  const result = await query<UserRow & { is_flagged?: boolean }>(
-    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
-     FROM users WHERE display_name = $1 ORDER BY created_at DESC LIMIT 1`,
-    [displayName],
-  );
-
-  const user = result.rows[0];
-  if (!user) throw new Error('User not found');
-  if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
-  if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
-    throw new Error('Invalid password');
-  }
-
-  const publicUser = toPublicUser(user);
-  const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
-  return { token, user: publicUser };
 }
 
 const USER_SELECT = `id, user_id, display_name, gender, age, interests, coins_balance,

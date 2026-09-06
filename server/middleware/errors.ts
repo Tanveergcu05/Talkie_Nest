@@ -10,6 +10,9 @@ export function safeErrorMessage(err: unknown, fallback = 'Request failed'): str
 }
 
 export function isLikelyClientError(message: string): boolean {
+  if (/sql|econnrefused|etimedout|authentication failed|postgres|redis|enoent|stack trace|upstream/i.test(message)) {
+    return false;
+  }
   return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted/i.test(message);
 }
 
@@ -44,7 +47,9 @@ export function sendRouteError(
     });
   }
 
-  res.status(status).json({ error: message });
+  // Never send database / upstream internals to the client.
+  const clientMessage = status >= 500 ? fallback : message;
+  res.status(status).json({ error: clientMessage });
 }
 
 export function globalErrorHandler(

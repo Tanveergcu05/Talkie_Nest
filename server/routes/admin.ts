@@ -25,8 +25,8 @@ function parseBool(val: unknown): boolean | undefined {
   return undefined;
 }
 
-router.use(adminGuard);
 router.use(adminRateLimiter);
+router.use(adminGuard);
 
 router.get('/stats', async (_req, res) => {
   res.json(await adminService.getStats());

@@ -73,9 +73,11 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
             {loading ? 'Verifying...' : 'Sign In'}
           </button>
 
+          {process.env.NODE_ENV !== 'production' && (
           <p className="text-xs text-gray-600 text-center">
-            Dev default: <code className="text-gray-500">talkienest-admin-dev</code>
+            A development default key is documented in .env.example only.
           </p>
+          )}
         </form>
       </div>
     </div>

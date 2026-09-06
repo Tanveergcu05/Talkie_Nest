@@ -87,6 +87,10 @@ if (env.nodeEnv === 'production' && !env.corsOrigin.trim()) {
   throw new Error('CORS_ORIGIN must be set to one or more allowed origins in production');
 }
 
+if (env.nodeEnv === 'production' && env.otpProvider === 'dev') {
+  throw new Error('OTP_PROVIDER=dev is not allowed in production');
+}
+
 export function getCorsOrigins(): string[] | true {
   if (env.nodeEnv !== 'production') return true;
   const origins = env.corsOrigin.split(',').map((o) => o.trim()).filter(Boolean);
