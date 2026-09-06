@@ -8,6 +8,7 @@ import { spacing, radius } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import GradientButton from './ui/GradientButton';
 import { savePendingCredentials } from '../services/credentialsSaveStorage';
+import { a11yIconButton } from '../utils/a11y';
 
 type Props = {
   visible: boolean;
@@ -129,7 +130,11 @@ export default function CredentialsSaveModal({
             <Text style={[styles.label, { color: colors.textLight }]}>Display Name (use this to log in)</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{displayName}</Text>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyName(); }} hitSlop={8}>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => { void handleCopyName(); }}
+                {...a11yIconButton(copied === 'name' ? 'Display name copied' : 'Copy display name')}
+              >
                 {copied === 'name' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
               </TouchableOpacity>
             </View>
@@ -139,7 +144,11 @@ export default function CredentialsSaveModal({
             <Text style={[styles.label, { color: colors.textLight }]}>Talkie ID (not used for login)</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{talkieId}</Text>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyId(); }} hitSlop={8}>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => { void handleCopyId(); }}
+                {...a11yIconButton(copied === 'id' ? 'Talkie ID copied' : 'Copy Talkie ID')}
+              >
                 {copied === 'id' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
               </TouchableOpacity>
             </View>
@@ -149,7 +158,11 @@ export default function CredentialsSaveModal({
             <Text style={[styles.label, { color: colors.textLight }]}>Password</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{password}</Text>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyPassword(); }} hitSlop={8}>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => { void handleCopyPassword(); }}
+                {...a11yIconButton(copied === 'password' ? 'Password copied' : 'Copy password')}
+              >
                 {copied === 'password' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
               </TouchableOpacity>
             </View>
@@ -182,6 +195,7 @@ export default function CredentialsSaveModal({
             activeOpacity={0.8}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: savedChecked }}
+            accessibilityLabel="I saved my display name and password"
           >
             <View style={[
               styles.checkbox,

@@ -44,14 +44,17 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
 
         <form onSubmit={handleSubmit} className="bg-[#161922] border border-white/5 rounded-2xl p-6 space-y-4">
           <div>
-            <label className="block text-sm text-gray-400 mb-1.5">Admin Key</label>
+            <label htmlFor="admin-key" className="block text-sm text-gray-400 mb-1.5">Admin Key</label>
             <div className="relative">
-              <KeyRound size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+              <KeyRound size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
               <input
+                id="admin-key"
                 type="password"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
                 placeholder="X-Admin-Key value"
+                aria-invalid={!!error}
+                aria-describedby={error ? "admin-key-error" : undefined}
                 className="w-full bg-[#0f1117] border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-[#ff6040]/50"
                 autoFocus
               />
@@ -59,7 +62,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 rounded-lg px-3 py-2">
+            <div id="admin-key-error" role="alert" className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 rounded-lg px-3 py-2">
               <AlertCircle size={16} />
               {error}
             </div>

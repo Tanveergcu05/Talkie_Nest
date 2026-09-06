@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Trash2, Info, Reply } from 'lucide-react-native';
 import { colors } from '../../theme';
 import { ChatTheme } from '../../theme/chatThemes';
+import { a11yIconButton } from '../../utils/a11y';
 
 interface Props {
   count: number;
@@ -21,20 +22,30 @@ export default function ChatSelectionBar({ count, theme, onCancel, onInfo, onRep
 
   return (
     <View style={[styles.header, { backgroundColor: theme.header, borderBottomColor: theme.border, paddingTop: insets.top }]}>
-      <TouchableOpacity onPress={onCancel} style={styles.iconBtn} hitSlop={8}>
+      <TouchableOpacity onPress={onCancel} style={styles.iconBtn} {...a11yIconButton('Cancel selection')}>
         <ArrowLeft size={20} color={iconColor} />
       </TouchableOpacity>
       <Text style={[styles.count, { color: theme.titleText }]}>{count}</Text>
       <View style={styles.actions}>
         {onReply && (
-          <TouchableOpacity onPress={onReply} style={styles.iconBtn} hitSlop={8} disabled={count !== 1}>
+          <TouchableOpacity
+            onPress={onReply}
+            style={styles.iconBtn}
+            disabled={count !== 1}
+            {...a11yIconButton('Reply', { disabled: count !== 1 })}
+          >
             <Reply size={20} color={count === 1 ? iconColor : mutedIcon} />
           </TouchableOpacity>
         )}
-        <TouchableOpacity onPress={onInfo} style={styles.iconBtn} hitSlop={8} disabled={count !== 1}>
+        <TouchableOpacity
+          onPress={onInfo}
+          style={styles.iconBtn}
+          disabled={count !== 1}
+          {...a11yIconButton('Message info', { disabled: count !== 1 })}
+        >
           <Info size={20} color={count === 1 ? iconColor : mutedIcon} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={onDelete} style={styles.iconBtn} hitSlop={8}>
+        <TouchableOpacity onPress={onDelete} style={styles.iconBtn} {...a11yIconButton('Delete messages')}>
           <Trash2 size={20} color={colors.red400} />
         </TouchableOpacity>
       </View>
@@ -47,7 +58,7 @@ const styles = StyleSheet.create({
     minHeight: 56, borderBottomWidth: 1,
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 8, gap: 8,
   },
-  iconBtn: { padding: 4 },
+  iconBtn: { padding: 4, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   count: { flex: 1, fontSize: 18, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 4 },
 });

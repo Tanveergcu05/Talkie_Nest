@@ -36,7 +36,13 @@ export function PhotoPreviewModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.photoPreviewOverlay}>
         <View style={styles.photoPreviewCard}>
-          <TouchableOpacity style={styles.previewClose} onPress={onClose} hitSlop={8}>
+          <TouchableOpacity
+            style={styles.previewClose}
+            onPress={onClose}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
             <X size={22} color={colors.textGray} />
           </TouchableOpacity>
           <Text style={styles.photoPreviewTitle}>Send media</Text>

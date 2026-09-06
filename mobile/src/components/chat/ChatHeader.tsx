@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
 import { ChatTheme, isLightChatTheme } from '../../theme/chatThemes';
 import { formatTimer } from '../../utils/matchUtils';
+import { a11yIconButton } from '../../utils/a11y';
 
 interface Props {
   friendName: string;
@@ -56,7 +57,9 @@ export default function ChatHeader({
         onPress={otherUnreadCount > 0 && onPressUnread ? onPressUnread : onExit}
         style={styles.backWrap}
         hitSlop={8}
-        accessibilityLabel={otherUnreadCount > 0 ? `${otherUnreadCount} unread chats` : 'Back'}
+        {...a11yIconButton(
+          otherUnreadCount > 0 ? `${otherUnreadCount} unread chats` : 'Back',
+        )}
       >
         <ArrowLeft size={22} color={colors.textGray} />
         {otherUnreadCount > 0 && (
@@ -70,7 +73,8 @@ export default function ChatHeader({
         style={styles.profileTap}
         onPress={onPressName}
         disabled={!onPressName}
-        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityLabel={`View ${friendName} profile`}
       >
         <View style={styles.avatarWrap}>
           {avatarUri ? (
@@ -105,7 +109,11 @@ export default function ChatHeader({
       </TouchableOpacity>
 
       {!isSafeZone && (
-        <View style={[styles.timerBadge, urgent && styles.timerUrgent, isLightChatTheme(theme) && styles.timerBadgeLight]}>
+        <View
+          style={[styles.timerBadge, urgent && styles.timerUrgent, isLightChatTheme(theme) && styles.timerBadgeLight]}
+          accessibilityRole="text"
+          accessibilityLabel={`${secondsLeft} seconds remaining`}
+        >
           <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
           <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
             {formatTimer(secondsLeft)}
@@ -113,7 +121,7 @@ export default function ChatHeader({
         </View>
       )}
 
-      <TouchableOpacity onPress={onToggleMenu} style={styles.iconBtn} hitSlop={8}>
+      <TouchableOpacity onPress={onToggleMenu} style={styles.iconBtn} {...a11yIconButton('More options')}>
         <MoreVertical size={22} color={colors.textGray} />
       </TouchableOpacity>
     </View>
@@ -130,7 +138,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 4,
   },
-  iconBtn: { padding: 6 },
+  iconBtn: { padding: 6, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   backWrap: {
     padding: 6,
     position: 'relative',
