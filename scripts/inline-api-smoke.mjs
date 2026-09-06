@@ -2,6 +2,7 @@
 /**
  * Shared inline API smoke checks — used by ci-boot-smoke and smoke-test-production.
  */
+import { smokePassword } from './smokePassword.mjs';
 export async function runInlineApiSmoke(baseUrl, options = {}) {
   const { production = false, health = null } = options;
   const errors = [];
@@ -88,11 +89,12 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
       const { res, body } = await fetchJson('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
+          fullName: `LaunchGate ${suffix}`,
           displayName: `LaunchGate ${suffix}`,
           gender: 'Male',
           age: 25,
           interests: ['Music'],
-          password: `LaunchGate!${suffix}`,
+          password: smokePassword(suffix),
         }),
       });
       if ((res.status === 200 || res.status === 201) && body?.token) {
