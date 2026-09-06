@@ -21,6 +21,8 @@ export const SHIP_ARTIFACTS = [
   ['Phase 7 — verify-release', 'scripts/verify-release.mjs'],
   ['Phase 8 — mobileReleaseRules', 'scripts/mobileReleaseRules.mjs'],
   ['Phase 8 — verify-mobile', 'scripts/verify-mobile.mjs'],
+  ['Device — checklist', 'docs/DEVICE-TEST-CHECKLIST.md'],
+  ['Device — readiness rules', 'scripts/deviceReadinessRules.mjs'],
   ['Phase 9 — shipRules', 'scripts/shipRules.mjs'],
   ['Phase 9 — verify-ship', 'scripts/verify-ship.mjs'],
   ['Infra — nginx template', 'deploy/nginx/nginx.conf.template'],
@@ -169,6 +171,7 @@ export function validateShipReadiness(options = {}) {
     for (const script of [
       'verify:ship',
       'verify:mobile',
+      'verify:device',
       'verify:release',
       'verify:launch',
       'validate:ship',
