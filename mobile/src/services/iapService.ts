@@ -8,9 +8,9 @@ import {
   purchaseUpdatedListener,
   purchaseErrorListener,
   getAvailablePurchases,
-  type Product,
   type Purchase,
   type PurchaseError,
+  type ProductOrSubscription,
   ErrorCode,
 } from 'react-native-iap';
 import { COIN_PRODUCT_IDS, type CoinProductId } from '../constants/products';
@@ -27,7 +27,7 @@ let initPromise: Promise<boolean> | null = null;
 let updateSub: ReturnType<typeof purchaseUpdatedListener> | null = null;
 let errorSub: ReturnType<typeof purchaseErrorListener> | null = null;
 let pendingPurchase: PurchaseCallback | null = null;
-let cachedProducts: Product[] = [];
+let cachedProducts: ProductOrSubscription[] = [];
 
 export type IapStatus = {
   connected: boolean;
@@ -108,7 +108,7 @@ export function shouldUseDevSimulation(): boolean {
   return __DEV__ && !connected;
 }
 
-export function getCachedStoreProducts(): Product[] {
+export function getCachedStoreProducts(): ProductOrSubscription[] {
   return cachedProducts;
 }
 
@@ -226,7 +226,7 @@ export async function purchaseCoinProduct(productId: CoinProductId): Promise<Ver
   });
 }
 
-export async function refreshStoreProducts(): Promise<Product[]> {
+export async function refreshStoreProducts(): Promise<ProductOrSubscription[]> {
   if (!connected) {
     await initIapService();
   }
