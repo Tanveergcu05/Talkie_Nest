@@ -8,19 +8,48 @@ type EventCallback = (...args: unknown[]) => void;
 
 let socket: Socket | null = null;
 let connectPromise: Promise<Socket> | null = null;
-const pendingListeners: Array<{ event: string; cb: EventCallback }> = [];
+/** Survives socket recreate / reconnect so React handlers are not dropped. */
+const registeredListeners: Array<{ event: string; cb: EventCallback }> = [];
+let desiredRoomId: string | null = null;
+let roomJoinedForSocket: Socket | null = null;
 
-function attachPendingListeners(): void {
-  if (!socket) return;
-  for (const { event, cb } of pendingListeners) {
-    socket.on(event, cb);
+function bindRegisteredListeners(target: Socket | null = socket): void {
+  if (!target) return;
+  for (const { event, cb } of registeredListeners) {
+    target.on(event, cb);
   }
-  pendingListeners.length = 0;
+}
+
+function rejoinDesiredRoom(): void {
+  if (!desiredRoomId || !socket?.connected) return;
+  roomJoinedForSocket = null;
+  joinRoom(desiredRoomId);
+}
+
+function waitUntilConnected(existing: Socket): Promise<Socket> {
+  if (existing.connected) {
+    rejoinDesiredRoom();
+    return Promise.resolve(existing);
+  }
+  return new Promise<Socket>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      existing.off('connect', onConnect);
+      connectPromise = null;
+      reject(new Error('Socket connect timeout'));
+    }, 10000);
+    const onConnect = () => {
+      clearTimeout(timeout);
+      connectPromise = null;
+      rejoinDesiredRoom();
+      resolve(existing);
+    };
+    existing.once('connect', onConnect);
+    existing.connect();
+  });
 }
 
 export async function connectSocket(): Promise<Socket> {
   if (socket?.connected) {
-    attachPendingListeners();
     return socket;
   }
   if (connectPromise) return connectPromise;
@@ -30,14 +59,15 @@ export async function connectSocket(): Promise<Socket> {
     throw new Error('Not logged in');
   }
 
+  // Reuse the existing client across background/lock/network flaps so
+  // React listeners stay attached. Recreate only when there is no client.
+  if (socket) {
+    connectPromise = waitUntilConnected(socket);
+    return connectPromise;
+  }
+
   await resolveApiBaseUrl();
   const wsUrl = getWsUrl();
-
-  if (socket) {
-    socket.removeAllListeners();
-    socket.disconnect();
-    socket = null;
-  }
 
   socket = io(wsUrl, {
     transports: ['websocket', 'polling'],
@@ -48,6 +78,7 @@ export async function connectSocket(): Promise<Socket> {
     reconnectionDelay: 1000,
     reconnectionDelayMax: 8000,
   });
+  bindRegisteredListeners(socket);
 
   connectPromise = connectWithRetry(wsUrl, token, 0);
   return connectPromise;
@@ -63,7 +94,7 @@ function connectWithRetry(wsUrl: string, token: string, attempt: number): Promis
     const onConnect = () => {
       clearTimeout(timeout);
       connectPromise = null;
-      attachPendingListeners();
+      rejoinDesiredRoom();
       resolve(socket!);
     };
 
@@ -89,6 +120,7 @@ function connectWithRetry(wsUrl: string, token: string, attempt: number): Promis
               reconnectionDelay: 1000,
               reconnectionDelayMax: 8000,
             });
+            bindRegisteredListeners(socket);
             connectPromise = connectWithRetry(nextUrl, token, 1);
             connectPromise.then(resolve).catch(reject);
             return;
@@ -113,29 +145,28 @@ export function getSocket(): Socket | null {
 
 export function disconnectSocket(): void {
   connectPromise = null;
-  pendingListeners.length = 0;
+  registeredListeners.length = 0;
+  desiredRoomId = null;
+  roomJoinedForSocket = null;
   socket?.removeAllListeners();
   socket?.disconnect();
   socket = null;
 }
 
 export function onSocket(event: string, cb: EventCallback): void {
-  if (socket) {
-    socket.on(event, cb);
-    return;
-  }
-  pendingListeners.push({ event, cb });
+  registeredListeners.push({ event, cb });
+  socket?.on(event, cb);
 }
 
 export function offSocket(event: string, cb?: EventCallback): void {
   if (cb) {
-    const idx = pendingListeners.findIndex((l) => l.event === event && l.cb === cb);
-    if (idx >= 0) pendingListeners.splice(idx, 1);
+    const idx = registeredListeners.findIndex((l) => l.event === event && l.cb === cb);
+    if (idx >= 0) registeredListeners.splice(idx, 1);
     socket?.off(event, cb);
     return;
   }
-  for (let i = pendingListeners.length - 1; i >= 0; i--) {
-    if (pendingListeners[i].event === event) pendingListeners.splice(i, 1);
+  for (let i = registeredListeners.length - 1; i >= 0; i--) {
+    if (registeredListeners[i].event === event) registeredListeners.splice(i, 1);
   }
   socket?.off(event);
 }
@@ -166,7 +197,11 @@ export function setFree(): void {
 
 export function joinRoom(roomId: string): void {
   if (!roomId) return;
-  emitSocket('join_room', { roomId });
+  desiredRoomId = roomId;
+  if (socket?.connected && roomJoinedForSocket === socket) return;
+  if (emitSocket('join_room', { roomId })) {
+    roomJoinedForSocket = socket;
+  }
 }
 
 export function sendSocketMessage(

@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
-  View, Text, StyleSheet, Animated, Easing, ScrollView, TouchableOpacity,
+  View, Text, StyleSheet, Animated, Easing, ScrollView, TouchableOpacity, AppState,
+  type AppStateStatus,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,6 +18,7 @@ import {
   requestAiFallback, getOnlinePreview, OnlinePreviewUser, reconnectToPeerDetailed,
 } from '../services/matchApi';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
+import { shouldRunSearchPoll } from '../utils/lifecyclePolicy';
 
 interface Props {
   onCancel: () => void;
@@ -105,28 +107,96 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       else if (typeof data.freeCount === 'number') setLiveCount(data.freeCount);
     };
 
-    const onRestricted = (data: { message?: string }) => {
-      setRestrictedMessage(data.message || 'Your account is restricted due to reports from other users.');
-    };
-
     let pollTimer: ReturnType<typeof setInterval> | null = null;
     let previewTimer: ReturnType<typeof setInterval> | null = null;
     let aiTimer: ReturnType<typeof setTimeout> | null = null;
+    const pollInFlightRef = { current: false };
+    const restrictedRef = { current: false };
+    const appStateRef = { current: AppState.currentState as AppStateStatus };
+
+    const stopTimers = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (previewTimer) {
+        clearInterval(previewTimer);
+        previewTimer = null;
+      }
+      if (aiTimer) {
+        clearTimeout(aiTimer);
+        aiTimer = null;
+      }
+    };
+
+    const onRestricted = (data: { message?: string }) => {
+      restrictedRef.current = true;
+      setRestrictedMessage(data.message || 'Your account is restricted due to reports from other users.');
+      stopTimers();
+      leaveQueue();
+      cancelMatchQueue().catch(() => {});
+    };
+
+    const tickPoll = async () => {
+      if (!shouldRunSearchPoll({
+        inFlight: pollInFlightRef.current,
+        cancelled: cancelledRef.current,
+        matched: matchedRef.current,
+        restricted: restrictedRef.current,
+        appState: appStateRef.current,
+      })) return;
+
+      pollInFlightRef.current = true;
+      try {
+        if (!getSocket()?.connected) {
+          await connectSocket();
+          if (cancelledRef.current || restrictedRef.current) return;
+          joinQueue();
+        }
+        const res = await joinMatchQueue(getSocket()?.id);
+        pollFailsRef.current = 0;
+        if (isMatchResult(res) && isValidMatch(res)) finish(res);
+        else {
+          setStatusText((prev) => (
+            prev.startsWith('Still waiting') || prev.startsWith('Connecting')
+              ? prev
+              : 'Looking for someone...'
+          ));
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('restricted')) {
+          restrictedRef.current = true;
+          setRestrictedMessage(
+            toUserMessage(msg, 'Your account is restricted due to reports from other users.'),
+          );
+          stopTimers();
+          leaveQueue();
+          return;
+        }
+        pollFailsRef.current += 1;
+        setStatusText(pollFailsRef.current >= 5
+          ? USER_ERROR.connection
+          : 'Reconnecting...');
+      } finally {
+        pollInFlightRef.current = false;
+      }
+    };
 
     const run = async () => {
       try {
         setStatusText('Connecting...');
-        await connectSocket();
-        if (cancelledRef.current) return;
+        // Register once — socket registry rebinds across reconnect/recreate
         onSocket('match_found', onMatch as (...args: unknown[]) => void);
         onSocket('presence_update', onPresence as (...args: unknown[]) => void);
         onSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
+        await connectSocket();
+        if (cancelledRef.current) return;
         setStatusText('Looking for someone...');
         joinQueue();
         void refreshPreview();
-        // After 7s offer AI opt-in — do not auto-match
         aiTimer = setTimeout(() => {
-          if (matchedRef.current || cancelledRef.current) return;
+          if (matchedRef.current || cancelledRef.current || restrictedRef.current) return;
           setShowAiFallback(true);
           setStatusText('Still waiting — try connecting now');
         }, AI_FALLBACK_MS);
@@ -134,56 +204,35 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
         setStatusText('Connecting...');
       }
 
-      pollTimer = setInterval(async () => {
-        if (matchedRef.current || cancelledRef.current) return;
-        try {
-          if (!getSocket()?.connected) {
-            await connectSocket();
-            onSocket('match_found', onMatch as (...args: unknown[]) => void);
-            onSocket('presence_update', onPresence as (...args: unknown[]) => void);
-            joinQueue();
-          }
-          const res = await joinMatchQueue(getSocket()?.id);
-          pollFailsRef.current = 0;
-          if (isMatchResult(res) && isValidMatch(res)) finish(res);
-          else {
-            setStatusText((prev) => (
-              prev.startsWith('Still waiting') || prev.startsWith('Connecting')
-                ? prev
-                : 'Looking for someone...'
-            ));
-          }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : '';
-          if (msg.toLowerCase().includes('restricted')) {
-            setRestrictedMessage(
-              toUserMessage(msg, 'Your account is restricted due to reports from other users.'),
-            );
-            return;
-          }
-          pollFailsRef.current += 1;
-          setStatusText(pollFailsRef.current >= 5
-            ? USER_ERROR.connection
-            : 'Reconnecting...');
-        }
-      }, 2000);
-
-      previewTimer = setInterval(() => { void refreshPreview(); }, PREVIEW_POLL_MS);
+      pollTimer = setInterval(() => { void tickPoll(); }, 2000);
+      previewTimer = setInterval(() => {
+        if (restrictedRef.current || cancelledRef.current || matchedRef.current) return;
+        if (appStateRef.current !== 'active') return;
+        void refreshPreview();
+      }, PREVIEW_POLL_MS);
     };
 
     run();
 
+    const appSub = AppState.addEventListener('change', (state) => {
+      appStateRef.current = state;
+      if (state !== 'active') return;
+      if (matchedRef.current || cancelledRef.current || restrictedRef.current) return;
+      void connectSocket().then(() => {
+        if (!cancelledRef.current && !restrictedRef.current) joinQueue();
+      }).catch(() => {});
+    });
+
     return () => {
       cancelledRef.current = true;
+      appSub.remove();
       animLoopRef.current?.stop();
       pulse1.stopAnimation();
       pulse2.stopAnimation();
       pulse3.stopAnimation();
       spin.stopAnimation();
       fadeIn.stopAnimation();
-      if (pollTimer) clearInterval(pollTimer);
-      if (previewTimer) clearInterval(previewTimer);
-      if (aiTimer) clearTimeout(aiTimer);
+      stopTimers();
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
       offSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
