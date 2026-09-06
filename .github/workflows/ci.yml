@@ -87,6 +87,9 @@ jobs:
       - name: Validate production deploy (Phase 12)
         run: npm run validate:deploy
 
+      - name: Validate production-release report
+        run: npm run validate:production-release
+
       - name: TypeScript lint
         run: npm run lint
 
