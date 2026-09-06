@@ -14,6 +14,11 @@ export default ({ config }: ConfigContext) => ({
   userInterfaceStyle: 'automatic',
   updates: {
     url: 'https://u.expo.dev/6d894ec8-8d21-4e8d-8eca-b7b6123abc8e',
+    // Dev client + Metro: never download a published EAS Update on launch.
+    // That race showed Expo's white spinner / icon card and could load a stale bundle.
+    enabled: isStoreBuild,
+    checkAutomatically: isStoreBuild ? 'ON_LOAD' : 'NEVER',
+    fallbackToCacheTimeout: 0,
   },
   runtimeVersion: {
     policy: 'appVersion',
@@ -96,6 +101,15 @@ export default ({ config }: ConfigContext) => ({
         backgroundColor: '#fffaf9',
         image: './assets/splash-icon.png',
         imageWidth: 200,
+        android: {
+          backgroundColor: '#fffaf9',
+          image: './assets/splash-icon.png',
+          imageWidth: 200,
+        },
+        ios: {
+          backgroundColor: '#fffaf9',
+          image: './assets/splash-icon.png',
+        },
       },
     ],
     [
