@@ -20,6 +20,7 @@ import { FIREBASE_TEST_PHONES, e164Phone } from '../services/firebasePhoneAuth';
 import { saveLocalProfile } from '../services/profileStorage';
 import { toUserMessage } from '../utils/userFacingError';
 import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
+import { alertPermissionUnavailable, isPermissionUnavailableError } from '../utils/permissionGate';
 import {
   isValidPakistanPhone,
   normalizePakistanPhone,
@@ -201,6 +202,10 @@ export default function VerificationSection({
       if (result.canceled || !result.assets?.[0]) return;
       applyPickedAsset(kind, result.assets[0]);
     } catch (err) {
+      if (isPermissionUnavailableError(err)) {
+        alertPermissionUnavailable(err);
+        return;
+      }
       setNotice(toUserMessage(
         err,
         source === 'camera'

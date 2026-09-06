@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateAppConfigPermissions } from './permissionPolicy.mjs';
 
 const defaultRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE_NAME = 'com.talkienest.app';
@@ -132,6 +133,8 @@ export function validateMobileRelease(options = {}) {
     if (!appConfig.includes('EXPO_PUBLIC_API_URL')) {
       fail('app.config.ts must read EXPO_PUBLIC_API_URL for production API');
     }
+    const permCheck = validateAppConfigPermissions(appConfig);
+    for (const err of permCheck.errors) fail(err);
   }
 
   if (easOnly) {

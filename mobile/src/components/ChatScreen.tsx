@@ -3,7 +3,8 @@ import {
   View, Text, StyleSheet, StatusBar, Pressable, TouchableOpacity,
   ScrollView, Keyboard, Platform, KeyboardEvent, Dimensions, BackHandler,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import { launchChatMediaCamera } from '../utils/pickImage';
+import { isPermissionUnavailableError, permissionDialogFromError } from '../utils/permissionGate';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
@@ -906,19 +907,31 @@ export default function ChatScreen({
       return;
     }
 
-    const camPerm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!camPerm.granted) {
-      showDialog('Permission needed', 'Allow camera access to take a photo or video.', 'info');
+    let result;
+    try {
+      result = await launchChatMediaCamera();
+    } catch (e: unknown) {
+      if (isPermissionUnavailableError(e)) {
+        const fields = permissionDialogFromError(e);
+        showDialog(
+          fields.title,
+          fields.message,
+          'info',
+          fields.onConfirm,
+          {
+            confirmLabel: fields.confirmLabel,
+            cancelLabel: fields.cancelLabel,
+          },
+        );
+        return;
+      }
+      showDialog(
+        'Camera error',
+        toUserMessage(e, 'Could not open the camera. Try again.'),
+        'error',
+      );
       return;
     }
-
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images', 'videos'],
-      allowsEditing: false,
-      quality: 0.45,
-      base64: true,
-      videoMaxDuration: 30,
-    });
 
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
