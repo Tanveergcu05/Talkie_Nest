@@ -17,7 +17,7 @@ import SearchingScreen from './components/SearchingScreen';
 import ChatScreen from './components/ChatScreen';
 import { colors, spacing, radius } from './theme';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
-import { NetworkProvider } from './context/NetworkContext';
+import { NetworkProvider, subscribeNetwork } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
 import { resolveApiBaseUrl } from './config';
 import { toUserMessage } from './utils/userFacingError';
@@ -113,6 +113,8 @@ function TalkieNestAppInner() {
     preview: string;
     count: number;
   } | null>(null);
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
   const pendingNotificationRef = useRef<PushNotificationPayload | null>(null);
   const openInboxFriendRef = useRef<(friendId: string) => void>(() => {});
   const screenRef = useRef(currentScreen);
@@ -225,19 +227,39 @@ function TalkieNestAppInner() {
     };
   }, []);
 
-  // Re-check force update whenever app returns to foreground (admin can flip it live)
+  // Foreground / lock-unlock / app-switch: force-update + reconnect. Do not
+  // tear the socket down in background (chat + inbox must keep flowing).
   useEffect(() => {
-    const run = () => {
+    let last = AppState.currentState;
+    const runForceUpdate = () => {
       checkForceUpdate()
         .then((update) => {
           if (update?.required) setForceUpdate(update);
         })
         .catch(() => {});
     };
+    runForceUpdate();
+
+    const resumeSession = () => {
+      if (!userProfileRef.current) return;
+      connectSocket().catch(() => {});
+    };
+
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') run();
+      const previous = last;
+      last = state;
+      if (state === 'active' && previous !== 'active') {
+        runForceUpdate();
+        resumeSession();
+      }
     });
-    return () => sub.remove();
+    const unsubNet = subscribeNetwork((online) => {
+      if (online) resumeSession();
+    });
+    return () => {
+      sub.remove();
+      unsubNet();
+    };
   }, []);
 
   // Restore session from saved JWT on app launch — keep branded boot until done

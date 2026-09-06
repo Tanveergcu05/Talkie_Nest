@@ -15,7 +15,7 @@ export default function OfflineBanner() {
   useEffect(() => {
     if (!ready) return;
     const show = !isOnline;
-    Animated.parallel([
+    const anim = Animated.parallel([
       Animated.timing(height, {
         toValue: show ? 34 : 0,
         duration: 220,
@@ -26,7 +26,9 @@ export default function OfflineBanner() {
         duration: 200,
         useNativeDriver: false,
       }),
-    ]).start();
+    ]);
+    anim.start();
+    return () => anim.stop();
   }, [isOnline, ready, height, opacity]);
 
   if (ready && isOnline) {
