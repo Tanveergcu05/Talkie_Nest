@@ -5,6 +5,7 @@
  *   node scripts/smoke-test-production.mjs
  *   node scripts/smoke-test-production.mjs --url https://api.yourdomain.com
  */
+import { smokePassword } from './smokePassword.mjs';
 const args = process.argv.slice(2);
 const urlIdx = args.indexOf('--url');
 const baseUrl = (urlIdx >= 0 ? args[urlIdx + 1] : process.env.SMOKE_TEST_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -89,10 +90,11 @@ async function testAuthAndMatch() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Smoke Test ${suffix}`,
+        fullName: `Smoke Test ${suffix}`,
         gender: 'Male',
         age: 25,
         interests: ['Music'],
-        password: `SmokeTest!${suffix}`,
+        password: smokePassword(suffix),
       }),
     });
     if (res.status !== 201 && res.status !== 200) {
@@ -128,10 +130,11 @@ async function testPaymentsEndpoint() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Pay Smoke ${suffix}`,
+        fullName: `Pay Smoke ${suffix}`,
         gender: 'Female',
         age: 22,
         interests: ['Gaming'],
-        password: `PayTest!${suffix}`,
+        password: smokePassword(suffix),
       }),
     });
     const token = reg.body?.token;
@@ -175,10 +178,11 @@ async function testChatApi() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Chat Smoke ${suffix}`,
+        fullName: `Chat Smoke ${suffix}`,
         gender: 'Male',
         age: 24,
         interests: ['Sports'],
-        password: `ChatTest!${suffix}`,
+        password: smokePassword(suffix),
       }),
     });
     const token = reg.body?.token;
