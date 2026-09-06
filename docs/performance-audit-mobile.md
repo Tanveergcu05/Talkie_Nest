@@ -1,113 +1,124 @@
-# TalkieNest mobile performance audit
+# TalkieNest performance audit
 
 Branch: `cursor/performance-audit-a0e4`  
-Scope: real mobile/client risks only (not micro-optimizations).  
-Method: static code review of startup, chat, search, socket, network, images, storage.
+Scope: real startup, I/O, leak, and hot-path risks (not micro-optimizations).  
+Method: static review of server + mobile + web, plus Vitest measurements on the memory store / HTTP helpers.
 
-## Top 8 issues (by impact)
+## Significant issues (fixed)
 
-### 1. Chat message list: ScrollView + `.map` mounts every bubble/image/video
+### 1. Redis N+1 busy checks on every presence / invite / online-count
 
-**File:line:** `mobile/src/components/ChatScreen.tsx:1586-1613`  
-**Evidence:** Messages render via `ScrollView` + `messages.map(...)` into `MessageBubble`. Image/video cells use `ProtectedChatImage` / `AvVideo` with `message.text` as URI (`MessageBubble.tsx:91-111,168`). `AvVideo` creates a `useVideoPlayer` per mounted video (`AvVideo.tsx:23-26`).  
-**Impact:** No windowing. Long Safe Zone histories (especially with media) keep every native view and every video player alive → JS thread jank, scroll stalls, memory spikes, OOM risk on mid-range Android.  
-**Safe to fix without product change?** **Mostly yes** — switch to inverted `FlatList`/`FlashList` with stable keys; preserve scroll-to-end and selection behavior. Video players should mount only for visible rows.
+**Issue:** `getFreeUserIds` did `SMEMBERS online:users` then sequential `GET user:busy:${id}` for every online user. That ran on connect, queue, busy/free, disconnect, and `GET /api/match/online-count`.  
+**Impact:** Connection storms turn into O(n) Redis round-trips; presence and invites slow as the online set grows.  
+**Evidence:** `server/services/matchService.ts` loop of `redis.get` per id.  
+**Optimization:** One `MGET` of all busy keys; `selectFreeIds` maps the result.  
+**Result:** Two Redis round-trips (set + mget) regardless of online population. Covered by `tests/performance.test.ts`.
 
----
+### 2. Global `presence_update` on every socket lifecycle event
 
-### 2. Base64 media in React state and message bodies
+**Issue:** `broadcastPresence` awaited `getOnlineCount` + `getFreeUserIds` and `io.emit` on connect, queue, match, leave, busy, free, and disconnect.  
+**Impact:** Burst reconnects fan out Redis work and a full-room socket emit per event.  
+**Evidence:** `server/sockets/index.ts` call sites.  
+**Optimization:** Coalesce broadcasts (~400ms); connection setup reuses one `getFreeUserIds` for invites instead of fetching three times.  
+**Result:** Presence still updates; spikes collapse to one snapshot. Match delivery still calls `broadcastPresence` (coalesced).
 
-**File:line:** `mobile/src/components/ChatScreen.tsx:915-926`, `946-981`; server `server/routes/coins.ts:56-60` stores the data-URI as message body; client then sets `text: message?.text || mediaRef`.  
-**Evidence:** Camera path requests `base64: true` and builds `data:image/jpeg;base64,...` into `pendingMediaUri` state. Videos are converted via `videoUriToDataUri` before send. Sent/received messages keep the data URI in `message.text`, which `ProtectedChatImage` passes straight to `<Image source={{ uri }} />`.  
-**Impact:** Multi‑MB strings live in JS heap, bridge to image decoder, and are duplicated on every `setMessages` / re-render. Far worse than file:// or remote HTTPS URLs.  
-**Safe to fix without product change?** **Yes for UX** if uploads move to multipart/file storage and messages store URLs/ids; display still shows the same media. Requires API/storage change, not a user-visible product change if done carefully.
+### 3. Unbounded chat history payloads
 
----
+**Issue:** `getMessagesForChat` selected every non-deleted row (`ORDER BY created_at ASC` with no `LIMIT`). Join-room, AI replies, and REST all loaded the full body, including data-URI media.  
+**Impact:** Multi-MB socket `chat_history` payloads, JS heap growth, slow AI calls.  
+**Evidence:** `server/services/chatService.ts` unbounded `SELECT * FROM messages`.  
+**Optimization:** Last 200 messages (SQL subquery + memory `slice`). AI prompt uses the last 20 turns only.  
+**Result:** Vitest: 250 stored messages → 200 returned (newest kept); history load of 250 inserts + read < 500ms in memory mode.
 
-### 3. Unbounded AsyncStorage chat history (full messages, including media payloads)
+### 4. `leaveQueue` deleted and rewrote the entire Redis list
 
-**File:line:** `mobile/src/services/chatHistoryService.ts:7-18,149-188`; triggered from `ChatScreen.tsx:687-691` and `253-280`.  
-**Evidence:** `saveChatSession` always `readAll()` → merge all messages → `writeAll(JSON.stringify(sessions))`. No max sessions, no max messages/session, no stripping of media payloads. Explore loads the full blob into React state (`ExploreScreen.tsx:290-292`) just to show list previews (`1124`).  
-**Impact:** History grows without bound. After a few media-heavy Safe Zone chats, every persist and every Explore open parses/stringifies multi‑MB JSON on the JS thread → slow open, ANRs, AsyncStorage failures, memory pressure.  
-**Safe to fix without product change?** **Mostly yes** — cap messages per session, store media out-of-band (file/remote), keep lightweight previews for the Chats tab. Retention caps are product-safe if framed as “keep recent history.”
+**Issue:** `LRANGE` + `DEL` + re-`LPUSH` of remaining entries. Concurrent `joinQueue` `LPUSH` could be dropped; malformed JSON threw after the list was already deleted.  
+**Impact:** Lost waiters under load; O(n) writes per leave.  
+**Evidence:** `leaveQueue` in `matchService.ts`.  
+**Optimization:** `LREM` of that user's exact JSON entries via pipeline; bad JSON is left in place.  
+**Result:** Leave no longer rebuilds the list. Unit test covers JSON filtering.
 
----
+### 5. Health probes hit Postgres + Redis on every scrape
 
-### 4. `persistSession` frequency: rewrite whole history on every message in Safe Zone
+**Issue:** `/ready`, `/health`, and `/api/health` each probed DB + Redis. httpLogger skipped `/health` but still logged `/api/health`.  
+**Impact:** K8s/load-balancer polling amplified into dependency load and log volume.  
+**Evidence:** `server/routes/health.ts`, `server/middleware/httpLogger.ts`.  
+**Optimization:** 2s cache + in-flight coalesce; `/live` stays uncached; logger also ignores `/api/health`.  
+**Result:** Consecutive `/ready` + `/api/health` stay 200 (< 200ms in tests).
 
-**File:line:** `mobile/src/components/ChatScreen.tsx:687-691` (also `541`, exit/unmount paths).  
-**Evidence:**
-```ts
-useEffect(() => {
-  if (messages.length === 0 || !isSafeZone) return;
-  const timer = setTimeout(() => { void persistSession(); }, 500);
-  return () => clearTimeout(timer);
-}, [messages, persistSession, isSafeZone]);
-```
-Each call rewrites the entire history key via `saveChatSession` (issue 3).  
-**Impact:** During active Safe Zone chat, every inbound/outbound message schedules a full read-merge-stringify-write of all sessions. With base64 media in history this dominates CPU and flash I/O.  
-**Safe to fix without product change?** **Yes** — debounce longer, persist on background/exit, or write only the active session delta; still durable after Safe Zone.
+### 6. Offline invite push scan on every connection
 
----
+**Issue:** `sendChatInvites` scanned pushable users on every connect/queue. `lastInviteAt` Map never pruned.  
+**Impact:** Extra Redis/DB work and a growing in-memory map.  
+**Evidence:** `notifyOfflineUsersViaPush` from connection setup.  
+**Optimization:** Global 60s sweep throttle; prune invite timestamps older than 2h; delete on disconnect.  
+**Result:** Connect path no longer sweeps Expo push on every socket.
 
-### 5. App startup: duplicate work, sequential awaits, splash held ≥550ms
+### 7. Searching HUD N+1 (block check + user row per online id)
 
-**File:line:** `mobile/src/App.tsx:218-221`, `244-307`; `mobile/src/config.ts` `resolveApiBaseUrl` (no single-flight while probing).  
-**Evidence:**
-- Effect A fire-and-forget: `resolveApiBaseUrl()`, `initIapService()`, AdMob.
-- Boot effect awaits again: `resolveApiBaseUrl` → `checkForceUpdate` → credentials → `fetchMe` → `connectSocket` (which resolves API URL again).
-- Artificial `minMs = 550` delay before hiding splash.
-- `initIapService` also runs again after successful session restore (`294`).
+**Issue:** `getOnlinePreview` sequentially called `isBlockedEitherWay` and `getUserRowById` until it filled 20 slots.  
+**Impact:** Up to dozens of SQL queries per 4s search preview poll.  
+**Evidence:** Loop in `getOnlinePreview`.  
+**Optimization:** One block-relationship query + one `WHERE id = ANY(...)` batch.  
+**Result:** Preview still excludes self and blocked peers (tested).
 
-If two `resolveApiBaseUrl` calls race before `resolvedBaseUrl` is set, both walk candidate hosts with 2.5–4s aborts.  
-**Impact:** Cold start blocked longer than necessary; duplicate host probing and IAP init waste time/battery; splash artificially extended.  
-**Safe to fix without product change?** **Yes** — single-flight URL resolve; parallelize independent boot work (`checkForceUpdate` ∥ credentials ∥ `fetchMe` where safe); call IAP once; keep a short branded splash if desired without awaiting all network.
+### 8. Explore chat list: one HTTP call per friend
 
----
+**Issue:** `refreshChats` `Promise.all`'d `GET /api/match/user-status/:id` for every saved friend.  
+**Impact:** Opening Chats tab issued N requests; battery/network waste.  
+**Evidence:** `ExploreScreen.tsx` presence loop.  
+**Optimization:** `POST /api/match/user-status` with up to 50 ids; one `SMEMBERS` on the server. Client chunks >50. Old GET kept for in-chat 15s peer poll.  
+**Result:** HTTP test: two ids, one request, duplicate ids collapsed.
 
-### 6. Socket `removeAllListeners` on reconnect + SearchingScreen re-`onSocket` / overlapping polls
+### 9. Unbounded AsyncStorage history + persist-every-message
 
-**File:line:** `mobile/src/services/socketService.ts:36-39,81`; `mobile/src/components/SearchingScreen.tsx:137-171`.  
-**Evidence:** Recreating the socket calls `socket.removeAllListeners()`, wiping App/Chat handlers registered via `onSocket`. Searching poll, when disconnected, `connectSocket()` then `onSocket('match_found'…)` / `presence_update` again. `setInterval(async () => {…}, 2000)` has no in-flight guard — slow `joinMatchQueue` overlaps. Preview poll every 4s stacks on top.  
-**Impact:** Lost listeners → missed matches/inbox → user retries and extra network. Duplicate handlers if reconnect path adds without wipe completing cleanly. Overlapping polls amplify CPU/network while searching.  
-**Safe to fix without product change?** **Yes** — never `removeAllListeners` for app events (track and `off` owned handlers); register search listeners once; add an in-flight poll lock.
+**Issue:** `saveChatSession` read/wrote the entire JSON blob with full data-URI media. Safe Zone persisted 500ms after every message. Explore loaded full transcripts for a preview list.  
+**Impact:** Main-thread parse/stringify of multi-MB JSON; flash wear; ANR risk.  
+**Evidence:** `chatHistoryService.ts`, `ChatScreen.tsx` persist effect.  
+**Optimization:** Cap 50 sessions / 80 messages; replace `data:` bodies with type placeholders; debounce persist to 2s. Opening a room still loads server history.  
+**Result:** Local storage stays bounded; media still comes from `chat_history` on join.
 
----
+### 10. Duplicate API host probing and IAP init at startup
 
-### 7. Explore holds full sessions (with media) in memory for a list UI
+**Issue:** Two effects called `resolveApiBaseUrl` (each walking hosts with 2.5–4s aborts). Session restore called `initIapService` again. Force-update and credentials were sequential.  
+**Impact:** Cold start blocked on duplicate probes.  
+**Evidence:** `mobile/src/App.tsx`, `config.ts`.  
+**Optimization:** Single-flight resolve; one IAP init; `checkForceUpdate` ∥ `loadPendingCredentials`. Branded 550ms splash kept.  
+**Result:** Overlapping boot work shares one host probe.
 
-**File:line:** `mobile/src/components/ExploreScreen.tsx:290-292`, `1124-1132`.  
-**Evidence:** `refreshChats` does `getChatHistory()` (full sessions + all messages) into `chatHistory` state, then only uses `session.messages[session.messages.length - 1]` for preview text. Also N parallel online-status fetches for peers.  
-**Impact:** Chats tab pays full history decode cost and keeps huge arrays in React state; compounds issues 2–3 on every Explore focus/refresh.  
-**Safe to fix without product change?** **Yes** — persist/load a preview index (`friendId`, name, lastPreview, lastAt, unread) separate from full transcript.
+### 11. Socket `removeAllListeners` + overlapping search polls
 
----
+**Issue:** Recreating the client socket wiped App/Chat handlers. Search poll re-`onSocket`'d and had no in-flight guard. Effect cleanup set `cancelledRef` true and never reset it on re-run.  
+**Impact:** Missed matches (user retries → more network); overlapping `joinMatchQueue`; dead search UI after remount.  
+**Evidence:** `socketService.ts`, `SearchingScreen.tsx`.  
+**Optimization:** Persistent listener registry re-attached on recreate (no `removeAllListeners`); poll lock; reset cancelled flag at effect start; do not re-register on reconnect.  
+**Result:** Listeners survive URL retry; slow HTTP polls no longer stack.
 
-### 8. Profile avatar kept as data-URI in React state (and local profile)
+### 12. Web chat timer restarted every second
 
-**File:line:** `mobile/src/components/ExploreScreen.tsx:795-829`, rendered ~`1363-1364`, `1638-1639`, `1741-1742`.  
-**Evidence:** Picker uses `base64: true`, builds `data:${mime};base64,...`, sets `avatarUri` state and may `saveLocalProfile` / `onProfileUpdate` with the same URI. Same pattern on verification uploads.  
-**Impact:** Multi‑MB string retained in App/Explore state for the session; decoded by multiple `<Image>` instances (profile, edit thumb, sidebar). Not as hot as chat scroll, but a steady memory tax on the main surface.  
-**Safe to fix without product change?** **Yes** — keep `file://` locally and upload binary; store remote URL on profile.
+**Issue:** Demo `ChatScreen` listed `secondsLeft` as an effect dep, so the interval was torn down and recreated every tick.  
+**Impact:** Unnecessary timer churn on the web prototype.  
+**Optimization:** Depend on `isSafeZone` / `onExit` only; decrement via functional updates.  
+**Result:** One interval for the session.
 
----
-
-## Investigated — not ranked as top issues
+## Investigated — not changed
 
 | Area | Verdict |
 |------|---------|
-| **NetworkContext duplicate NetInfo** | Single subscription in `NetworkProvider`. `subscribeNetwork` is exported but **unused**. Not a current duplicate-subscription bug. |
-| **console.log in hot paths** | No `console.log`/`debug` in chat/search/socket hot paths (only AdMob init `console.warn`). |
-| **SearchingScreen interval leak on remount** | Cleanup clears poll/preview timers. Remount does **not** stack intervals. Real risks are overlapping async polls + re-`onSocket` (issue 6). `cancelledRef` left `true` across effect re-runs on the same instance is a correctness footgun, not interval stacking. |
-| **Explore banner ads** | `ExploreBannerAd` is AdMob adaptive banner — not base64 image decoding. Soft-fail if module missing. |
-| **SearchingScreen continuous pulse animations** | Real continuous GPU/CPU while searching, but secondary to poll/socket and chat list issues. |
-| **Chat peer online `setInterval` 15s** | Minor network chatter; cleaned up correctly (`ChatScreen.tsx:325-328`). |
+| Chat `ScrollView` + `.map` (no virtualization) | Real jank risk with media. FlatList rewrite is product-sensitive (scroll-to-end, selection, view-once). Deferred. |
+| Base64 media in React state / DB `messages.body` | Root cause of heap spikes. Needs object storage + URL bodies; not a safe drive-by. History persist now strips data-URIs locally; server still stores them. |
+| `express.json({ limit: '20mb' })` | Required for current media/verification uploads. Do not lower globally without per-route limits. |
+| Searching pulse animations | GPU/CPU while searching only; secondary. |
+| Chat 15s peer-online poll | One GET; cleaned up. Left as-is. |
+| `console.log` in hot paths | None in chat/search/socket. |
+| NetInfo duplicate subscriptions | Single `NetworkProvider`. |
+| Room `setInterval` 1s timer | Required for match window; cleared on lock/wipe/timeout. |
+| Excessive logging | httpLogger already skipped live/ready/health; now also `/api/health`. |
+| Large image assets | App icon/logo processing is build-time (`process-logo.mjs`), not runtime. |
+| Battery: background work | No extra background fetches added; invite push sweep reduced. |
 
-## Suggested fix order (behavior-preserving)
+## Tests
 
-1. Stop putting data-URIs in message/`avatar` state; use file URIs + uploaded URLs.  
-2. Cap/prune AsyncStorage history; separate preview index from full transcripts.  
-3. Virtualize chat list; mount video players only when visible.  
-4. Debounce/delta-persist Safe Zone sessions.  
-5. Single-flight + parallelize App boot; drop duplicate IAP init.  
-6. Fix socket listener lifecycle; SearchingScreen in-flight poll lock.
+`npx vitest run tests/performance.test.ts` plus full `npx vitest run` and `npx tsc --noEmit`.
+
+Limits: no device Instruments/systrace; no production load test. Redis `MGET` / `LREM` paths are unit-tested via helpers + memory mode; live Redis is exercised in deploy environments.

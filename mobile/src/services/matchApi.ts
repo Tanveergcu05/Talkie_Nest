@@ -58,6 +58,16 @@ export async function getUserOnlineStatus(userId: string): Promise<boolean> {
   return res.online;
 }
 
+export async function getUsersOnlineStatus(userIds: string[]): Promise<Record<string, boolean>> {
+  const ids = [...new Set(userIds.filter(Boolean))].slice(0, 50);
+  if (ids.length === 0) return {};
+  const res = await apiFetch<{ statuses: Record<string, boolean> }>('/api/match/user-status', {
+    method: 'POST',
+    body: JSON.stringify({ userIds: ids }),
+  });
+  return res.statuses || {};
+}
+
 export interface ReconnectResult {
   roomId: string;
   chatId: string;

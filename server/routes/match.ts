@@ -167,6 +167,24 @@ router.get('/user-status/:userId', authMiddleware, async (req, res) => {
   res.json({ online });
 });
 
+/** Batch online flags for Explore chat list (avoids N GET /user-status calls). */
+router.post('/user-status', authMiddleware, async (req, res) => {
+  try {
+    const raw: unknown[] = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+    const userIds: string[] = [...new Set(
+      raw.filter((id): id is string => typeof id === 'string' && id.length > 0),
+    )].slice(0, 50);
+    const onlineIds = new Set(await matchService.getOnlineUserIds());
+    const statuses: Record<string, boolean> = {};
+    for (const id of userIds) {
+      statuses[id] = onlineIds.has(id);
+    }
+    res.json({ statuses });
+  } catch (err) {
+    sendRouteError(res, err, 'Failed to load online status', 500, req);
+  }
+});
+
 router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {
   try {
     const userId = req.user!.id;

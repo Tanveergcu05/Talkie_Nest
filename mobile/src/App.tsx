@@ -249,8 +249,10 @@ function TalkieNestAppInner() {
       try {
         await resolveApiBaseUrl().catch(() => {});
 
-        // Force update check first — block entire app if below min version
-        const update = await checkForceUpdate().catch(() => null);
+        const [update, pending] = await Promise.all([
+          checkForceUpdate().catch(() => null),
+          loadPendingCredentials().catch(() => null),
+        ]);
         if (cancelled) return;
         if (update?.required) {
           setForceUpdate(update);
@@ -258,8 +260,6 @@ function TalkieNestAppInner() {
           await SplashScreen.hideAsync().catch(() => {});
           return;
         }
-
-        const pending = await loadPendingCredentials().catch(() => null);
         if (cancelled) return;
 
         const profile = await fetchMe();
@@ -291,7 +291,6 @@ function TalkieNestAppInner() {
           getNotificationsEnabled().then((enabled) => {
             if (enabled) registerForPushNotifications().catch(() => {});
           });
-          initIapService().catch(() => {});
         }
       } catch {
         // no saved session or server unreachable — show Welcome

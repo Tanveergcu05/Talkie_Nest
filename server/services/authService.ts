@@ -360,6 +360,24 @@ export async function getUserRowById(id: string) {
   return result.rows[0] || null;
 }
 
+/** Batch user rows for presence/preview (avoids N+1 getUserRowById). */
+export async function getUserRowsByIds(ids: string[]) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return [] as Array<UserRow & { is_verified?: boolean; avatar_uri?: string | null }>;
+  if (useMemoryStore) {
+    return unique
+      .map((id) => memoryStore.getUser(id) as (UserRow & { is_verified?: boolean; avatar_uri?: string | null }) | null)
+      .filter((row): row is UserRow & { is_verified?: boolean; avatar_uri?: string | null } => !!row);
+  }
+  const result = await query<UserRow & { is_verified?: boolean; avatar_uri?: string | null }>(
+    `SELECT id, user_id, display_name, gender, age, interests, coins_balance,
+            is_verified, avatar_uri, display_name_changed_at, created_at
+     FROM users WHERE id = ANY($1::uuid[])`,
+    [unique],
+  );
+  return result.rows;
+}
+
 /** Lookup by Talkie / User ID (users.user_id), case-insensitive; tries gender-suffix variants. */
 export async function getUserRowByTalkieId(talkieId: string) {
   const keys = talkieIdLookupKeys(talkieId);

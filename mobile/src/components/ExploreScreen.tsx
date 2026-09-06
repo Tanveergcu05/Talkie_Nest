@@ -57,7 +57,7 @@ import {
   formatChatListDate,
   lastMessageAtFromMessages,
 } from '../services/chatHistoryService';
-import { getUserOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
+import { getUsersOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
 import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
 import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile, clearLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile, deleteAccount } from '../services/authApi';
@@ -295,26 +295,19 @@ export default function ExploreScreen({
     const presenceFresh = now - presenceFetchedAtRef.current < 30_000;
     if (opts?.forcePresence || !presenceFresh) {
       presenceFetchedAtRef.current = now;
-      const statusEntries = await Promise.all(
-        history
-          .filter((s) => !s.isAiChat && s.friendId)
-          .map(async (s) => {
-            try {
-              const online = await getUserOnlineStatus(s.friendId);
-              return [s.friendId, online] as const;
-            } catch {
-              // Keep prior presence on failure — do not force offline
-              return null;
-            }
-          }),
-      );
-      setPeerOnlineMap((prev) => {
-        const next = { ...prev };
-        for (const entry of statusEntries) {
-          if (entry) next[entry[0]] = entry[1];
+      const friendIds = history
+        .filter((s) => !s.isAiChat && s.friendId)
+        .map((s) => s.friendId);
+      try {
+        const statuses: Record<string, boolean> = {};
+        for (let i = 0; i < friendIds.length; i += 50) {
+          const chunk = friendIds.slice(i, i + 50);
+          Object.assign(statuses, await getUsersOnlineStatus(chunk));
         }
-        return next;
-      });
+        setPeerOnlineMap((prev) => ({ ...prev, ...statuses }));
+      } catch {
+        // Keep prior presence on failure — do not force offline
+      }
     }
 
     try {

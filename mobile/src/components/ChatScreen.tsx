@@ -686,7 +686,7 @@ export default function ChatScreen({
 
   useEffect(() => {
     if (messages.length === 0 || !isSafeZone) return;
-    const timer = setTimeout(() => { void persistSession(); }, 500);
+    const timer = setTimeout(() => { void persistSession(); }, 2000);
     return () => clearTimeout(timer);
   }, [messages, persistSession, isSafeZone]);
 

@@ -105,8 +105,15 @@ export async function saveMessage(
   };
 }
 
+/** Bound history loaded into sockets, AI, and REST so payloads and memory stay finite. */
+export const MESSAGE_HISTORY_LIMIT = 200;
+/** Recent turns sent to the AI partner — full history is not needed for a reply. */
+export const AI_CONTEXT_MESSAGE_LIMIT = 20;
+
 export async function getMessagesForChat(chatId: string, userId: string): Promise<MessagePayload[]> {
-  if (useMemoryStore) return memoryStore.getMessages(chatId, userId);
+  if (useMemoryStore) {
+    return memoryStore.getMessages(chatId, userId).slice(-MESSAGE_HISTORY_LIMIT);
+  }
   const chat = await query<{ user_a_id: string; user_b_id: string | null }>(
     'SELECT user_a_id, user_b_id FROM chats WHERE id = $1',
     [chatId],
@@ -126,8 +133,18 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
     created_at: string;
     reply_to: { id: string; text: string; senderId: string | null } | null;
   }>(
-    `SELECT * FROM messages WHERE chat_id = $1 AND is_deleted = false ORDER BY created_at ASC`,
-    [chatId],
+    `SELECT id, sender_id, body, content_type, is_view_once, is_deleted, deleted_for,
+            read_at, created_at, reply_to
+     FROM (
+       SELECT id, sender_id, body, content_type, is_view_once, is_deleted, deleted_for,
+              read_at, created_at, reply_to
+       FROM messages
+       WHERE chat_id = $1 AND is_deleted = false
+       ORDER BY created_at DESC
+       LIMIT $2
+     ) recent
+     ORDER BY created_at ASC`,
+    [chatId, MESSAGE_HISTORY_LIMIT],
   );
 
   return result.rows
@@ -262,7 +279,7 @@ export async function generateAiResponse(
 
   if (useMemoryStore) {
     const memChat = memoryStore.getChat(roomId);
-    const messages = memoryStore.getMessages(chatId, userId);
+    const messages = memoryStore.getMessages(chatId, userId).slice(-AI_CONTEXT_MESSAGE_LIMIT);
     const peerName = memChat?.ai_peer_name || 'Ayesha';
     const interests = memChat?.ai_peer_interests?.length
       ? memChat.ai_peer_interests
@@ -286,7 +303,7 @@ export async function generateAiResponse(
     };
   }
 
-  const messages = await getMessagesForChat(chatId, userId);
+  const messages = (await getMessagesForChat(chatId, userId)).slice(-AI_CONTEXT_MESSAGE_LIMIT);
   const user = await getUserRowById(userId);
   const interests = user && Array.isArray(user.interests) ? user.interests : ['Travel', 'Coffee'];
 
@@ -424,6 +441,18 @@ export async function isBlockedEitherWay(userA: string, userB: string): Promise<
     [userA, userB],
   );
   return (result.rows[0]?.n ?? 0) > 0;
+}
+
+/** All peer ids that have a block relationship with `userId` (either direction). */
+export async function getBlockedPeerIds(userId: string): Promise<Set<string>> {
+  if (useMemoryStore) return new Set(memoryStore.getBlockedEitherWayIds(userId));
+  const result = await query<{ peer_id: string }>(
+    `SELECT CASE WHEN user_id = $1 THEN blocked_user_id ELSE user_id END AS peer_id
+     FROM blocked_users
+     WHERE user_id = $1 OR blocked_user_id = $1`,
+    [userId],
+  );
+  return new Set(result.rows.map((row) => row.peer_id));
 }
 
 export async function isUserFlagged(userId: string): Promise<boolean> {

@@ -70,6 +70,11 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   }, []);
 
   useEffect(() => {
+    cancelledRef.current = false;
+    matchedRef.current = false;
+    aiTriedRef.current = false;
+    pollFailsRef.current = 0;
+
     const makePulse = (anim: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([
@@ -112,6 +117,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     let pollTimer: ReturnType<typeof setInterval> | null = null;
     let previewTimer: ReturnType<typeof setInterval> | null = null;
     let aiTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollInFlight = false;
 
     const run = async () => {
       try {
@@ -135,12 +141,11 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       }
 
       pollTimer = setInterval(async () => {
-        if (matchedRef.current || cancelledRef.current) return;
+        if (matchedRef.current || cancelledRef.current || pollInFlight) return;
+        pollInFlight = true;
         try {
           if (!getSocket()?.connected) {
             await connectSocket();
-            onSocket('match_found', onMatch as (...args: unknown[]) => void);
-            onSocket('presence_update', onPresence as (...args: unknown[]) => void);
             joinQueue();
           }
           const res = await joinMatchQueue(getSocket()?.id);
@@ -165,6 +170,8 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           setStatusText(pollFailsRef.current >= 5
             ? USER_ERROR.connection
             : 'Reconnecting...');
+        } finally {
+          pollInFlight = false;
         }
       }, 2000);
 

@@ -849,6 +849,16 @@ export const memoryStore = {
     return out;
   },
 
+  getBlockedEitherWayIds(userId: string) {
+    const out: string[] = [];
+    for (const pair of blocks) {
+      const [blocker, blocked] = pair.split(':');
+      if (blocker === userId) out.push(blocked);
+      else if (blocked === userId) out.push(blocker);
+    }
+    return out;
+  },
+
   isFlagged(userId: string) {
     const u = users.get(userId);
     if (!u?.is_flagged) return false;

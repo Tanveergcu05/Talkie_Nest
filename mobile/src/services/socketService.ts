@@ -8,19 +8,36 @@ type EventCallback = (...args: unknown[]) => void;
 
 let socket: Socket | null = null;
 let connectPromise: Promise<Socket> | null = null;
-const pendingListeners: Array<{ event: string; cb: EventCallback }> = [];
+/** App-owned listeners survive socket recreation (never use removeAllListeners). */
+const registeredListeners: Array<{ event: string; cb: EventCallback }> = [];
 
-function attachPendingListeners(): void {
-  if (!socket) return;
-  for (const { event, cb } of pendingListeners) {
-    socket.on(event, cb);
+function attachRegisteredListeners(target: Socket): void {
+  for (const { event, cb } of registeredListeners) {
+    target.on(event, cb);
   }
-  pendingListeners.length = 0;
+}
+
+function recreateSocket(wsUrl: string, token: string): Socket {
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+  const next = io(wsUrl, {
+    transports: ['websocket', 'polling'],
+    auth: { token },
+    autoConnect: true,
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 8000,
+  });
+  attachRegisteredListeners(next);
+  socket = next;
+  return next;
 }
 
 export async function connectSocket(): Promise<Socket> {
   if (socket?.connected) {
-    attachPendingListeners();
     return socket;
   }
   if (connectPromise) return connectPromise;
@@ -32,22 +49,7 @@ export async function connectSocket(): Promise<Socket> {
 
   await resolveApiBaseUrl();
   const wsUrl = getWsUrl();
-
-  if (socket) {
-    socket.removeAllListeners();
-    socket.disconnect();
-    socket = null;
-  }
-
-  socket = io(wsUrl, {
-    transports: ['websocket', 'polling'],
-    auth: { token },
-    autoConnect: true,
-    reconnection: true,
-    reconnectionAttempts: Infinity,
-    reconnectionDelay: 1000,
-    reconnectionDelayMax: 8000,
-  });
+  recreateSocket(wsUrl, token);
 
   connectPromise = connectWithRetry(wsUrl, token, 0);
   return connectPromise;
@@ -63,7 +65,6 @@ function connectWithRetry(wsUrl: string, token: string, attempt: number): Promis
     const onConnect = () => {
       clearTimeout(timeout);
       connectPromise = null;
-      attachPendingListeners();
       resolve(socket!);
     };
 
@@ -78,17 +79,7 @@ function connectWithRetry(wsUrl: string, token: string, attempt: number): Promis
           await resolveApiBaseUrl();
           const nextUrl = getWsUrl();
           if (nextUrl !== wsUrl) {
-            socket?.removeAllListeners();
-            socket?.disconnect();
-            socket = io(nextUrl, {
-              transports: ['websocket', 'polling'],
-              auth: { token },
-              autoConnect: true,
-              reconnection: true,
-              reconnectionAttempts: Infinity,
-              reconnectionDelay: 1000,
-              reconnectionDelayMax: 8000,
-            });
+            recreateSocket(nextUrl, token);
             connectPromise = connectWithRetry(nextUrl, token, 1);
             connectPromise.then(resolve).catch(reject);
             return;
@@ -113,29 +104,24 @@ export function getSocket(): Socket | null {
 
 export function disconnectSocket(): void {
   connectPromise = null;
-  pendingListeners.length = 0;
-  socket?.removeAllListeners();
   socket?.disconnect();
   socket = null;
 }
 
 export function onSocket(event: string, cb: EventCallback): void {
-  if (socket) {
-    socket.on(event, cb);
-    return;
-  }
-  pendingListeners.push({ event, cb });
+  registeredListeners.push({ event, cb });
+  socket?.on(event, cb);
 }
 
 export function offSocket(event: string, cb?: EventCallback): void {
   if (cb) {
-    const idx = pendingListeners.findIndex((l) => l.event === event && l.cb === cb);
-    if (idx >= 0) pendingListeners.splice(idx, 1);
+    const idx = registeredListeners.findIndex((l) => l.event === event && l.cb === cb);
+    if (idx >= 0) registeredListeners.splice(idx, 1);
     socket?.off(event, cb);
     return;
   }
-  for (let i = pendingListeners.length - 1; i >= 0; i--) {
-    if (pendingListeners[i].event === event) pendingListeners.splice(i, 1);
+  for (let i = registeredListeners.length - 1; i >= 0; i--) {
+    if (registeredListeners[i].event === event) registeredListeners.splice(i, 1);
   }
   socket?.off(event);
 }

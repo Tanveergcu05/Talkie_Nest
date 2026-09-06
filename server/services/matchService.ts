@@ -2,8 +2,8 @@ import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { env } from '../config/env.js';
 import { generateAiPeer, generateRoomId } from '../utils/ids.js';
-import { getUserRowById } from './authService.js';
-import { isBlockedEitherWay } from './chatService.js';
+import { getUserRowById, getUserRowsByIds } from './authService.js';
+import { isBlockedEitherWay, getBlockedPeerIds } from './chatService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 
 export interface PeerProfile {
@@ -267,17 +267,33 @@ export async function getMatchResult(userId: string): Promise<MatchResult | null
   return JSON.parse(raw) as MatchResult;
 }
 
+/** Exact queue JSON strings that belong to `userId` (malformed entries are left alone). */
+export function matchQueueItemsForUser(raw: string[], userId: string): string[] {
+  const toRemove: string[] = [];
+  for (const item of raw) {
+    try {
+      if ((JSON.parse(item) as { userId: string }).userId === userId) {
+        toRemove.push(item);
+      }
+    } catch {
+      /* keep malformed entries */
+    }
+  }
+  return toRemove;
+}
+
 export async function leaveQueue(userId: string): Promise<void> {
   if (useMemoryStore) { memoryStore.leaveQueue(userId); return; }
   const redis = getRedis();
   await redis.del(KEYS.queueWait(userId));
-  // Remove from queue - scan and filter
   const items = await redis.lrange(KEYS.matchQueue, 0, -1);
-  await redis.del(KEYS.matchQueue);
-  for (const item of items) {
-    const parsed = JSON.parse(item) as { userId: string };
-    if (parsed.userId !== userId) await redis.lpush(KEYS.matchQueue, item);
+  const toRemove = matchQueueItemsForUser(items, userId);
+  if (toRemove.length === 0) return;
+  const pipeline = redis.pipeline();
+  for (const item of toRemove) {
+    pipeline.lrem(KEYS.matchQueue, 0, item);
   }
+  await pipeline.exec();
 }
 
 export async function getOnlineCount(): Promise<number> {
@@ -292,16 +308,18 @@ export async function getOnlineUserIds(): Promise<string[]> {
   return redis.smembers(KEYS.onlineUsers);
 }
 
+/** Pair SMEMBERS results with a single MGET of busy flags. */
+export function selectFreeIds(onlineIds: string[], busyFlags: Array<string | null>): string[] {
+  return onlineIds.filter((_, index) => !busyFlags[index]);
+}
+
 export async function getFreeUserIds(): Promise<string[]> {
   if (useMemoryStore) return memoryStore.getFreeUserIds();
   const redis = getRedis();
   const online = await redis.smembers(KEYS.onlineUsers);
-  const free: string[] = [];
-  for (const id of online) {
-    const busy = await redis.get(`user:busy:${id}`);
-    if (!busy) free.push(id);
-  }
-  return free;
+  if (online.length === 0) return [];
+  const busyFlags = await redis.mget(...online.map((id) => `user:busy:${id}`));
+  return selectFreeIds(online, busyFlags);
 }
 
 export type OnlinePreviewUser = {
@@ -327,19 +345,24 @@ export async function getOnlinePreview(
   limit = 20,
 ): Promise<OnlinePreviewUser[]> {
   const capped = Math.min(Math.max(limit, 1), 20);
-  const onlineIds = await getOnlineUserIds();
-  const candidates = onlineIds.filter((id) => id !== viewerId);
+  const [onlineIds, blocked] = await Promise.all([
+    getOnlineUserIds(),
+    getBlockedPeerIds(viewerId),
+  ]);
+  const candidates = onlineIds.filter((id) => id !== viewerId && !blocked.has(id));
   // Shuffle lightly so list feels live
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
 
+  const batch = candidates.slice(0, Math.max(capped * 3, capped));
+  const rows = await getUserRowsByIds(batch);
+  const byId = new Map(rows.map((row) => [row.id, row]));
   const out: OnlinePreviewUser[] = [];
-  for (const id of candidates) {
+  for (const id of batch) {
     if (out.length >= capped) break;
-    if (await isBlockedEitherWay(viewerId, id)) continue;
-    const row = await getUserRowById(id);
+    const row = byId.get(id);
     if (!row) continue;
     out.push({
       id: row.id,
