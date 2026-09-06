@@ -12,7 +12,7 @@
 
 TalkieNest is an ephemeral stranger-chat product: Node/Express + Socket.IO API, PostgreSQL + Redis, Expo mobile client, Vite web/admin.
 
-On this branch the **code quality gates that exist in CI all passed locally** after two targeted fixes (mobile TypeScript, PostgreSQL migration tests). **Production/store launch is not verified.** Required production config, a real store binary, and physical-device QA are missing. Other QA suites live only on unmerged PRs and were **not** present to re-run here.
+On this branch the **code quality gates that exist in CI passed locally and on GitHub** after two targeted fixes (mobile TypeScript, PostgreSQL migration tests). **Production/store launch is not verified.** Required production config, a real store binary, and physical-device QA are missing. Other QA suites live only on unmerged PRs and were **not** present to re-run here.
 
 ---
 
@@ -45,6 +45,8 @@ No ESLint/Detox/Playwright config is in this repository.
 **Inline production boot API smoke:** 7 checks inside `verify:boot` (`GET /live`, `GET /ready`, `GET /api/app/version`, Socket.IO handshake, `socketAdapter=redis`, `POST /api/auth/register`, `GET /api/match/online-count`) plus `/health` postgres+redis.
 
 **Mobile production-dep audit:** `npm audit --prefix mobile --omit=dev` (not a CI job; executed for this sign-off).
+
+**GitHub Actions (commit `4b7893b`):** 4/4 checks PASS — `CI / Lint, Test & Build` (push + pull_request), `CI & Deploy Validation / Quality gate (Phases 1–12)`, `CI & Deploy Validation / Docker production stack smoke`.
 
 **Not executed (no harness on this tree or no credentials/device):** UI/widget, Detox/Playwright E2E, on-device permissions, on-device lifecycle, on-device accessibility, load/performance, EAS AAB/IPA, live production URL.
 
@@ -96,10 +98,8 @@ These were **not run** because the harness, device, or credentials are absent fr
 | EAS production AAB / iOS IPA / Play submit | `npx eas-cli whoami` → **Not logged in**. No `mobile/google-services.json`. |
 | Live production URL smoke | No deployed `https://api.<real-domain>` and no `.env.production`. |
 | Performance / load / soak | No k6/autocannon/RN perf suite on this tree (unmerged PR #11 artifacts not present). Boot smoke is not a load test. |
-| Docker Compose production stack | `docker` not installed (`docker_info_exit=127`). |
 | ESLint / Semgrep / CodeQL | Repo `lint` is TypeScript only; no ESLint config. |
 | iOS simulator / Xcode | Linux VM; no Xcode. |
-| GitHub Actions on this PR | Recorded locally; **GitHub CI is a separate run** on push of this branch. |
 
 ---
 
@@ -185,8 +185,9 @@ Qualitative only: local `verify:boot` reached healthy postgres+redis with Socket
 | Mobile `tsc --noEmit` | **PASS** |
 | EAS Android production AAB | **UNVERIFIED** (not logged in) |
 | EAS iOS production IPA | **UNVERIFIED** |
-| Docker production image | **UNVERIFIED** (no Docker) |
-| GitHub Actions `CI` workflow on this PR | Run on push; local equivalent of the workflow steps listed in §4 all passed except `validate:production-env`, which **CI does not run** |
+| Docker production stack (this Cloud Agent VM) | **UNVERIFIED** locally (`docker` not installed) |
+| Docker production stack smoke (GitHub Actions) | **PASS** — job `CI & Deploy Validation / Docker production stack smoke` on `4b7893b` |
+| GitHub Actions on PR #19 (`4b7893b`) | **PASS** — 4/4 checks. Workflows do **not** run `validate:production-env`. |
 
 ---
 
@@ -212,7 +213,7 @@ Code-level ship scripts (`verify:ship`, `verify:go-live`, `verify:launch`) **pas
 - This sign-off is against `main` + CI boot-smoke cherry-pick + the two QA fixes in this PR. Unmerged PRs #1–#18 were **not** squash-merged into this branch (that would be an integration project, not a re-test of the current product line).
 - Default Vitest setup forces the in-memory store (`tests/setup.ts`). PostgreSQL coin/migration tests opt out explicitly; most API tests do not hit Postgres.
 - Phone OTP is configured for Firebase; Admin SDK is not configured in this environment.
-- Cloud Agent has Postgres/Redis locally, but no Docker, no `adb`, no Expo login, no USB device.
+- Cloud Agent has Postgres/Redis locally, but no Docker, no `adb`, no Expo login, no USB device. GitHub Actions did run the Docker production stack smoke successfully.
 - Connecting a phone to a developer laptop does not attach that phone to this VM.
 
 ---
