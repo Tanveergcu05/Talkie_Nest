@@ -3,6 +3,8 @@ import { query } from '../db/pool.js';
 import { env } from '../config/env.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { isFirebaseAdminReady, verifyFirebaseIdToken } from './firebaseAdmin.js';
+import { outboundFetch } from '../utils/outboundFetch.js';
+import { logger } from '../logging/logger.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -56,7 +58,7 @@ function validatePhone(phone: string): string {
   if (/^\+923\d{9}$/.test(normalized)) return normalized;
   if (/^\+1\d{10}$/.test(normalized)) return normalized; // Firebase test US numbers
   if (/^\+\d{10,15}$/.test(normalized)) return normalized;
-  throw new Error('Enter a valid Pakistan number: +923001234567 or 03001234567');
+  throw new Error('Enter a valid phone number: +923001234567 or 03001234567');
 }
 
 function phonesMatch(a: string, b: string): boolean {
@@ -85,7 +87,7 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
       Body: `Your TalkieNest verification code is ${code}. It expires in 10 minutes.`,
     });
     const auth = Buffer.from(`${sid}:${token}`).toString('base64');
-    const res = await fetch(
+    const res = await outboundFetch(
       `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
       {
         method: 'POST',
@@ -97,13 +99,13 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
       },
     );
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(text || 'Could not send SMS. Try again.');
+      logger.warn({ status: res.status }, 'Twilio SMS send failed');
+      throw new Error('Could not send SMS. Try again.');
     }
     return { delivered: true, channel: 'sms' };
   }
 
-  console.info(`[verification-otp] phone=${phone} code=${code}`);
+  logger.info({ channel: 'dev' }, 'OTP generated for local/dev delivery');
   return { delivered: false, channel: 'dev' };
 }
 

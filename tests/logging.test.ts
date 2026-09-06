@@ -37,7 +37,7 @@ describe('log sanitization', () => {
         authorization: 'Bearer secret',
       },
     });
-    expect(out.body.phone).toBe('+12025551234');
+    expect(out.body.phone).toBe(REDACTED);
     expect(out.body.selfieBase64).toBe(REDACTED);
     expect(out.body.authorization).toBe(REDACTED);
   });

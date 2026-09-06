@@ -17,6 +17,6 @@ process.on('uncaughtException', (err) => {
 });
 
 startServer().catch((err) => {
-  logger.fatal({ err }, 'Failed to start server');
+  logger.fatal({ err: sanitizeError(err) }, 'Failed to start server');
   process.exit(1);
 });

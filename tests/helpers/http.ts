@@ -17,6 +17,8 @@ export async function requestApp<T = unknown>(
   options?: {
     headers?: Record<string, string>;
     body?: unknown;
+    rawBody?: string;
+    signal?: AbortSignal;
   },
 ): Promise<HttpResponse<T>> {
   const server = http.createServer(app);
@@ -28,7 +30,10 @@ export async function requestApp<T = unknown>(
 
       const headers: Record<string, string> = { ...(options?.headers ?? {}) };
       let bodyStr: string | undefined;
-      if (options?.body !== undefined) {
+      if (options?.rawBody !== undefined) {
+        bodyStr = options.rawBody;
+        if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      } else if (options?.body !== undefined) {
         bodyStr = JSON.stringify(options.body);
         headers['Content-Type'] = 'application/json';
       }
@@ -37,6 +42,7 @@ export async function requestApp<T = unknown>(
         method,
         headers,
         body: bodyStr,
+        signal: options?.signal,
       })
         .then(async (res) => {
           const text = await res.text();

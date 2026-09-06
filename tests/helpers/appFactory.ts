@@ -6,8 +6,10 @@ import chatRoutes from '../../server/routes/chat.js';
 import adminRoutes from '../../server/routes/admin.js';
 import healthRoutes from '../../server/routes/health.js';
 import legalRoutes from '../../server/routes/legal.js';
+import appConfigRoutes from '../../server/routes/appConfig.js';
 import { setUseMemoryStoreForTests } from '../../server/store/memory.js';
 import { markServerReady } from '../../server/logging/startup.js';
+import { globalErrorHandler, jsonSyntaxErrorHandler } from '../../server/middleware/errors.js';
 import { requestApp, type HttpResponse } from './http.js';
 
 /** Valid password for TalkieNest policy (8–12 alphanumeric with letters + digits). */
@@ -19,13 +21,20 @@ export function createAppChecker(): Express {
 
   const app = express();
   app.use(express.json({ limit: '5mb' }));
+  app.use(jsonSyntaxErrorHandler);
   app.use(healthRoutes);
   app.use(legalRoutes);
+  app.use('/api/app', appConfigRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/match', matchRoutes);
   app.use('/api/coins', coinRoutes);
   app.use('/api/chat', chatRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api', (_req, res, next) => {
+    if (_req.path === '/' || _req.path === '') return next();
+    res.status(404).json({ error: 'Not found' });
+  });
+  app.use(globalErrorHandler);
   return app;
 }
 
@@ -37,12 +46,18 @@ export async function api<T = unknown>(
     token?: string;
     adminKey?: string;
     body?: unknown;
+    rawBody?: string;
+    headers?: Record<string, string>;
   },
 ): Promise<HttpResponse<T>> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...(options?.headers ?? {}) };
   if (options?.token) headers.Authorization = `Bearer ${options.token}`;
   if (options?.adminKey) headers['X-Admin-Key'] = options.adminKey;
-  return requestApp<T>(app, method, path, { headers, body: options?.body });
+  return requestApp<T>(app, method, path, {
+    headers,
+    body: options?.body,
+    rawBody: options?.rawBody,
+  });
 }
 
 export async function registerUser(

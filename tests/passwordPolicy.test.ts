@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { validatePassword, PASSWORD_POLICY_HINT } from '../server/utils/passwordPolicy.js';
 
 describe('validatePassword', () => {
@@ -40,5 +41,15 @@ describe('validatePassword', () => {
 
   it('exports PASSWORD_POLICY_HINT constant', () => {
     expect(PASSWORD_POLICY_HINT).toContain('8–12 characters');
+  });
+
+  it('CI and production smoke scripts use policy-valid passwords', () => {
+    const inline = readFileSync('scripts/inline-api-smoke.mjs', 'utf8');
+    const prod = readFileSync('scripts/smoke-test-production.mjs', 'utf8');
+    expect(inline).not.toMatch(/LaunchGate!/);
+    expect(prod).not.toMatch(/SmokeTest!|PayTest!|ChatTest!/);
+    expect(inline).toMatch(/Pass\$\{digits\}/);
+    expect(prod).toMatch(/Pass\$\{digits\}/);
+    expect(validatePassword('Pass1234')).toBeNull();
   });
 });

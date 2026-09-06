@@ -72,7 +72,7 @@ describe('TalkieNest App Check — 80 cases', () => {
         customUserId: 'TN-UNIQUE88',
       },
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
   });
 
   it('TC05 login succeeds with display name', async () => {

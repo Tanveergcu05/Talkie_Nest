@@ -30,7 +30,7 @@ import healthRoutes from './routes/health.js';
 import legalRoutes from './routes/legal.js';
 import appConfigRoutes from './routes/appConfig.js';
 
-import { globalErrorHandler } from './middleware/errors.js';
+import { globalErrorHandler, jsonSyntaxErrorHandler } from './middleware/errors.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { httpLogger } from './middleware/httpLogger.js';
 import { logger } from './logging/logger.js';
@@ -123,6 +123,7 @@ export async function createAppServer() {
   app.use(cors(corsOptions));
 
   app.use(express.json({ limit: '20mb' }));
+  app.use(jsonSyntaxErrorHandler);
 
 
 
