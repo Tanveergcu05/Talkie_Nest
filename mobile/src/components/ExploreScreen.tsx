@@ -12,8 +12,14 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import * as ImagePicker from 'expo-image-picker';
+import type * as ImagePicker from 'expo-image-picker';
 import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
+import {
+  getNotificationAccess,
+  isPermissionUnavailableError,
+  permissionDialogFields,
+  permissionDialogFromError,
+} from '../utils/permissionGate';
 
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -178,11 +184,22 @@ export default function ExploreScreen({
     title: string,
     message: string,
     variant: AppDialogConfig['variant'] = 'info',
+    onConfirm?: () => void,
+    options?: {
+      confirmLabel?: string;
+      cancelLabel?: string;
+      onCancel?: () => void;
+    },
   ) => {
     setDialog({
       visible: true, title, message, variant,
-      onConfirm: () => setDialog((d) => ({ ...d, visible: false })),
-      onCancel: () => setDialog((d) => ({ ...d, visible: false })),
+      confirmLabel: options?.confirmLabel,
+      cancelLabel: options?.cancelLabel,
+      onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); onConfirm?.(); },
+      onCancel: () => {
+        setDialog((d) => ({ ...d, visible: false }));
+        options?.onCancel?.();
+      },
     });
   };
 
@@ -218,10 +235,14 @@ export default function ExploreScreen({
     }
   };
 
-  const [notificationsOn, setNotificationsOn] = useState(true);
+  const [notificationsOn, setNotificationsOn] = useState(false);
 
   useEffect(() => {
-    getNotificationsEnabled().then(setNotificationsOn).catch(() => {});
+    Promise.all([getNotificationsEnabled(), getNotificationAccess()])
+      .then(([pref, access]) => {
+        setNotificationsOn(pref && access.granted);
+      })
+      .catch(() => {});
   }, []);
 
   const handleNotificationsToggle = async (value: boolean) => {
@@ -229,10 +250,21 @@ export default function ExploreScreen({
     const active = await setNotificationsEnabled(value);
     if (value && !active) {
       setNotificationsOn(false);
+      const access = await getNotificationAccess().catch(() => ({
+        granted: false,
+        canAskAgain: false,
+        status: 'denied' as const,
+      }));
+      const fields = permissionDialogFields('notifications', access);
       showDialog(
-        'Notifications blocked',
-        'Allow notifications for TalkieNest in your phone Settings → Apps → TalkieNest → Notifications.',
+        fields.title,
+        fields.message,
         'info',
+        fields.onConfirm,
+        {
+          confirmLabel: fields.confirmLabel,
+          cancelLabel: fields.cancelLabel,
+        },
       );
     }
   };
@@ -851,6 +883,20 @@ export default function ExploreScreen({
       });
       await applyPickedProfilePhoto(result);
     } catch (e: unknown) {
+      if (isPermissionUnavailableError(e)) {
+        const fields = permissionDialogFromError(e);
+        showDialog(
+          fields.title,
+          fields.message,
+          'info',
+          fields.onConfirm,
+          {
+            confirmLabel: fields.confirmLabel,
+            cancelLabel: fields.cancelLabel,
+          },
+        );
+        return;
+      }
       showDialog(
         'Gallery error',
         toUserMessage(e, 'Could not open files on this phone. Try taking a new photo.'),
@@ -869,6 +915,20 @@ export default function ExploreScreen({
       });
       await applyPickedProfilePhoto(result);
     } catch (e: unknown) {
+      if (isPermissionUnavailableError(e)) {
+        const fields = permissionDialogFromError(e);
+        showDialog(
+          fields.title,
+          fields.message,
+          'info',
+          fields.onConfirm,
+          {
+            confirmLabel: fields.confirmLabel,
+            cancelLabel: fields.cancelLabel,
+          },
+        );
+        return;
+      }
       showDialog(
         'Camera error',
         toUserMessage(e, 'Could not open camera. Allow camera permission and try again.'),

@@ -32,8 +32,8 @@ export default ({ config }: ConfigContext) => ({
       : {}),
     infoPlist: {
       NSCameraUsageDescription: 'TalkieNest uses the camera for profile photos, chat media, and identity verification.',
-      NSPhotoLibraryUsageDescription: 'TalkieNest uses your photo library to set a profile picture.',
-      NSMicrophoneUsageDescription: 'TalkieNest uses the microphone for video in chat.',
+      NSPhotoLibraryUsageDescription: 'TalkieNest uses your photo library to set a profile picture or upload ID photos.',
+      NSMicrophoneUsageDescription: 'TalkieNest uses the microphone only to record video in chat.',
     },
     config: {
       usesNonExemptEncryption: false,
@@ -57,9 +57,19 @@ export default ({ config }: ConfigContext) => ({
       'CAMERA',
       'RECORD_AUDIO',
       'READ_MEDIA_IMAGES',
-      'READ_MEDIA_AUDIO',
       'VIBRATE',
       'POST_NOTIFICATIONS',
+    ],
+    // Do not request unused dangerous permissions even if a plugin merges them.
+    blockedPermissions: [
+      'android.permission.READ_MEDIA_AUDIO',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.READ_CONTACTS',
+      'android.permission.WRITE_CONTACTS',
+      'android.permission.READ_SMS',
     ],
   },
   web: {
@@ -104,6 +114,17 @@ export default ({ config }: ConfigContext) => ({
         icon: './assets/android-icon-monochrome.png',
         color: '#e11d48',
         defaultChannel: 'default',
+      },
+    ],
+    [
+      'expo-image-picker',
+      {
+        cameraPermission:
+          'TalkieNest uses the camera for profile photos, chat media, and identity verification.',
+        photosPermission:
+          'TalkieNest uses your photo library to set a profile picture or upload ID photos.',
+        microphonePermission:
+          'TalkieNest uses the microphone only to record video in chat.',
       },
     ],
     ...(isStoreBuild ? [] : ['./plugins/withEmbeddedDebugBundle.js']),

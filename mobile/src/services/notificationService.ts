@@ -4,6 +4,7 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiFetch } from './apiClient';
+import { getNotificationAccess, requestNotificationAccess } from '../utils/permissionGate';
 
 const ENABLED_KEY = '@talkienest_notifications_enabled';
 
@@ -27,9 +28,9 @@ export function configureNotificationHandler(): void {
 export async function getNotificationsEnabled(): Promise<boolean> {
   try {
     const raw = await AsyncStorage.getItem(ENABLED_KEY);
-    return raw === null ? true : raw === 'true';
+    return raw === 'true';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -62,27 +63,29 @@ async function ensureAndroidChannels(): Promise<void> {
   }
 }
 
-/** Request OS permission. Returns true when granted. */
-export async function ensureNotificationPermission(): Promise<boolean> {
+/**
+ * Check or request notification permission.
+ * prompt=false: never show the OS sheet (boot, local banner, token refresh).
+ */
+export async function ensureNotificationPermission(opts?: { prompt?: boolean }): Promise<boolean> {
   configureNotificationHandler();
-  if (!Device.isDevice) {
-    // Emulators often can't get Expo push, but local notifications may still work
-  }
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  let status = existing;
-  if (existing !== 'granted') {
-    const req = await Notifications.requestPermissionsAsync();
-    status = req.status;
-  }
-  if (status !== 'granted') return false;
+  const access = opts?.prompt
+    ? await requestNotificationAccess()
+    : await getNotificationAccess();
+  if (!access.granted) return false;
   await ensureAndroidChannels();
   return true;
+}
+
+export async function hasNotificationPermission(): Promise<boolean> {
+  const access = await getNotificationAccess();
+  return access.granted;
 }
 
 async function getExpoPushToken(): Promise<string | null> {
   if (!Device.isDevice) return null;
 
-  const allowed = await ensureNotificationPermission();
+  const allowed = await ensureNotificationPermission({ prompt: false });
   if (!allowed) return null;
 
   const projectId =
@@ -103,12 +106,13 @@ async function getExpoPushToken(): Promise<string | null> {
 /**
  * Register for push and enable local alerts.
  * Returns true when permission is granted (local alerts work even if Expo push fails).
+ * Pass prompt:true only from an in-context user action (Explore toggle).
  */
-export async function registerForPushNotifications(): Promise<boolean> {
+export async function registerForPushNotifications(opts?: { prompt?: boolean }): Promise<boolean> {
   configureNotificationHandler();
-  const allowed = await ensureNotificationPermission();
+  const allowed = await ensureNotificationPermission({ prompt: opts?.prompt === true });
   if (!allowed) {
-    await setEnabledPref(false);
+    if (opts?.prompt) await setEnabledPref(false);
     return false;
   }
 
@@ -149,7 +153,7 @@ export async function unregisterPushNotifications(): Promise<void> {
 /** Toggle from Settings. Returns the new effective state. */
 export async function setNotificationsEnabled(enabled: boolean): Promise<boolean> {
   if (enabled) {
-    return registerForPushNotifications();
+    return registerForPushNotifications({ prompt: true });
   }
   await unregisterPushNotifications();
   return false;
@@ -197,7 +201,7 @@ export async function presentLocalNotification(opts: {
   if (now - (lastLocalAt.get(key) ?? 0) < gap) return;
   lastLocalAt.set(key, now);
 
-  const allowed = await ensureNotificationPermission();
+  const allowed = await ensureNotificationPermission({ prompt: false });
   if (!allowed) return;
 
   const channelId = opts.channelId
@@ -232,7 +236,7 @@ export function setupNotificationListeners(
 export function watchPushTokenRefresh(): () => void {
   const sub = Notifications.addPushTokenListener(() => {
     void getNotificationsEnabled().then((enabled) => {
-      if (enabled) void registerForPushNotifications();
+      if (enabled) void registerForPushNotifications({ prompt: false });
     });
   });
   return () => sub.remove();
