@@ -6,24 +6,18 @@
  * Usage: node scripts/validate-audit.mjs
  */
 import { execSync } from 'node:child_process';
+import { PROD_RUNTIME_DEPENDENCIES, validateDependencyAudit } from './dependencyAuditRules.mjs';
+
+const classification = validateDependencyAudit();
+if (!classification.ok) {
+  console.error('Dependency classification FAILED:\n');
+  for (const err of classification.errors) console.error(`  ✗ ${err}`);
+  process.exit(1);
+}
+console.log('Dependency classification passed.');
 
 /** Top-level packages shipped in production Docker image / runtime server. */
-const PROD_RUNTIME_ROOTS = new Set([
-  'express',
-  'socket.io',
-  'firebase-admin',
-  'googleapis',
-  'ioredis',
-  'pg',
-  'jsonwebtoken',
-  '@sentry/node',
-  '@google/genai',
-  'cors',
-  'dotenv',
-  'pino',
-  'pino-http',
-  'express-rate-limit',
-]);
+const PROD_RUNTIME_ROOTS = new Set(PROD_RUNTIME_DEPENDENCIES);
 
 /** Dev-only — docs generation, local tooling (not in production container). */
 const DEV_ONLY_ROOTS = new Set([
@@ -37,7 +31,9 @@ const DEV_ONLY_ROOTS = new Set([
   '@vitejs/plugin-react',
   '@tailwindcss/vite',
   'tailwindcss',
-  'autoprefixer',
+  'lucide-react',
+  'react',
+  'react-dom',
   'marked',
 ]);
 
