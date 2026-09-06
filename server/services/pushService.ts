@@ -1,5 +1,6 @@
 import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { outboundFetch } from '../utils/outboundFetch.js';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -63,7 +64,7 @@ async function sendExpoPush(
   options?: { userId?: string },
 ): Promise<boolean> {
   try {
-    const res = await fetch(EXPO_PUSH_URL, {
+    const res = await outboundFetch(EXPO_PUSH_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

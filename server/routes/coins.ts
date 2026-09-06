@@ -175,7 +175,10 @@ router.post('/verify-purchase', authMiddleware, async (req, res) => {
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Purchase verification failed';
     const status = message.includes('Unknown product') || message.includes('required') ? 400 : 402;
-    res.status(status).json({ error: message });
+    const clientMessage = status === 400
+      ? message
+      : 'Could not verify this purchase. Try again.';
+    res.status(status).json({ error: clientMessage });
   }
 });
 

@@ -1,14 +1,16 @@
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 
-function createLimiter(windowMs: number, max: number) {
+export const RATE_LIMIT_MESSAGE = { error: 'Too many requests, please try again later.' };
+
+export function createLimiter(windowMs: number, max: number, skipInTests = true) {
   return rateLimit({
     windowMs,
     max,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Too many requests, please try again later.' },
-    skip: () => env.nodeEnv === 'test',
+    message: RATE_LIMIT_MESSAGE,
+    skip: () => skipInTests && env.nodeEnv === 'test',
   });
 }
 

@@ -113,6 +113,29 @@ describe('appleBillingService', () => {
     ).rejects.toThrow(/does not match the requested product/i);
   });
 
+  it('does not leak Apple API response bodies on failure', async () => {
+    vi.doMock('jsonwebtoken', () => ({
+      default: { sign: vi.fn(() => 'fake.jwt.token') },
+    }));
+
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'secret-apple-key-material' }),
+      text: async () => '{"error":"secret-apple-key-material"}',
+    });
+
+    const { verifyAppStorePurchase, resetAppleBillingAuthForTests } = await import(
+      '../server/services/appleBillingService.js'
+    );
+    resetAppleBillingAuthForTests();
+
+    await expect(verifyAppStorePurchase('coins_500', '1000000123')).rejects.toThrow(
+      /Could not verify this App Store purchase/i,
+    );
+    await expect(verifyAppStorePurchase('coins_500', '1000000123')).rejects.not.toThrow(/secret-apple/);
+  });
+
   it('falls back to sandbox when production returns 404', async () => {
     vi.doMock('jsonwebtoken', () => ({
       default: { sign: vi.fn(() => 'fake.jwt.token') },

@@ -28,6 +28,10 @@ export const PINO_REDACT_PATHS = [
   'GEMINI_API_KEY',
   'JWT_SECRET',
   'ADMIN_KEY',
+  'phone',
+  '*.phone',
+  'TWILIO_AUTH_TOKEN',
+  'TWILIO_ACCOUNT_SID',
   '*.password',
   '*.token',
   '*.authorization',
@@ -40,7 +44,7 @@ export const PINO_REDACT_PATHS = [
   '*.purchase_token',
 ] as const;
 
-const SENSITIVE_KEY = /password|token|secret|authorization|api[_-]?key|jwt|credential|purchase|push[_-]?token|base64|selfie|idcard|avatar/i;
+const SENSITIVE_KEY = /password|token|secret|authorization|api[_-]?key|jwt|credential|purchase|push[_-]?token|base64|selfie|idcard|avatar|twilio|accountsid|authtoken|otp|^phone$|phonenumber/i;
 const DATA_URI_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,/i;
 const LONG_BASE64 = /^[A-Za-z0-9+/]{200,}={0,2}$/;
 

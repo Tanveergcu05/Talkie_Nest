@@ -153,7 +153,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
     setIsEncrypting(true);
 
     try {
-      const response = await fetch("/api/chat/respond", {
+    const response = await fetch("/api/chat/respond", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -166,14 +166,15 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
         })
       });
 
-      const data = await response.json();
+      if (!response.ok) throw new Error("API error");
+      const data = await response.json().catch(() => ({} as { text?: string }));
       
       await new Promise(r => setTimeout(r, 800));
 
       const matchedReply: ChatMessage = {
         id: `msg-matched-${Date.now()}`,
         sender: "matched",
-        text: data.text || "I am listening. Let's talk more!",
+        text: (typeof data.text === 'string' && data.text.trim()) || "I am listening. Let's talk more!",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       };
 

@@ -21,9 +21,22 @@ async function adminFetch<T>(path: string, key: string, init?: RequestInit): Pro
       ...(init?.headers || {}),
     },
   });
+  const text = await res.text();
+  let data: { error?: string } = {};
+  if (text.trim()) {
+    try {
+      data = JSON.parse(text) as { error?: string };
+    } catch {
+      data = {};
+    }
+  }
   if (res.status === 401) throw new Error('Invalid admin key');
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const msg = typeof data.error === 'string' && data.error.length < 140
+      ? data.error
+      : `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
   return data as T;
 }
 

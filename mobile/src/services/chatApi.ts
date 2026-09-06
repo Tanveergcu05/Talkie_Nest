@@ -175,20 +175,35 @@ export async function fetchChatReply(
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const response = await fetch(getChatApiUrl(), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20_000);
+    try {
+      const response = await fetch(getChatApiUrl(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
 
-    if (!response.ok) throw new Error('API error');
-    const data = await response.json();
-    const text = typeof data.text === 'string' ? data.text.trim() : '';
-    if (!text || /as an ai|i'm an ai|language model/i.test(text)) return fallback();
-    if (recentBot.some((r) => r.trim().toLowerCase() === text.toLowerCase())) {
-      return fallback();
+      if (!response.ok) throw new Error('API error');
+      const raw = await response.text();
+      let data: { text?: unknown } = {};
+      if (raw.trim()) {
+        try {
+          data = JSON.parse(raw) as { text?: unknown };
+        } catch {
+          return fallback();
+        }
+      }
+      const text = typeof data.text === 'string' ? data.text.trim() : '';
+      if (!text || /as an ai|i'm an ai|language model/i.test(text)) return fallback();
+      if (recentBot.some((r) => r.trim().toLowerCase() === text.toLowerCase())) {
+        return fallback();
+      }
+      return text;
+    } finally {
+      clearTimeout(timer);
     }
-    return text;
   } catch {
     await new Promise((r) => setTimeout(r, 700 + Math.floor(Math.random() * 500)));
     return fallback();

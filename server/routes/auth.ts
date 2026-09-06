@@ -14,11 +14,16 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
-    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
-    if (!password) return res.status(400).json({ error: 'password is required' });
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body ?? {};
+    const name = typeof fullName === 'string' && fullName.trim() ? fullName : displayName;
+    if (typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'fullName is required' });
+    }
+    if (typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'password is required' });
+    }
     const result = await authService.registerUser({
-      fullName,
+      fullName: name,
       age: age || 24,
       gender: gender || 'Non-binary',
       interests: interests || ['Travel', 'Coffee'],
@@ -29,14 +34,16 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
-    res.status(isClientError ? 400 : 500).json({ error: msg });
+    if (/already taken/i.test(msg)) {
+      return res.status(409).json({ error: msg });
+    }
+    sendRouteError(res, err, 'Registration failed', 500, req);
   }
 });
 
 router.post('/login', authRateLimiter, async (req, res) => {
   try {
-    const { displayName, password } = req.body;
+    const { displayName, password } = req.body ?? {};
     if (!displayName) return res.status(400).json({ error: 'displayName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.loginUser(displayName, password);
@@ -44,10 +51,13 @@ router.post('/login', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Login failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Login error');
-    if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
-      return res.status(403).json({ error: msg, restricted: true });
+    if (msg === ACCOUNT_RESTRICTED_MESSAGE || /account is restricted/i.test(msg)) {
+      return res.status(403).json({ error: ACCOUNT_RESTRICTED_MESSAGE, restricted: true });
     }
-    res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
+    if (msg === 'User not found' || msg === 'Invalid password') {
+      return res.status(401).json({ error: msg });
+    }
+    sendRouteError(res, err, 'Login failed', 500, req);
   }
 });
 
@@ -59,7 +69,7 @@ router.get('/me', authMiddleware, async (req, res) => {
 
 router.patch('/me', authMiddleware, async (req, res) => {
   try {
-    const { displayName, fullName, interests, age, gender, avatarUri, userId, customUserId } = req.body;
+    const { displayName, fullName, interests, age, gender, avatarUri, userId, customUserId } = req.body ?? {};
     const result = await authService.updateUserProfile(req.user!.id, {
       displayName: displayName ?? fullName,
       interests,
@@ -72,8 +82,10 @@ router.patch('/me', authMiddleware, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Profile update failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Profile update error');
-    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only/i.test(msg);
-    res.status(isClientError ? 400 : 500).json({ error: msg });
+    if (/already taken/i.test(msg)) {
+      return res.status(409).json({ error: msg });
+    }
+    sendRouteError(res, err, 'Profile update failed', 500, req);
   }
 });
 
@@ -83,10 +95,8 @@ router.delete('/me', authMiddleware, async (req, res) => {
     await deleteUserAccount(req.user!.id, password ?? '', confirmation);
     res.json({ ok: true, message: 'Account deleted successfully' });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Account deletion failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Account deletion error');
-    const isClientError = /password|confirm|DELETE|not found|invalid/i.test(msg);
-    res.status(isClientError ? 400 : 500).json({ error: msg });
+    sendRouteError(res, err, 'Account deletion failed', 500, req);
   }
 });
 
@@ -95,9 +105,8 @@ router.post('/push-token', authMiddleware, async (req, res) => {
     const { token } = req.body as { token?: string | null };
     await pushService.savePushToken(req.user!.id, token ?? null);
     res.json({ ok: true, enabled: !!token });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Could not save push token';
-    res.status(/invalid/i.test(msg) ? 400 : 500).json({ error: msg });
+  } catch (err) {
+    sendRouteError(res, err, 'Could not save push token', 500, req);
   }
 });
 
