@@ -17,6 +17,12 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
     console.error(`  ✗ ${name} — ${detail}`);
   }
 
+  /** TalkieNest policy: 8–12 English letters + numbers, no symbols. */
+  function smokePassword(suffix) {
+    const digits = String(suffix).replace(/\D/g, '').slice(-4).padStart(4, '0');
+    return `Pass${digits}`;
+  }
+
   async function fetchJson(path, init = {}) {
     const res = await fetch(`${baseUrl}${path}`, {
       ...init,
@@ -88,11 +94,12 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
       const { res, body } = await fetchJson('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
+          fullName: `LaunchGate ${suffix}`,
           displayName: `LaunchGate ${suffix}`,
           gender: 'Male',
           age: 25,
           interests: ['Music'],
-          password: `LaunchGate!${suffix}`,
+          password: smokePassword(suffix),
         }),
       });
       if ((res.status === 200 || res.status === 201) && body?.token) {

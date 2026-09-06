@@ -22,6 +22,12 @@ function fail(name, detail) {
   console.error(`  ✗ ${name} — ${detail}`);
 }
 
+/** TalkieNest policy: 8–12 English letters + numbers, no symbols. */
+function smokePassword(suffix) {
+  const digits = String(suffix).replace(/\D/g, '').slice(-4).padStart(4, '0');
+  return `Pass${digits}`;
+}
+
 async function fetchJson(path, options = {}) {
   const res = await fetch(`${baseUrl}${path}`, {
     ...options,
@@ -89,10 +95,11 @@ async function testAuthAndMatch() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Smoke Test ${suffix}`,
+        fullName: `Smoke Test ${suffix}`,
         gender: 'Male',
         age: 25,
         interests: ['Music'],
-        password: `SmokeTest!${suffix}`,
+        password: smokePassword(suffix),
       }),
     });
     if (res.status !== 201 && res.status !== 200) {
@@ -128,10 +135,11 @@ async function testPaymentsEndpoint() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Pay Smoke ${suffix}`,
+        fullName: `Pay Smoke ${suffix}`,
         gender: 'Female',
         age: 22,
         interests: ['Gaming'],
-        password: `PayTest!${suffix}`,
+        password: smokePassword(suffix),
       }),
     });
     const token = reg.body?.token;
@@ -175,10 +183,11 @@ async function testChatApi() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Chat Smoke ${suffix}`,
+        fullName: `Chat Smoke ${suffix}`,
         gender: 'Male',
         age: 24,
         interests: ['Sports'],
-        password: `ChatTest!${suffix}`,
+        password: smokePassword(suffix),
       }),
     });
     const token = reg.body?.token;
