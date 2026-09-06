@@ -139,12 +139,14 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
        SELECT id, sender_id, body, content_type, is_view_once, is_deleted, deleted_for,
               read_at, created_at, reply_to
        FROM messages
-       WHERE chat_id = $1 AND is_deleted = false
+       WHERE chat_id = $1
+         AND is_deleted = false
+         AND (deleted_for IS DISTINCT FROM 'me' OR sender_id = $2)
        ORDER BY created_at DESC
-       LIMIT $2
+       LIMIT $3
      ) recent
      ORDER BY created_at ASC`,
-    [chatId, MESSAGE_HISTORY_LIMIT],
+    [chatId, userId, MESSAGE_HISTORY_LIMIT],
   );
 
   return result.rows

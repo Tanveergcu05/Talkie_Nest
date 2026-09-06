@@ -27,8 +27,8 @@ Method: static review of server + mobile + web, plus Vitest measurements on the 
 **Issue:** `getMessagesForChat` selected every non-deleted row (`ORDER BY created_at ASC` with no `LIMIT`). Join-room, AI replies, and REST all loaded the full body, including data-URI media.  
 **Impact:** Multi-MB socket `chat_history` payloads, JS heap growth, slow AI calls.  
 **Evidence:** `server/services/chatService.ts` unbounded `SELECT * FROM messages`.  
-**Optimization:** Last 200 messages (SQL subquery + memory `slice`). AI prompt uses the last 20 turns only.  
-**Result:** Vitest: 250 stored messages → 200 returned (newest kept); history load of 250 inserts + read < 500ms in memory mode.
+**Optimization:** Last 200 messages **visible to the requester** (`deleted_for` / sender predicate inside the limited SQL subquery; memory `slice` after the same filter). AI prompt uses the last 20 turns only.  
+**Result:** Vitest: 250 stored → 200 newest; 200 newest “delete for me” rows still leave older visible messages in the cap.
 
 ### 4. `leaveQueue` deleted and rewrote the entire Redis list
 

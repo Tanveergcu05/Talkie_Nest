@@ -84,6 +84,28 @@ describe('performance: message history bound', () => {
     expect(elapsedMs).toBeLessThan(500);
   });
 
+  it('caps history after per-user deletion so older visible messages remain', async () => {
+    const a = registerMem('HistKeepA');
+    const b = registerMem('HistKeepB');
+    const opened = memoryStore.openChatWithPeer(a.id, b.id)!;
+    for (let i = 0; i < 30; i += 1) {
+      memoryStore.saveMessage(opened.chatId, b.id, `keep-${i}`);
+    }
+    for (let i = 0; i < MESSAGE_HISTORY_LIMIT; i += 1) {
+      const hidden = memoryStore.saveMessage(opened.chatId, b.id, `hidden-${i}`);
+      memoryStore.deleteMessage(hidden.id, 'me');
+    }
+    const forA = await getMessagesForChat(opened.chatId, a.id);
+    expect(forA).toHaveLength(30);
+    expect(forA[0].text).toBe('keep-0');
+    expect(forA[29].text).toBe('keep-29');
+    expect(forA.every((m) => m.text.startsWith('keep-'))).toBe(true);
+
+    const forB = await getMessagesForChat(opened.chatId, b.id);
+    expect(forB).toHaveLength(MESSAGE_HISTORY_LIMIT);
+    expect(forB[forB.length - 1].text).toBe(`hidden-${MESSAGE_HISTORY_LIMIT - 1}`);
+  });
+
   it('AI context window is smaller than stored history', () => {
     expect(AI_CONTEXT_MESSAGE_LIMIT).toBeLessThan(MESSAGE_HISTORY_LIMIT);
     expect(AI_CONTEXT_MESSAGE_LIMIT).toBe(20);
