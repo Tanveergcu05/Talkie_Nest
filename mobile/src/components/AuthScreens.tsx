@@ -17,6 +17,7 @@ import AppBrandLogo from './ui/AppBrandLogo';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
 import FieldError from './ui/FieldError';
 import { openPrivacyPolicy, openTermsOfService } from '../services/legalLinks';
+import { a11yField, a11yIconButton } from '../utils/a11y';
 
 interface NavProps {
   onNavigate: (s: AppScreen) => void;
@@ -41,6 +42,7 @@ function PasswordInput({
   maxLength = 12,
   borderColor,
   theme,
+  accessibilityLabel = 'Password',
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -52,6 +54,7 @@ function PasswordInput({
   maxLength?: number;
   borderColor?: string;
   theme: AppColorPalette;
+  accessibilityLabel?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -78,11 +81,12 @@ function PasswordInput({
         blurOnSubmit={false}
         onSubmitEditing={onSubmitEditing}
         onFocus={onFocus}
+        {...a11yField(accessibilityLabel)}
       />
       <TouchableOpacity
         style={styles.eyeBtn}
         onPress={() => setVisible((v) => !v)}
-        hitSlop={8}
+        {...a11yIconButton(visible ? 'Hide password' : 'Show password')}
       >
         {visible ? <EyeOff size={18} color={theme.textGray} /> : <Eye size={18} color={theme.textGray} />}
       </TouchableOpacity>
@@ -112,18 +116,23 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
       <View style={styles.welcomeActions}>
         <GradientButton label="Quick Start" onPress={() => onNavigate(AppScreen.QUICKSTART)} />
         <GradientButton label="Sign Up" variant="outline" onPress={() => onNavigate(AppScreen.SIGNUP)} />
-        <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
+        <TouchableOpacity
+          onPress={() => onNavigate(AppScreen.LOGIN)}
+          style={styles.switchLink}
+          accessibilityRole="button"
+          accessibilityLabel="Log in"
+        >
           <Text style={[styles.switchText, { color: theme.textGray }]}>
             Already have an account? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
           </Text>
         </TouchableOpacity>
         <Text style={[styles.termsText, { color: theme.textLight }]}>
           By continuing you agree to our{' '}
-          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>
+          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }} accessibilityRole="link" accessibilityLabel="Terms of Service">
             Terms of Service
           </Text>
           {' '}and{' '}
-          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>
+          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }} accessibilityRole="link" accessibilityLabel="Privacy Policy">
             Privacy Policy
           </Text>
           .
@@ -173,6 +182,9 @@ export function QuickStartScreen({
           onPress={handleBack}
           style={[styles.backLink, busy && { opacity: 0.4 }]}
           disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          accessibilityState={{ disabled: busy }}
         >
           <ArrowLeft size={18} color={theme.textGray} />
           <Text style={[styles.backText, { color: theme.textGray }]}>Back</Text>
@@ -195,6 +207,7 @@ export function QuickStartScreen({
             onChangeText={(t) => { setName(t); if (t.trim()) setNameError(''); }}
             placeholder="e.g. NightOwl"
             placeholderTextColor={theme.textLight}
+            accessibilityLabel="Display name"
             style={[
               styles.input,
               {
@@ -217,6 +230,9 @@ export function QuickStartScreen({
               key={g}
               onPress={() => { if (!busy) setGender(g); }}
               disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={g}
+              accessibilityState={{ selected: gender === g, disabled: busy }}
               style={[
                 styles.chip,
                 { backgroundColor: theme.card, borderColor: theme.rose200 },
@@ -300,6 +316,9 @@ export function LoginScreen({
           onPress={() => { if (!busy) onNavigate(AppScreen.WELCOME); }}
           style={[styles.backLink, busy && { opacity: 0.4 }]}
           disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          accessibilityState={{ disabled: busy }}
         >
           <ArrowLeft size={18} color={theme.textGray} />
           <Text style={[styles.backText, { color: theme.textGray }]}>Back</Text>
@@ -313,7 +332,7 @@ export function LoginScreen({
         </View>
 
         {authError ? (
-          <Text style={[styles.authError, { color: theme.red500 }]}>{authError}</Text>
+          <Text style={[styles.authError, { color: theme.red500 }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">{authError}</Text>
         ) : null}
 
         <View style={styles.fieldGroup}>
@@ -330,6 +349,7 @@ export function LoginScreen({
             }}
             placeholder="Your display name"
             placeholderTextColor={theme.textLight}
+            accessibilityLabel="Display name"
             style={[
               styles.input,
               {
@@ -357,6 +377,7 @@ export function LoginScreen({
             placeholder="Your password"
             borderColor={passwordError ? theme.red500 : theme.rose200}
             theme={theme}
+            accessibilityLabel="Password"
           />
           <FieldError message={passwordError} />
         </View>
@@ -519,6 +540,9 @@ export function SignupScreen({
           onPress={() => { if (!busy) onNavigate(AppScreen.WELCOME); }}
           style={[styles.backLink, busy && { opacity: 0.4 }]}
           disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          accessibilityState={{ disabled: busy }}
         >
           <ArrowLeft size={18} color={theme.textGray} />
           <Text style={[styles.backText, { color: theme.textGray }]}>Back</Text>
@@ -541,6 +565,7 @@ export function SignupScreen({
               onChangeText={(t) => { setFullName(t); if (t.trim()) setFullNameError(''); }}
               placeholder="Your display name"
               placeholderTextColor={theme.textLight}
+              accessibilityLabel="Display name"
               style={[
                 styles.input,
                 {
@@ -566,6 +591,9 @@ export function SignupScreen({
                 key={g}
                 onPress={() => { if (!busy) setGender(g); }}
                 disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={g}
+                accessibilityState={{ selected: gender === g, disabled: busy }}
                 style={[
                   styles.chip,
                   { backgroundColor: theme.card, borderColor: theme.rose200 },
@@ -592,6 +620,7 @@ export function SignupScreen({
               }}
               placeholder="Type your own ID, or pick a suggestion"
               placeholderTextColor={theme.textLight}
+              accessibilityLabel="Talkie ID"
               style={[
                 styles.input,
                 {
@@ -658,11 +687,14 @@ export function SignupScreen({
                 if (t) setPasswordFieldError('');
               }}
               placeholder="Letters + numbers, 8 to 12"
+              theme={theme}
+              accessibilityLabel="Password"
               returnKeyType="next"
               onFocus={() => scrollToField('password')}
               onSubmitEditing={() => confirmPasswordRef.current?.focus()}
               borderColor={passwordFieldError ? theme.red500 : password.length === 0 ? theme.rose200 : passwordValid ? theme.emerald400 : theme.red500}
               theme={theme}
+              accessibilityLabel="Password"
             />
             <Text style={[styles.idHint, { color: theme.textLight }]}>{PASSWORD_POLICY_HINT}</Text>
             <FieldError message={passwordFieldError} />
@@ -691,6 +723,7 @@ export function SignupScreen({
                       : theme.red500
               }
               theme={theme}
+              accessibilityLabel="Confirm password"
             />
             <FieldError message={confirmError} />
           </View>
@@ -705,6 +738,7 @@ export function SignupScreen({
               maxLength={2}
               placeholder="Enter your age"
               placeholderTextColor={theme.textLight}
+              accessibilityLabel="Age"
               style={[
                 styles.input,
                 {
@@ -743,9 +777,9 @@ export function SignupScreen({
                 {termsAccepted && <Text style={styles.checkboxTick}>✓</Text>}
               </View>
               <Text style={[styles.termsConsentText, { color: theme.textGray }]}>I am 18 or older and agree to the{' '}
-                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>
+                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }} accessibilityRole="link" accessibilityLabel="Terms of Service">Terms of Service</Text>
                 {' '}and{' '}
-                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>Privacy Policy</Text>.
+                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }} accessibilityRole="link" accessibilityLabel="Privacy Policy">Privacy Policy</Text>.
               </Text>
             </TouchableOpacity>
             <FieldError message={termsError} />

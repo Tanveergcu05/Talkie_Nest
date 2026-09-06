@@ -44,12 +44,20 @@ export default function ActionControlBar({
           ]}
           onPress={onSkip}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Skip this chat"
         >
           <X size={compact ? 14 : 16} color={colors.primary} strokeWidth={3} />
           <Text style={[styles.skipText, { color: colors.primary }]}>SKIP</Text>
         </TouchableOpacity>
         {continueState !== 'waiting_peer' && (
-          <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
+          <TouchableOpacity
+            onPress={onAgree}
+            activeOpacity={0.9}
+            style={styles.agreeWrap}
+            accessibilityRole="button"
+            accessibilityLabel="Continue this chat"
+          >
             <LinearGradient
               colors={[...BUTTON_GRADIENT]}
               start={{ x: 0, y: 0 }}
@@ -87,7 +95,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
-  btnCompact: { height: 36 },
+  btnCompact: { height: 36, minHeight: 44 },
   skipText: { fontSize: 11, fontWeight: '700' },
   agreeWrap: { flex: 1 },
   agreeBtn: {

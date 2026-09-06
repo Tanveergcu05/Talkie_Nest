@@ -8,6 +8,7 @@ import { ChatMessage } from '../../types';
 import { ChatTheme } from '../../theme/chatThemes';
 import { TRUTH_DARES } from '../../utils/chatConstants';
 import AppNotice from '../ui/AppNotice';
+import { a11yField, a11yIconButton } from '../../utils/a11y';
 
 interface Props {
   theme: ChatTheme;
@@ -55,6 +56,8 @@ export default function ChatInputBar({
             <TouchableOpacity
               style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={onOpenGift}
+              accessibilityRole="button"
+              accessibilityLabel="Send a gift"
             >
               <Gift size={20} color={colors.yellow400} />
               <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Gift</Text>
@@ -62,6 +65,8 @@ export default function ChatInputBar({
             <TouchableOpacity
               style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={() => onSendSpecial('[GAME]', TRUTH_DARES[Math.floor(Math.random() * TRUTH_DARES.length)])}
+              accessibilityRole="button"
+              accessibilityLabel="Send a game prompt"
             >
               <Gamepad2 size={20} color="#a78bfa" />
               <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Game</Text>
@@ -90,7 +95,7 @@ export default function ChatInputBar({
                 : replyTo.text}
             </Text>
           </View>
-          <TouchableOpacity onPress={onCancelReply} hitSlop={8}>
+          <TouchableOpacity onPress={onCancelReply} {...a11yIconButton('Cancel reply')}>
             <X size={16} color={colors.textGray} />
           </TouchableOpacity>
         </View>
@@ -100,6 +105,7 @@ export default function ChatInputBar({
         <TouchableOpacity
           style={[styles.plusBtn, { backgroundColor: theme.bg, borderColor: theme.border }, showPlusMenu && styles.plusBtnActive]}
           onPress={onTogglePlusMenu}
+          {...a11yIconButton(showPlusMenu ? 'Close chat tools' : 'More chat tools')}
         >
           <Plus size={20} color={showPlusMenu ? colors.primary : colors.textGray} />
         </TouchableOpacity>
@@ -109,6 +115,7 @@ export default function ChatInputBar({
             onChangeText={onChangeText}
             placeholder="Type a message..."
             placeholderTextColor={theme.mutedText}
+            {...a11yField('Message')}
             style={[styles.textInput, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.titleText }]}
             multiline
             blurOnSubmit={false}
@@ -116,7 +123,11 @@ export default function ChatInputBar({
             underlineColorAndroid="transparent"
             {...(Platform.OS === 'android' ? { includeFontPadding: false } : {})}
           />
-          <TouchableOpacity style={styles.cameraBtn} onPress={onOpenCamera}>
+          <TouchableOpacity
+            style={styles.cameraBtn}
+            onPress={onOpenCamera}
+            {...a11yIconButton('Take photo or video')}
+          >
             <Camera size={18} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -124,6 +135,7 @@ export default function ChatInputBar({
           style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
           onPress={onSend}
           disabled={!canSend}
+          {...a11yIconButton('Send message', { disabled: !canSend })}
         >
           <Send size={18} color="#fff" />
         </TouchableOpacity>
@@ -161,7 +173,7 @@ const styles = StyleSheet.create({
   replyText: { fontSize: 12, marginTop: 1 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   plusBtn: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 44, height: 44, borderRadius: 22,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1,
   },
   plusBtnActive: { borderColor: colors.rose200 },
@@ -175,7 +187,7 @@ const styles = StyleSheet.create({
   },
   cameraBtn: { position: 'absolute', right: 12, top: 10 },
   sendBtn: {
-    width: 40, height: 40, borderRadius: 12,
+    width: 44, height: 44, borderRadius: 12,
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
   },
   sendBtnDisabled: { opacity: 0.4 },

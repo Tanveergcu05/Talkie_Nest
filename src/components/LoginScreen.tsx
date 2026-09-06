@@ -49,13 +49,14 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
         >
           {/* Full Name Field */}
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-400 font-mono">
-              <User className="w-3.5 h-3.5 text-gray-400" />
+            <label htmlFor="login-name" className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-400 font-mono">
+              <User className="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
               <span>FULL NAME</span>
-            </div>
+            </label>
             
             <div className="relative">
               <input
+                id="login-name"
                 type="text"
                 value={name}
                 onChange={(e) => {
@@ -63,19 +64,21 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
                   if (error) setError("");
                 }}
                 placeholder="Enter your name"
+                aria-invalid={!!error}
+                aria-describedby={error ? "login-name-error" : undefined}
                 className="w-full h-12 px-5 bg-white border border-gray-200 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ff4c62] focus:ring-1 focus:ring-[#ff4c62]/20 transition-all font-sans"
               />
             </div>
-            {error && <p className="text-xs text-rose-500 font-medium px-2">{error}</p>}
+            {error && <p id="login-name-error" role="alert" className="text-xs text-rose-500 font-medium px-2">{error}</p>}
           </div>
 
           {/* Password Field */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-400 font-mono">
-                <Lock className="w-3.5 h-3.5 text-gray-400" />
+              <label htmlFor="login-password" className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-400 font-mono">
+                <Lock className="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
                 <span>PASSWORD</span>
-              </div>
+              </label>
               <button
                 type="button"
                 className="text-[11px] font-bold text-[#ff4c62] hover:underline"
@@ -87,6 +90,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
             
             <div className="relative">
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -96,7 +100,8 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-2 min-h-11 min-w-11"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>

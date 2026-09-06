@@ -537,6 +537,7 @@ export default function VerificationSection({
               placeholderTextColor={colors.textLight}
               keyboardType="phone-pad"
               style={styles.input}
+              accessibilityLabel="Phone number"
               autoComplete="tel"
               textContentType="telephoneNumber"
               maxLength={phoneLocalMode ? 12 : 11}
@@ -576,6 +577,7 @@ export default function VerificationSection({
                   onChangeText={setOtp}
                   placeholder="6-digit code"
                   placeholderTextColor={colors.textLight}
+                  accessibilityLabel="OTP code"
                   keyboardType="number-pad"
                   maxLength={6}
                   style={styles.input}

@@ -61,7 +61,13 @@ export default function FriendProfileModal({
           ]}
           onPress={(e) => e.stopPropagation()}
         >
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.closeBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Close profile"
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
             <X size={22} color={theme.mutedText} />
           </TouchableOpacity>
 

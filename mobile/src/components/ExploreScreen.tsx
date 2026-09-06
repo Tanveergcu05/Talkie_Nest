@@ -929,6 +929,7 @@ export default function ExploreScreen({
         }}
         placeholder="Search your spark by ID"
         placeholderTextColor={colors.textLight}
+        accessibilityLabel="Search by Talkie ID"
         autoCapitalize="none"
         autoCorrect={false}
         style={styles.userSearchInputFull}
@@ -1718,7 +1719,13 @@ export default function ExploreScreen({
 
               <Text style={styles.sidebarTitle}>Menu</Text>
 
-              <TouchableOpacity onPress={closeSidebar} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.sidebarCloseBtn}>
+              <TouchableOpacity
+                onPress={closeSidebar}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={styles.sidebarCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Close menu"
+              >
 
                 <X size={20} color={colors.textGray} />
 
@@ -1895,6 +1902,9 @@ export default function ExploreScreen({
                   onValueChange={(v) => { void handleNotificationsToggle(v); }}
                   trackColor={{ false: '#e5e7eb', true: colors.rose200 }}
                   thumbColor={notificationsOn ? colors.primary : '#f4f4f5'}
+                  accessibilityLabel="Notifications"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: notificationsOn }}
                 />
               </View>
 

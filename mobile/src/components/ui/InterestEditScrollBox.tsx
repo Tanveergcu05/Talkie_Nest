@@ -43,6 +43,9 @@ export default function InterestEditScrollBox({
                   key={tag}
                   onPress={() => onToggle(tag)}
                   disabled={isDisabled}
+                  accessibilityRole="button"
+                  accessibilityLabel={tag}
+                  accessibilityState={{ selected: isSelected, disabled: isDisabled }}
                   style={[
                     styles.chip,
                     isSelected && styles.chipActive,
@@ -64,7 +67,9 @@ export default function InterestEditScrollBox({
         </ScrollView>
         <Text style={styles.hint}>Scroll up/down • max {maxSelections} selected</Text>
       </View>
-      {fieldError ? <Text style={styles.fieldError}>{fieldError}</Text> : null}
+      {fieldError ? (
+        <Text style={styles.fieldError} accessibilityRole="alert" accessibilityLiveRegion="polite">{fieldError}</Text>
+      ) : null}
     </View>
   );
 }

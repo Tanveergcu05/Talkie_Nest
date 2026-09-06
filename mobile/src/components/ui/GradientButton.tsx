@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, shadows } from '../../theme';
 import { BUTTON_GRADIENT, BUTTON_HEIGHT } from '../../theme/buttons';
 import { useAppTheme } from '../../context/ThemeContext';
+import { MAX_FONT_CHROME } from '../../utils/a11y';
 
 interface Props {
   label: string;
@@ -39,6 +40,7 @@ export default function GradientButton({
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel={a11y}
+        accessibilityState={{ disabled: !!disabled }}
         style={[
           styles.outline,
           { height, borderColor: theme.primary, backgroundColor: theme.card },
@@ -46,7 +48,7 @@ export default function GradientButton({
           style,
         ]}
       >
-        <Text style={[styles.outlineText, { color: theme.primary }, textStyle]}>{label}</Text>
+        <Text style={[styles.outlineText, { color: theme.primary }, textStyle]} maxFontSizeMultiplier={MAX_FONT_CHROME}>{label}</Text>
       </TouchableOpacity>
     );
   }
@@ -59,9 +61,10 @@ export default function GradientButton({
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel={a11y}
-        style={[styles.dark, { height: size === 'sm' ? 40 : 44 }, disabled && styles.disabled, style]}
+        accessibilityState={{ disabled: !!disabled }}
+        style={[styles.dark, { height: 44 }, disabled && styles.disabled, style]}
       >
-        <Text style={[styles.darkText, textStyle]}>{label}</Text>
+        <Text style={[styles.darkText, textStyle]} maxFontSizeMultiplier={MAX_FONT_CHROME}>{label}</Text>
       </TouchableOpacity>
     );
   }
@@ -73,6 +76,7 @@ export default function GradientButton({
       activeOpacity={0.9}
       accessibilityRole="button"
       accessibilityLabel={a11y}
+      accessibilityState={{ disabled: !!disabled }}
       style={[shadows.button, style]}
     >
       <LinearGradient
@@ -81,7 +85,7 @@ export default function GradientButton({
         end={{ x: 1, y: 0 }}
         style={[styles.primary, { height }, disabled && styles.disabled]}
       >
-        <Text style={[styles.primaryText, size === 'sm' && styles.primaryTextSm, textStyle]}>{label}</Text>
+        <Text style={[styles.primaryText, size === 'sm' && styles.primaryTextSm, textStyle]} maxFontSizeMultiplier={MAX_FONT_CHROME}>{label}</Text>
       </LinearGradient>
     </TouchableOpacity>
   );

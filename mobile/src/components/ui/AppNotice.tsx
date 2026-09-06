@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Text, StyleSheet, ViewStyle } from 'react-native';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react-native';
 import { colors, radius, spacing } from '../../theme';
+import { a11yErrorProps } from '../../utils/a11y';
 
 export type NoticeVariant = 'error' | 'success' | 'info';
 
@@ -72,6 +73,9 @@ export default function AppNotice({
 
   return (
     <Animated.View
+      accessibilityRole={variant === 'error' ? 'alert' : 'text'}
+      {...(variant === 'error' ? a11yErrorProps() : {})}
+      accessibilityLabel={message}
       style={[
         styles.wrap,
         {

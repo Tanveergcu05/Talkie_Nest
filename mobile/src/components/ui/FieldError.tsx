@@ -1,11 +1,12 @@
 import React from 'react';
 import { Text, StyleSheet } from 'react-native';
 import { useAppTheme } from '../../context/ThemeContext';
+import { a11yErrorProps } from '../../utils/a11y';
 
 export default function FieldError({ message }: { message?: string }) {
   const { colors } = useAppTheme();
   if (!message) return null;
-  return <Text style={[styles.text, { color: colors.red500 }]}>{message}</Text>;
+  return <Text style={[styles.text, { color: colors.red500 }]} {...a11yErrorProps()}>{message}</Text>;
 }
 
 const styles = StyleSheet.create({

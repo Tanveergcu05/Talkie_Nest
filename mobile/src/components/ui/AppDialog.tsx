@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react-native';
 import { colors, radius, spacing } from '../../theme';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 import GradientButton from './GradientButton';
+import { a11yIconButton } from '../../utils/a11y';
 
 export type DialogVariant = 'error' | 'success' | 'info';
 
@@ -55,21 +56,30 @@ export default function AppDialog({
   const close = () => { onCancel?.(); };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <Pressable style={styles.overlay} onPress={close}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close} accessibilityViewIsModal>
+      <Pressable style={styles.overlay} onPress={close} accessibilityLabel="Dismiss dialog">
         <Animated.View style={[styles.cardWrap, { opacity, transform: [{ scale }] }]}>
-          <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
-            <TouchableOpacity style={styles.closeBtn} onPress={close} hitSlop={8}>
+          <Pressable style={styles.card} onPress={(e) => e.stopPropagation()} accessibilityRole="none">
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={close}
+              {...a11yIconButton('Close dialog')}
+            >
               <X size={18} color={colors.textGray} />
             </TouchableOpacity>
             <LinearGradient colors={[...cfg.colors]} style={styles.iconWrap}>
               <Icon size={28} color="#fff" />
             </LinearGradient>
-            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.title} accessibilityRole="header">{title}</Text>
             <Text style={styles.message}>{message}</Text>
             <View style={styles.actions}>
               {cancelLabel ? (
-                <TouchableOpacity style={styles.cancelBtn} onPress={close}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={close}
+                  accessibilityRole="button"
+                  accessibilityLabel={cancelLabel}
+                >
                   <Text style={styles.cancelText}>{cancelLabel}</Text>
                 </TouchableOpacity>
               ) : null}
