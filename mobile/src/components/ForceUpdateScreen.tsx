@@ -9,6 +9,25 @@ import { useAppTheme } from '../context/ThemeContext';
 import { APP_VERSION } from '../constants/links';
 import GradientButton from './ui/GradientButton';
 
+const STORE_HOSTS = new Set([
+  'play.google.com',
+  'apps.apple.com',
+  'itunes.apple.com',
+]);
+
+export function isSafeStoreUrl(url?: string): boolean {
+  const raw = url?.trim();
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return STORE_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
 type Props = {
   message: string;
   storeUrl: string;
@@ -21,7 +40,7 @@ export default function ForceUpdateScreen({
 }: Props) {
   const { colors } = useAppTheme();
   const versionLabel = currentVersion || APP_VERSION;
-  const hasStoreUrl = !!storeUrl?.trim();
+  const hasStoreUrl = isSafeStoreUrl(storeUrl);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
@@ -30,7 +49,7 @@ export default function ForceUpdateScreen({
 
   const openStore = () => {
     const url = storeUrl?.trim();
-    if (!url) return;
+    if (!isSafeStoreUrl(url)) return;
     Linking.openURL(url).catch(() => {});
   };
 

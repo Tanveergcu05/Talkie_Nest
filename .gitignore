@@ -26,6 +26,10 @@ coverage/
 !.env.production.example
 !mobile/.env.production.example
 *.docx
+*.p8
+*.pem
+*.jks
+*service-account*.json
 temp_doc.zip
 backups/
 .docx_text.txt

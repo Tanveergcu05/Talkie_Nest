@@ -70,7 +70,7 @@ function hashCode(code: string): string {
 }
 
 function generateCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivered: boolean; channel: string }> {
@@ -97,13 +97,14 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
       },
     );
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(text || 'Could not send SMS. Try again.');
+      throw new Error('Could not send SMS. Try again.');
     }
     return { delivered: true, channel: 'sms' };
   }
 
-  console.info(`[verification-otp] phone=${phone} code=${code}`);
+  if (env.nodeEnv === 'production') {
+    throw new Error('Could not send SMS. Try again.');
+  }
   return { delivered: false, channel: 'dev' };
 }
 
@@ -202,7 +203,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
       provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
       phone,
       expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-      ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+      ...(env.nodeEnv !== 'production' && delivery.channel === 'dev' ? { devCode: code } : {}),
     };
   }
 
@@ -238,7 +239,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
     phone,
     expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-    ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+    ...(env.nodeEnv !== 'production' && delivery.channel === 'dev' ? { devCode: code } : {}),
   };
 }
 

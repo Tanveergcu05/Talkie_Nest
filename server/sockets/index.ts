@@ -2,7 +2,7 @@ import { Server } from 'socket.io';
 import { verifyToken } from '../middleware/auth.js';
 import { env } from '../config/env.js';
 import { logger } from '../logging/logger.js';
-import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
+import { ACCOUNT_RESTRICTED_MESSAGE, getAccountGate, isUserFlagged } from '../services/accountService.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
@@ -285,7 +285,12 @@ export function setupSockets(io: Server): void {
       logSocketAuthFailure(socket, 'invalid_token');
       return next(new Error('Invalid token'));
     }
-    if (await isUserFlagged(user.id)) {
+    const gate = await getAccountGate(user.id);
+    if (gate === 'missing') {
+      logSocketAuthFailure(socket, 'invalid_token');
+      return next(new Error('Invalid token'));
+    }
+    if (gate === 'flagged') {
       logSocketAuthFailure(socket, 'account_restricted');
       return next(new Error(ACCOUNT_RESTRICTED_MESSAGE));
     }
@@ -471,9 +476,16 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
-      socket.to(roomId).emit('typing', { active });
-    });
+    socket.on('typing', safeSocketHandler(socket, 'typing', async (raw: unknown) => {
+      const payload = raw && typeof raw === 'object' && !Array.isArray(raw)
+        ? raw as { roomId?: string; active?: boolean }
+        : {};
+      const roomId = payload.roomId;
+      if (!roomId || typeof roomId !== 'string') return;
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat || !chatService.isChatParticipant(chat, userId)) return;
+      socket.to(roomId).emit('typing', { active: !!payload.active });
+    }));
 
     socket.on('messages_seen', safeSocketHandler(socket, 'messages_seen', async ({ roomId, messageIds }: {
       roomId: string;

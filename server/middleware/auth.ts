@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
-import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
+import { ACCOUNT_RESTRICTED_MESSAGE, getAccountGate } from '../services/accountService.js';
 
 export interface AuthUser {
   id: string;
@@ -18,12 +18,12 @@ declare global {
 }
 
 export function signToken(payload: AuthUser): string {
-  return jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtExpiresIn } as jwt.SignOptions);
+  return jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtExpiresIn, algorithm: 'HS256' } as jwt.SignOptions);
 }
 
 export function verifyToken(token: string): AuthUser | null {
   try {
-    return jwt.verify(token, env.jwtSecret) as AuthUser;
+    return jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] }) as AuthUser;
   } catch {
     return null;
   }
@@ -40,7 +40,12 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     res.status(401).json({ error: 'Invalid token' });
     return;
   }
-  if (await isUserFlagged(user.id)) {
+  const gate = await getAccountGate(user.id);
+  if (gate === 'missing') {
+    res.status(401).json({ error: 'Invalid token' });
+    return;
+  }
+  if (gate === 'flagged') {
     res.status(403).json({ error: ACCOUNT_RESTRICTED_MESSAGE, restricted: true });
     return;
   }

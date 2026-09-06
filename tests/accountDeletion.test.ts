@@ -47,7 +47,7 @@ describe('account deletion', () => {
     await deleteUserAccount(user.id, 'deleteMe99', 'DELETE');
 
     expect(await getUserById(user.id)).toBeNull();
-    await expect(loginUser('GoneUser', 'deleteMe99')).rejects.toThrow(/not found/i);
+    await expect(loginUser('GoneUser', 'deleteMe99')).rejects.toThrow(/invalid display name or password/i);
   });
 
   it('removes chats started by deleted user', async () => {

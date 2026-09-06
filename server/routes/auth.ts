@@ -14,7 +14,7 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
+    const { fullName, age, gender, interests, password, customUserId } = req.body ?? {};
     if (!fullName) return res.status(400).json({ error: 'fullName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.registerUser({
@@ -29,14 +29,16 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
-    res.status(isClientError ? 400 : 500).json({ error: msg });
+    if (/already taken/i.test(msg)) {
+      return res.status(409).json({ error: msg });
+    }
+    sendRouteError(res, err, 'Registration failed', 500, req);
   }
 });
 
 router.post('/login', authRateLimiter, async (req, res) => {
   try {
-    const { displayName, password } = req.body;
+    const { displayName, password } = req.body ?? {};
     if (!displayName) return res.status(400).json({ error: 'displayName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.loginUser(displayName, password);
@@ -44,10 +46,13 @@ router.post('/login', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Login failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Login error');
-    if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
-      return res.status(403).json({ error: msg, restricted: true });
+    if (msg === ACCOUNT_RESTRICTED_MESSAGE || /account is restricted/i.test(msg)) {
+      return res.status(403).json({ error: ACCOUNT_RESTRICTED_MESSAGE, restricted: true });
     }
-    res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
+    if (msg === authService.LOGIN_FAILED_MESSAGE || msg === 'Password required') {
+      return res.status(401).json({ error: authService.LOGIN_FAILED_MESSAGE });
+    }
+    sendRouteError(res, err, 'Login failed', 500, req);
   }
 });
 
