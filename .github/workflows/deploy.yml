@@ -73,6 +73,9 @@ jobs:
       - name: Validate mobile / EAS release (Phase 8)
         run: npm run validate:mobile
 
+      - name: Validate device-readiness checklist
+        run: npm run validate:device
+
       - name: Validate ship readiness (Phase 9)
         run: npm run validate:ship
 

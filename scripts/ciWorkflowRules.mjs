@@ -102,6 +102,12 @@ export function validateCiWorkflows(options = {}) {
     if (!pkg.includes('verify:mobile')) {
       errors.push('package.json must expose verify:mobile script');
     }
+    if (!pkg.includes('validate:device')) {
+      errors.push('package.json must expose validate:device script');
+    }
+    if (!pkg.includes('verify:device')) {
+      errors.push('package.json must expose verify:device script');
+    }
     if (!pkg.includes('validate:ship')) {
       errors.push('package.json must expose validate:ship script');
     }
@@ -132,6 +138,10 @@ export function validateCiWorkflows(options = {}) {
     errors.push('ci.yml must run validate:ship (Phase 9)');
   }
 
+  if (ci && !ci.includes('validate:device')) {
+    errors.push('ci.yml must run validate:device');
+  }
+
   if (ci && !ci.includes('validate:qa')) {
     errors.push('ci.yml must run validate:qa (Phase 10)');
   }
@@ -146,6 +156,10 @@ export function validateCiWorkflows(options = {}) {
 
   if (deploy && !deploy.includes('validate:ship')) {
     errors.push('deploy.yml quality gate must run validate:ship (Phase 9)');
+  }
+
+  if (deploy && !deploy.includes('validate:device')) {
+    errors.push('deploy.yml quality gate must run validate:device');
   }
 
   if (deploy && !deploy.includes('validate:qa')) {
