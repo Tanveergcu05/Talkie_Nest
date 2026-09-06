@@ -72,7 +72,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
 
   // Handle countdown timer
   useEffect(() => {
-    if (isSafeZone || secondsLeft <= 0) return;
+    if (isSafeZone) return;
 
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
@@ -87,7 +87,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [secondsLeft, isSafeZone, onExit]);
+  }, [isSafeZone, onExit]);
 
   // Scroll to bottom whenever messages list or encrypting state changes
   useEffect(() => {

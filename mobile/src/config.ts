@@ -71,9 +71,11 @@ function candidateBases(): string[] {
 
 export function resetApiBaseUrl(): void {
   resolvedBaseUrl = null;
+  resolveInFlight = null;
 }
 
 let resolvedBaseUrl: string | null = null;
+let resolveInFlight: Promise<string> | null = null;
 
 function defaultBaseUrl(): string {
   const bases = candidateBases();
@@ -111,33 +113,40 @@ export function getChatApiUrl(): string {
 
 export async function resolveApiBaseUrl(): Promise<string> {
   if (resolvedBaseUrl) return resolvedBaseUrl;
+  if (resolveInFlight) return resolveInFlight;
 
-  const bases = candidateBases();
-  if (IS_STORE_BUILD && bases.length === 0) {
-    throw new Error('TalkieNest is temporarily unavailable. Please try again later.');
-  }
-
-  for (const base of bases) {
-    try {
-      const ctrl = new AbortController();
-      const isLocal = base.includes('localhost') || base.includes('127.0.0.1');
-      const timer = setTimeout(
-        () => ctrl.abort(),
-        BAKED_USE_HTTPS || base.startsWith('https') ? 4000 : isLocal ? 2500 : 3500,
-      );
-      const res = await fetch(`${base}/api/match/online-count`, { signal: ctrl.signal });
-      clearTimeout(timer);
-      if (res.ok) {
-        resolvedBaseUrl = base;
-        return base;
-      }
-    } catch {
-      // try next host
+  resolveInFlight = (async () => {
+    const bases = candidateBases();
+    if (IS_STORE_BUILD && bases.length === 0) {
+      throw new Error('TalkieNest is temporarily unavailable. Please try again later.');
     }
-  }
 
-  // Do not cache a dead host — caller can retry after server comes up.
-  throw new Error("Can't connect right now. Check your internet and try again.");
+    for (const base of bases) {
+      try {
+        const ctrl = new AbortController();
+        const isLocal = base.includes('localhost') || base.includes('127.0.0.1');
+        const timer = setTimeout(
+          () => ctrl.abort(),
+          BAKED_USE_HTTPS || base.startsWith('https') ? 4000 : isLocal ? 2500 : 3500,
+        );
+        const res = await fetch(`${base}/api/match/online-count`, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          resolvedBaseUrl = base;
+          return base;
+        }
+      } catch {
+        // try next host
+      }
+    }
+
+    // Do not cache a dead host — caller can retry after server comes up.
+    throw new Error("Can't connect right now. Check your internet and try again.");
+  })().finally(() => {
+    resolveInFlight = null;
+  });
+
+  return resolveInFlight;
 }
 
 export const API_BASE_URL = defaultBaseUrl();

@@ -1,6 +1,42 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, SavedChatSession } from '../types';
 
+export const MAX_CHAT_SESSIONS = 50;
+export const MAX_MESSAGES_PER_SESSION = 80;
+export const MAX_STORED_BODY_CHARS = 4_000;
+
+function slimStoredMessage(message: ChatMessage): ChatMessage {
+  const body = message.text ?? '';
+  if (body.startsWith('data:')) {
+    const placeholder =
+      message.type === 'image' || message.mediaType === 'image' ? '📷 Photo'
+        : message.type === 'video' || message.mediaType === 'video' ? '🎬 Video'
+          : message.type === 'audio' || message.mediaType === 'audio' ? '🎤 Voice message'
+            : message.type === 'view-once' ? '👁️ View once'
+              : '[media]';
+    return { ...message, text: placeholder };
+  }
+  if (body.length > MAX_STORED_BODY_CHARS) {
+    return { ...message, text: body.slice(0, MAX_STORED_BODY_CHARS) };
+  }
+  return message;
+}
+
+export function capChatSessionMessages(messages: ChatMessage[] = []): ChatMessage[] {
+  return messages.slice(-MAX_MESSAGES_PER_SESSION).map(slimStoredMessage);
+}
+
+export function pruneChatSessions(sessions: SavedChatSession[]): SavedChatSession[] {
+  const capped = sessions.map((session) => ({
+    ...session,
+    messages: capChatSessionMessages(session.messages),
+  }));
+  if (capped.length <= MAX_CHAT_SESSIONS) return capped;
+  const ranked = [...capped].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  const keep = new Set(ranked.slice(-MAX_CHAT_SESSIONS).map((session) => session.id));
+  return capped.filter((session) => keep.has(session.id));
+}
+
 const STORAGE_KEY = '@talkienest_chat_history';
 const HIDDEN_KEY = '@talkienest_hidden_chats';
 
@@ -15,7 +51,7 @@ async function readAll(): Promise<SavedChatSession[]> {
 }
 
 async function writeAll(sessions: SavedChatSession[]): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(pruneChatSessions(sessions)));
 }
 
 async function readHiddenIds(): Promise<string[]> {
@@ -83,7 +119,7 @@ function sortKey(session: SavedChatSession): string {
 export async function getChatHistory(): Promise<SavedChatSession[]> {
   const [all, hidden] = await Promise.all([readAll(), readHiddenIds()]);
   const hiddenSet = new Set(hidden);
-  return all
+  return pruneChatSessions(all)
     .filter((s) => !s.friendId || s.isAiChat || !hiddenSet.has(s.friendId))
     .sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
 }

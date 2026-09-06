@@ -21,6 +21,12 @@ const roomSeconds = new Map<string, number>();
 const agreeState = new Map<string, Set<string>>();
 /** Throttle invite spam per user */
 const lastInviteAt = new Map<string, number>();
+const PRESENCE_COALESCE_MS = 400;
+const OFFLINE_PUSH_SWEEP_MS = 60_000;
+const INVITE_TTL_MS = 2 * 60 * 60 * 1000;
+let presenceTimer: ReturnType<typeof setTimeout> | null = null;
+let presenceQueued = false;
+let lastOfflinePushSweepAt = 0;
 
 function inboxPreview(text: string, type?: string, mediaType?: string): string {
   if (type === 'image' || mediaType === 'image') return '📷 Photo';
@@ -138,21 +144,51 @@ function startRoomTimer(io: Server, roomId: string) {
   roomTimers.set(roomId, interval);
 }
 
-async function broadcastPresence(io: Server) {
-  const onlineCount = await matchService.getOnlineCount();
-  const freeIds = await matchService.getFreeUserIds();
-  io.emit('presence_update', {
-    onlineCount,
-    freeCount: freeIds.length,
-  });
+function pruneInviteThrottle(now = Date.now()) {
+  for (const [id, at] of lastInviteAt) {
+    if (now - at > INVITE_TTL_MS) lastInviteAt.delete(id);
+  }
+}
+
+async function flushPresence(io: Server) {
+  presenceTimer = null;
+  try {
+    const onlineCount = await matchService.getOnlineCount();
+    const freeIds = await matchService.getFreeUserIds();
+    io.emit('presence_update', {
+      onlineCount,
+      freeCount: freeIds.length,
+    });
+  } catch (err) {
+    logger.warn({ err }, 'Presence broadcast failed');
+  }
+  if (presenceQueued) {
+    presenceQueued = false;
+    scheduleBroadcastPresence(io);
+  }
+}
+
+function scheduleBroadcastPresence(io: Server) {
+  if (presenceTimer) {
+    presenceQueued = true;
+    return;
+  }
+  presenceTimer = setTimeout(() => {
+    void flushPresence(io);
+  }, PRESENCE_COALESCE_MS);
+}
+
+function broadcastPresence(io: Server) {
+  scheduleBroadcastPresence(io);
 }
 
 /** Notify free users (not in chat) that someone is available / inviting */
-async function sendChatInvites(io: Server, exceptUserId?: string) {
-  const freeIds = await matchService.getFreeUserIds();
+async function sendChatInvites(io: Server, exceptUserId?: string, freeIdsArg?: string[]) {
+  const freeIds = freeIdsArg ?? await matchService.getFreeUserIds();
   if (freeIds.length < 2) return;
 
   const now = Date.now();
+  pruneInviteThrottle(now);
   for (const id of freeIds) {
     if (exceptUserId && id === exceptUserId) continue;
     const last = lastInviteAt.get(id) ?? 0;
@@ -176,6 +212,10 @@ async function sendChatInvites(io: Server, exceptUserId?: string) {
 
 /** Push "people are online" to users who are not connected right now. */
 async function notifyOfflineUsersViaPush(onlineFreeIds: string[]) {
+  const now = Date.now();
+  if (now - lastOfflinePushSweepAt < OFFLINE_PUSH_SWEEP_MS) return;
+  lastOfflinePushSweepAt = now;
+
   const candidates = await pushService.getPushableUserIds(onlineFreeIds);
   for (const userId of candidates) {
     if (await matchService.isUserOnline(userId)) continue;
@@ -204,7 +244,7 @@ async function freeUser(io: Server, userId: string) {
       lastInviteAt.set(userId, Date.now());
     }
   }
-  await broadcastPresence(io);
+  broadcastPresence(io);
 }
 
 function trackJoinedRoom(socket: AuthedSocket, roomId: string) {
@@ -229,7 +269,7 @@ async function deliverMatch(
     trackJoinedRoom(callerSocket, callerResult.roomId);
     startRoomTimer(io, callerResult.roomId);
     await matchService.setUserFree(callerId);
-    await broadcastPresence(io);
+    broadcastPresence(io);
     return;
   }
 
@@ -264,7 +304,7 @@ async function deliverMatch(
   // Multi-chat: matched users stay free for more Nest matches / friend chats
   await matchService.setUserFree(callerId);
   await matchService.setUserFree(peerId);
-  await broadcastPresence(io);
+  broadcastPresence(io);
 }
 
 export function setupSockets(io: Server): void {
@@ -303,15 +343,15 @@ export function setupSockets(io: Server): void {
       try {
         await matchService.setUserOnline(userId, socket.id);
         await matchService.setUserFree(userId);
-        await broadcastPresence(io);
-        await sendChatInvites(io, userId);
         const freeIds = await matchService.getFreeUserIds();
+        await sendChatInvites(io, userId, freeIds);
         if (freeIds.filter((id) => id !== userId).length > 0) {
           socket.emit('chat_invite', {
             message: 'A user is online and available to chat',
             freeCount: freeIds.length,
           });
         }
+        broadcastPresence(io);
       } catch (err) {
         logSocketError(socket, err, 'connection_setup');
       }
@@ -356,18 +396,18 @@ export function setupSockets(io: Server): void {
           socket.emit('queue_waiting', { message: 'Waiting for someone...' });
         }
         await sendChatInvites(io, userId);
-        await broadcastPresence(io);
+        broadcastPresence(io);
       }
     }));
 
     socket.on('leave_queue', safeSocketHandler(socket, 'leave_queue', async () => {
       await matchService.leaveQueue(userId);
-      await broadcastPresence(io);
+      broadcastPresence(io);
     }));
 
     socket.on('set_busy', safeSocketHandler(socket, 'set_busy', async () => {
       await matchService.setUserBusy(userId);
-      await broadcastPresence(io);
+      broadcastPresence(io);
     }));
 
     socket.on('set_free', safeSocketHandler(socket, 'set_free', async () => {
@@ -591,8 +631,9 @@ export function setupSockets(io: Server): void {
       for (const rid of rooms) {
         socket.to(rid).emit('peer_status', { userId, online: false });
       }
+      lastInviteAt.delete(userId);
       await matchService.setUserOffline(userId);
-      await broadcastPresence(io);
+      broadcastPresence(io);
     }));
   });
 }

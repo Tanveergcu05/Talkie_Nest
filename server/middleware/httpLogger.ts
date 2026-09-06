@@ -28,6 +28,9 @@ export const httpLogger = pinoHttp({
     }),
   },
   autoLogging: {
-    ignore: (req) => req.url === '/live' || req.url === '/ready' || req.url === '/health',
+    ignore: (req) => {
+      const url = req.url ?? '';
+      return url === '/live' || url === '/ready' || url === '/health' || url === '/api/health';
+    },
   },
 });

@@ -7,7 +7,16 @@ import { getSocketAdapterStatus } from '../sockets/redisAdapter.js';
 
 const router = Router();
 
-async function dependencyChecks() {
+const DEPENDENCY_CHECK_TTL_MS = 2_000;
+let dependencyCache: { at: number; result: { checks: Record<string, string>; healthy: boolean } } | null = null;
+let dependencyInFlight: Promise<{ checks: Record<string, string>; healthy: boolean }> | null = null;
+
+export function resetHealthCacheForTests(): void {
+  dependencyCache = null;
+  dependencyInFlight = null;
+}
+
+async function probeDependencies() {
   const checks: Record<string, string> = {
     server: 'ok',
     mode: useMemoryStore ? 'memory' : 'postgres+redis',
@@ -61,6 +70,25 @@ async function dependencyChecks() {
   }
 
   return { checks, healthy };
+}
+
+async function dependencyChecks() {
+  const now = Date.now();
+  if (dependencyCache && now - dependencyCache.at < DEPENDENCY_CHECK_TTL_MS) {
+    return dependencyCache.result;
+  }
+  if (dependencyInFlight) return dependencyInFlight;
+
+  dependencyInFlight = probeDependencies()
+    .then((result) => {
+      dependencyCache = { at: Date.now(), result };
+      return result;
+    })
+    .finally(() => {
+      dependencyInFlight = null;
+    });
+
+  return dependencyInFlight;
 }
 
 async function healthPayload() {
