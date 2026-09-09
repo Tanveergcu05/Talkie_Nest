@@ -116,6 +116,8 @@ const busyUsers = new Set<string>();
 const socketMap = new Map<string, string>();
 const matchResults = new Map<string, string>();
 const cooldowns = new Set<string>();
+/** Recently used silent-partner persona ids, newest first. */
+const recentPersonas = new Map<string, string[]>();
 const reports: {
   id: string;
   reporter_id: string;
@@ -572,7 +574,9 @@ export const memoryStore = {
     }
 
     memoryStore.leaveQueue(userId);
-    const ai = generateAiPeer(user.interests, user.gender || undefined);
+    const exclude = memoryStore.getRecentPersonaIds(userId);
+    const ai = generateAiPeer(user.interests, user.gender || undefined, exclude);
+    memoryStore.rememberPersona(userId, ai.personaId);
     ai.displayId = ai.name;
     const result = memoryStore.createChat(userId, null, 'ai_test', {
       id: ai.id, user_id: ai.name, display_name: ai.name, gender: ai.gender,
@@ -609,6 +613,19 @@ export const memoryStore = {
     const idx = matchQueue.indexOf(userId);
     if (idx >= 0) matchQueue.splice(idx, 1);
     queueJoinedAt.delete(userId);
+  },
+
+  getRecentPersonaIds(userId: string): string[] {
+    return recentPersonas.get(userId) || [];
+  },
+
+  rememberPersona(userId: string, personaId?: string) {
+    if (!personaId) return;
+    const prev = recentPersonas.get(userId) || [];
+    recentPersonas.set(
+      userId,
+      [personaId, ...prev.filter((id) => id !== personaId)].slice(0, 8),
+    );
   },
 
   getOnlineCount() { return onlineUsers.size; },
@@ -1238,6 +1255,7 @@ export function resetMemoryStoreForTests(): void {
   socketMap.clear();
   matchResults.clear();
   cooldowns.clear();
+  recentPersonas.clear();
   reports.length = 0;
   coinTransactions.length = 0;
   purchaseReceipts.length = 0;

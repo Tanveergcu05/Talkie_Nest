@@ -177,6 +177,10 @@ export default function ChatScreen({
   messagesRef.current = messages;
   const isSafeZoneRef = useRef(isSafeZone);
   isSafeZoneRef.current = isSafeZone;
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
+  const peerOnlineRef = useRef(peerOnline);
+  peerOnlineRef.current = peerOnline;
   const scrollRef = useRef<ScrollView>(null);
 
   const showDialog = useCallback((
@@ -229,6 +233,15 @@ export default function ChatScreen({
   const markMessageFailed = useCallback((tempId: string, notice?: string) => {
     clearAckTimeout(tempId);
     inFlightSendIdsRef.current.delete(tempId);
+    // WhatsApp-style: stay queued while offline instead of flipping to failed
+    if (!isOnlineRef.current) {
+      setMessages((prev) => prev.map((m) => (
+        (m.id === tempId || m.clientTempId === tempId) && m.status === 'pending'
+          ? { ...m, status: 'pending' as const }
+          : m
+      )));
+      return;
+    }
     setMessages((prev) => prev.map((m) => (
       (m.id === tempId || m.clientTempId === tempId) && m.status === 'pending'
         ? { ...m, status: 'failed' as const }
@@ -243,7 +256,9 @@ export default function ChatScreen({
   const scheduleAckTimeout = useCallback((tempId: string) => {
     clearAckTimeout(tempId);
     inFlightSendIdsRef.current.add(tempId);
+    if (!isOnlineRef.current) return;
     const t = setTimeout(() => {
+      if (!isOnlineRef.current) return;
       markMessageFailed(tempId, 'Message not delivered. Tap to retry.');
     }, ACK_TIMEOUT_MS);
     ackTimeoutsRef.current.set(tempId, t);
@@ -495,7 +510,9 @@ export default function ChatScreen({
             status:
               m.status === 'seen' || old.status === 'seen'
                 ? 'seen'
-                : (m.status || old.status),
+                : m.status === 'delivered' || old.status === 'delivered'
+                  ? 'delivered'
+                  : (m.status || old.status),
           });
         }
         return Array.from(map.values()).sort(compareChatMessagesByTime);
@@ -595,17 +612,33 @@ export default function ChatScreen({
             next[idx] = {
               ...msg,
               sender: 'user',
-              status: msg.status === 'seen' ? 'seen' : 'sent',
+              status: msg.status === 'seen'
+                ? 'seen'
+                : (peerOnlineRef.current ? 'delivered' : 'sent'),
               clientTempId: tempId,
             };
             return next;
           }
         }
-        return [...prev, { ...msg, sender: 'user', status: msg.status === 'seen' ? 'seen' : 'sent' }];
+        return [...prev, {
+          ...msg,
+          sender: 'user',
+          status: msg.status === 'seen' ? 'seen' : (peerOnlineRef.current ? 'delivered' : 'sent'),
+        }];
       });
     };
     const onPeerStatus = (data: { userId?: string; online?: boolean }) => {
-      if (data.userId === matchedFriend.id) setPeerOnline(!!data.online);
+      if (data.userId === matchedFriend.id) {
+        const online = !!data.online;
+        setPeerOnline(online);
+        if (online) {
+          setMessages((prev) => prev.map((m) => (
+            m.sender === 'user' && m.status === 'sent'
+              ? { ...m, status: 'delivered' as const }
+              : m
+          )));
+        }
+      }
     };
     const onViewOnceOpened = (data: { messageId?: string }) => {
       if (!data.messageId) return;
@@ -1141,6 +1174,54 @@ export default function ChatScreen({
     connectSocket().catch(() => {});
   }, [isOnline, roomId, isAiChat]);
 
+  const deliverAiReply = useCallback(async (conversation: ChatMessage[]) => {
+    setIsEncrypting(true);
+    try {
+      const replyText = await fetchChatReply(
+        conversation,
+        friendName,
+        matchedFriend.interests,
+        matchedFriend.gender,
+      );
+      const replyAt = new Date();
+      setMessages((prev) => [
+        ...prev.map((m) => (
+          m.sender === 'user' && (m.status === 'pending' || m.status === 'sent' || m.status === 'delivered')
+            ? { ...m, status: 'seen' as const }
+            : m
+        )),
+        {
+          id: `msg-matched-${Date.now()}`,
+          sender: 'matched',
+          text: replyText,
+          timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          createdAt: replyAt.toISOString(),
+        },
+      ]);
+    } finally {
+      setIsEncrypting(false);
+    }
+  }, [friendName, matchedFriend.interests, matchedFriend.gender]);
+
+  // Flush queued AI messages when the device is back online
+  useEffect(() => {
+    if (!isOnline || !isAiChat || isEncrypting) return;
+    const pending = messagesRef.current.filter(
+      (m) => m.sender === 'user' && (m.status === 'pending' || m.status === 'failed'),
+    );
+    if (pending.length === 0) return;
+    setMessages((prev) => prev.map((m) => (
+      m.sender === 'user' && (m.status === 'pending' || m.status === 'failed')
+        ? { ...m, status: 'sent' as const }
+        : m
+    )));
+    void deliverAiReply(messagesRef.current.map((m) => (
+      m.sender === 'user' && (m.status === 'pending' || m.status === 'failed')
+        ? { ...m, status: 'sent' as const }
+        : m
+    )));
+  }, [isOnline, isAiChat, isEncrypting, deliverAiReply]);
+
   const handleSendMessage = async () => {
     if (!inputText.trim() || isEncrypting) return;
     if (messagingBlocked) {
@@ -1202,7 +1283,7 @@ export default function ChatScreen({
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const userMsg: ChatMessage = {
         id: `msg-user-${Date.now()}`, sender: 'user', text: userMsgText, timestamp: timeStr,
-        status: 'sent',
+        status: isOnline ? 'sent' : 'pending',
         createdAt: now.toISOString(),
         replyTo: activeReply
           ? { id: activeReply.id, text: activeReply.text, sender: activeReply.sender as 'user' | 'matched' }
@@ -1210,22 +1291,8 @@ export default function ChatScreen({
       };
       const updated = [...messages, userMsg];
       setMessages(updated);
-      setIsEncrypting(true);
-      const replyText = await fetchChatReply(
-        updated,
-        friendName,
-        matchedFriend.interests,
-        matchedFriend.gender,
-      );
-      const replyAt = new Date();
-      setMessages((prev) => [...prev, {
-        id: `msg-matched-${Date.now()}`,
-        sender: 'matched',
-        text: replyText,
-        timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        createdAt: replyAt.toISOString(),
-      }]);
-      setIsEncrypting(false);
+      if (!isOnline) return;
+      await deliverAiReply(updated);
       return;
     }
 

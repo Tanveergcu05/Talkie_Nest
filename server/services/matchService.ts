@@ -205,6 +205,34 @@ async function hasOtherRealWaiters(userId: string): Promise<boolean> {
   return false;
 }
 
+const RECENT_PERSONA_LIMIT = 8;
+
+async function recentPersonaIds(userId: string): Promise<string[]> {
+  if (useMemoryStore) return memoryStore.getRecentPersonaIds(userId);
+  try {
+    const redis = getRedis();
+    return await redis.lrange(KEYS.recentPersonas(userId), 0, RECENT_PERSONA_LIMIT - 1);
+  } catch {
+    return [];
+  }
+}
+
+async function rememberPersona(userId: string, personaId?: string): Promise<void> {
+  if (!personaId) return;
+  if (useMemoryStore) {
+    memoryStore.rememberPersona(userId, personaId);
+    return;
+  }
+  try {
+    const redis = getRedis();
+    await redis.lpush(KEYS.recentPersonas(userId), personaId);
+    await redis.ltrim(KEYS.recentPersonas(userId), 0, RECENT_PERSONA_LIMIT - 1);
+    await redis.expire(KEYS.recentPersonas(userId), 60 * 60 * 24 * 30);
+  } catch {
+    // matching still works without rotation memory
+  }
+}
+
 export async function tryAiFallback(userId: string): Promise<MatchResult | null> {
   if (useMemoryStore) return memoryStore.tryAiFallback(userId) as MatchResult | null;
   if (!env.aiFallbackEnabled) return null;
@@ -222,8 +250,10 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
   await leaveQueue(userId);
 
   const interests = Array.isArray(user.interests) ? user.interests : [];
-  const aiPeer = generateAiPeer(interests, user.gender || undefined);
+  const exclude = await recentPersonaIds(userId);
+  const aiPeer = generateAiPeer(interests, user.gender || undefined, exclude);
   aiPeer.displayId = aiPeer.name;
+  await rememberPersona(userId, aiPeer.personaId);
 
   const { roomId, chatId, expiresAt } = await createChat(userId, null, 'ai_test');
   const result: MatchResult = {

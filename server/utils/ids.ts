@@ -92,8 +92,12 @@ export function getGenderSuffix(gender: string): string {
  * Silent partner for when no real peer is available.
  * Uses personas: boy → girl bot, girl → boy bot. Never labeled "AI" in UI.
  */
-export function generateAiPeer(interests: string[], userGender?: string) {
-  const persona: BotPersona = pickPersonaForUser(userGender, interests);
+export function generateAiPeer(
+  interests: string[],
+  userGender?: string,
+  excludePersonaIds: string[] = [],
+) {
+  const persona: BotPersona = pickPersonaForUser(userGender, interests, excludePersonaIds);
   // Blend persona interests with a bit of the user's so chat feels matched
   const blended = [
     ...persona.interests,

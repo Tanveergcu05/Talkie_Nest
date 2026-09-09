@@ -26,8 +26,8 @@ export interface MessagePayload {
   type?: 'text' | 'image' | 'video' | 'audio' | 'view-once';
   mediaType?: 'image' | 'video' | 'audio';
   replyTo?: MessageReplySnippet;
-  /** Own messages: sent | seen (read receipts). */
-  status?: 'sent' | 'seen';
+  /** Own messages: sent | delivered | seen (read receipts). */
+  status?: 'sent' | 'delivered' | 'seen';
   createdAt?: string;
 }
 

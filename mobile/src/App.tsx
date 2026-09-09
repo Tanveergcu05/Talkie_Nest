@@ -793,6 +793,11 @@ function TalkieNestAppInner() {
 
   const isChatScreen = currentScreen === AppScreen.CHAT;
   const statusLight = isDark || isChatScreen;
+  const isAuthScreen =
+    currentScreen === AppScreen.WELCOME
+    || currentScreen === AppScreen.LOGIN
+    || currentScreen === AppScreen.SIGNUP
+    || currentScreen === AppScreen.QUICKSTART;
 
   if (!bootReady) {
     return (
@@ -824,7 +829,8 @@ function TalkieNestAppInner() {
         style={{ flex: 1, backgroundColor: isChatScreen ? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
         edges={isChatScreen ? ['top', 'left', 'right'] : undefined}
       >
-        <OfflineBanner />
+        {/* Auth screens stay unchanged offline — banner is only for signed-in chat/explore. */}
+        {!isAuthScreen && <OfflineBanner />}
         {currentScreen === AppScreen.WELCOME && (
           <WelcomeScreen onNavigate={handleNavigate} />
         )}

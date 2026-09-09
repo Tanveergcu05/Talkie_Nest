@@ -103,7 +103,11 @@ router.post('/push-token', authMiddleware, async (req, res) => {
 
 router.post('/verify/phone/send', authMiddleware, verificationRateLimiter, async (req, res) => {
   try {
-    const result = await otpService.sendVerificationOtp(req.user!.id, String(req.body?.phone || ''));
+    const result = await otpService.sendVerificationOtp(
+      req.user!.id,
+      String(req.body?.phone || ''),
+      { fallback: !!req.body?.fallback },
+    );
     res.json(result);
   } catch (err) {
     sendRouteError(res, err, 'Could not send code');

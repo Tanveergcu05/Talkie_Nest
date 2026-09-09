@@ -31,4 +31,5 @@ export const KEYS = {
   },
   userSocket: (userId: string) => `socket:${userId}`,
   queueWait: (userId: string) => `queue:wait:${userId}`,
+  recentPersonas: (userId: string) => `ai:recent-personas:${userId}`,
 };

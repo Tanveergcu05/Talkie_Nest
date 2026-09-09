@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
+import { Heart, Volume2, MapPin, Gift, Eye, Play, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { colors } from '../../theme';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
@@ -66,11 +66,20 @@ function MessageMeta({
   return (
     <View style={styles.metaRow}>
       <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
-      {message.status === 'seen'
-        ? <CheckCheck size={13} color={colors.primary} />
-        : <Check size={13} color={theme.mutedText} />}
+      <StatusTicks status={message.status} />
     </View>
   );
+}
+
+/** WhatsApp-style colourful double ticks: sent/delivered vs read. */
+function StatusTicks({ status }: { status?: ChatMessage['status'] }) {
+  if (status === 'seen') {
+    return <CheckCheck size={14} color="#53BDEB" strokeWidth={2.6} />;
+  }
+  if (status === 'delivered') {
+    return <CheckCheck size={14} color="#25D366" strokeWidth={2.5} />;
+  }
+  return <CheckCheck size={14} color={colors.primary} strokeWidth={2.5} />;
 }
 
 function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['replyTo']>; isUser: boolean }) {

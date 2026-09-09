@@ -108,13 +108,19 @@ export async function requestAiFallback(): Promise<MatchResult> {
   return apiFetch<MatchResult>('/api/match/ai-fallback', { method: 'POST', body: '{}' });
 }
 
-/** Always works — solo testing when server/socket unavailable. */
+/** Always works — solo testing when server/socket unavailable. Rotates names per call. */
+const recentLocalNames: string[] = [];
+
 export function createLocalMatch(interests: string[] = ['Travel', 'Coffee', 'Music']): MatchResult {
-  const girlNames = ['Louna', 'Aliza', 'Sonia', 'Saba', 'Noreen', 'Hira', 'Zara', 'Ayesha'];
-  const boyNames = ['Ahmed', 'Bilal', 'Omar', 'Hamza', 'Zain', 'Hassan', 'Rayyan', 'Ali'];
+  const girlNames = ['Louna', 'Aliza', 'Sonia', 'Saba', 'Noreen', 'Hira', 'Zara', 'Ayesha', 'Maha', 'Iqra', 'Rida', 'Esha'];
+  const boyNames = ['Ahmed', 'Bilal', 'Omar', 'Hamza', 'Zain', 'Hassan', 'Rayyan', 'Ali', 'Saad', 'Danish', 'Taha', 'Usman'];
   const gender = Math.random() < 0.5 ? 'Female' : 'Male';
   const pool = gender === 'Female' ? girlNames : boyNames;
-  const name = pool[Math.floor(Math.random() * pool.length)];
+  const fresh = pool.filter((n) => !recentLocalNames.includes(n));
+  const pickFrom = fresh.length ? fresh : pool;
+  const name = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+  recentLocalNames.unshift(name);
+  recentLocalNames.splice(8);
   const peerInterests = interests.length ? interests.slice(0, 3) : ['Music', 'Travel', 'Coffee'];
   return {
     roomId: '',

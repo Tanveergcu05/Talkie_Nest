@@ -197,4 +197,13 @@ describe('memoryStore', () => {
     expect(result!.mode).toBe('p2p');
     expect(result!.peer.name).toBe('MatchA');
   });
+
+  it('tryAiFallback uses a different name on the next search', () => {
+    const user = registerUser('AiSearchMale');
+    const first = memoryStore.tryAiFallback(user.id);
+    const second = memoryStore.tryAiFallback(user.id);
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(first!.peer.name).not.toBe(second!.peer.name);
+  });
 });
