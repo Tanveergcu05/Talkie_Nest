@@ -215,7 +215,7 @@ export default function ChatScreen({
 
   const keyboardOpen = keyboardHeight > 0;
   const displayName = matchedFriend.name || matchedFriend.displayId || userProfile.fullName;
-  const talkieId = matchedFriend.displayId || undefined;
+  const talkieId = isAiChat ? undefined : (matchedFriend.displayId || undefined);
   const friendName = displayName;
 
   const clearAckTimeout = useCallback((tempId: string) => {
@@ -268,6 +268,7 @@ export default function ChatScreen({
       id: sessionId,
       friendId: matchedFriend.id,
       friendName: matchedFriend.name,
+      friendTalkieId: isAiChat ? undefined : matchedFriend.displayId,
       friendGender: matchedFriend.gender,
       friendAge: matchedFriend.age,
       interests: matchedFriend.interests,
@@ -1121,19 +1122,16 @@ export default function ChatScreen({
         : m
     )));
 
-    if (!isOnline || !isSocketConnected()) {
-      // Keep pending until network returns
-      return;
-    }
-
-    try {
-      await connectSocket();
-      if (roomId) joinRoom(roomId);
-    } catch {
-      return;
+    if (!isSocketConnected()) {
+      try {
+        await connectSocket();
+        if (roomId) joinRoom(roomId);
+      } catch {
+        return;
+      }
     }
     dispatchTextSend(tempId, message.text, message.replyTo);
-  }, [messagingBlocked, blockedByMe, roomId, isAiChat, isOnline, dispatchTextSend]);
+  }, [messagingBlocked, blockedByMe, roomId, isAiChat, dispatchTextSend]);
 
   // When device comes back online — reconnect; socket "connect" handler flushes pending
   useEffect(() => {
@@ -1178,13 +1176,13 @@ export default function ChatScreen({
           : undefined,
       };
       setMessages((prev) => [...prev, pendingMsg]);
-      // Offline: leave pending (banner already shows). Online: send now.
-      if (isOnline && !isSocketConnected()) {
+      // Always try to connect; don't block on NetInfo (LAN / false offline).
+      if (!isSocketConnected()) {
         try {
           await connectSocket();
           if (roomId) joinRoom(roomId);
         } catch {
-          return;
+          // Stay pending — flush when socket reconnects
         }
       }
       dispatchTextSend(
@@ -1218,13 +1216,18 @@ export default function ChatScreen({
         matchedFriend.gender,
       );
       const replyAt = new Date();
-      setMessages((prev) => [...prev, {
-        id: `msg-matched-${Date.now()}`,
-        sender: 'matched',
-        text: replyText,
-        timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        createdAt: replyAt.toISOString(),
-      }]);
+      setMessages((prev) => {
+        const withSeen = prev.map((m) => (
+          m.id === userMsg.id ? { ...m, status: 'seen' as const } : m
+        ));
+        return [...withSeen, {
+          id: `msg-matched-${Date.now()}`,
+          sender: 'matched',
+          text: replyText,
+          timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          createdAt: replyAt.toISOString(),
+        }];
+      });
       setIsEncrypting(false);
       return;
     }

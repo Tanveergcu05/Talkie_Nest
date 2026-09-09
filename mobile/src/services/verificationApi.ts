@@ -1,5 +1,6 @@
 import { apiFetch } from './apiClient';
 import { PublicUserProfile } from '../types';
+import { IS_STORE_BUILD } from '../constants/links';
 import {
   clearFirebasePhoneConfirmation,
   confirmFirebasePhoneOtp,
@@ -42,11 +43,10 @@ export async function sendVerificationOtp(phone: string): Promise<{
 
   // Production Firebase path: SMS is sent by Firebase on device
   if (server.provider === 'firebase') {
-    const testCode = __DEV__ ? getFirebaseTestCode(resolvedPhone) : undefined;
+    const testCode = getFirebaseTestCode(resolvedPhone);
 
-    // Dev test numbers: skip flaky native SMS and use server test-confirm.
-    // Firebase Console already has these numbers registered.
-    if (testCode) {
+    // Test numbers: skip flaky native SMS (local / non-store). Production rejects this API.
+    if (testCode && !IS_STORE_BUILD) {
       clearFirebasePhoneConfirmation();
       lastOtpMode = 'test-bypass';
       return {
@@ -59,7 +59,7 @@ export async function sendVerificationOtp(phone: string): Promise<{
 
     if (!isFirebasePhoneAuthAvailable()) {
       throw new Error(
-        'Firebase Phone Auth native module missing. Rebuild the app: cd mobile && npx expo prebuild --clean && npx expo run:android',
+        'Phone Auth is not linked in this app build. Restart the API on this computer, then Send OTP again.',
       );
     }
     try {
@@ -115,10 +115,21 @@ export async function confirmVerificationOtp(code: string): Promise<{
     }
   }
 
-  return apiFetch('/api/auth/verify/phone/confirm', {
-    method: 'POST',
-    body: JSON.stringify({ code: trimmed }),
-  });
+  try {
+    return await apiFetch('/api/auth/verify/phone/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ code: trimmed }),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (lastOtpPhone && /Firebase phone verification/i.test(msg)) {
+      return apiFetch('/api/auth/verify/phone/test-confirm', {
+        method: 'POST',
+        body: JSON.stringify({ phone: lastOtpPhone, code: trimmed }),
+      });
+    }
+    throw err;
+  }
 }
 
 export async function confirmFirebasePhoneOnServer(idToken: string): Promise<{

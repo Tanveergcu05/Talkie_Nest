@@ -32,9 +32,9 @@ function loadNetInfo(): NetInfoDefault | null {
 const NetInfo = loadNetInfo();
 
 function stateIsOnline(state: NetInfoState): boolean {
+  // Wi‑Fi / cellular up = online. Android often sets isInternetReachable=false
+  // on LAN (local API) which falsely showed “You’re offline” on signup.
   if (state.isConnected === false) return false;
-  // isInternetReachable can be null while unknown — treat as online until proven offline
-  if (state.isInternetReachable === false) return false;
   return true;
 }
 

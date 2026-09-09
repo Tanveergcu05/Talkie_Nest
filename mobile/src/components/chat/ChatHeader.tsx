@@ -45,7 +45,7 @@ export default function ChatHeader({
   const urgent = !isSafeZone && secondsLeft <= 15;
   const initial = friendName.trim().charAt(0).toUpperCase() || '?';
   const unreadLabel = otherUnreadCount > 99 ? '99+' : String(otherUnreadCount);
-  const showTalkieId = !!talkieId && talkieId !== friendName;
+  const showTalkieId = !!talkieId;
 
   return (
     <View style={[
@@ -94,7 +94,9 @@ export default function ChatHeader({
             )}
           </View>
           {showTalkieId ? (
-            <Text style={styles.talkieId} numberOfLines={1}>{talkieId}</Text>
+            <Text style={styles.talkieId} numberOfLines={1} selectable>
+              ID {talkieId}
+            </Text>
           ) : null}
           {peerOnline !== undefined && (
             <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>

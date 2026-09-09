@@ -45,6 +45,7 @@ export default function AppBrandLogo({
           source={LOGO_MARK}
           style={{ width: markW, height: markH }}
           resizeMode="contain"
+          fadeDuration={0}
           accessibilityRole="image"
           accessibilityLabel="TalkieNest logo"
         />
@@ -64,6 +65,7 @@ export default function AppBrandLogo({
           source={LOGO_MARK}
           style={{ width: markW, height: markH }}
           resizeMode="contain"
+          fadeDuration={0}
           accessibilityRole="image"
           accessibilityLabel="TalkieNest"
         />
@@ -88,6 +90,7 @@ export default function AppBrandLogo({
         source={LOGO_MARK}
         style={{ width: w, height: h }}
         resizeMode="contain"
+        fadeDuration={0}
         accessibilityRole="image"
         accessibilityLabel="TalkieNest"
       />

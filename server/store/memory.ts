@@ -206,6 +206,16 @@ export const memoryStore = {
     return null;
   },
 
+  findByDisplayName(name: string) {
+    const key = name.trim().toLowerCase();
+    if (key.length < 3) return [];
+    const out: MemUser[] = [];
+    for (const u of users.values()) {
+      if ((u.display_name || '').trim().toLowerCase() === key) out.push(u);
+    }
+    return out;
+  },
+
   getOnlineUserIds() {
     return [...onlineUsers];
   },
@@ -572,7 +582,7 @@ export const memoryStore = {
     }
 
     memoryStore.leaveQueue(userId);
-    const ai = generateAiPeer(user.interests, user.gender || undefined);
+    const ai = generateAiPeer(user.interests, user.gender || undefined, userId);
     ai.displayId = ai.name;
     const result = memoryStore.createChat(userId, null, 'ai_test', {
       id: ai.id, user_id: ai.name, display_name: ai.name, gender: ai.gender,

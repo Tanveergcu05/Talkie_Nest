@@ -3,6 +3,7 @@ import { query } from '../db/pool.js';
 import { env } from '../config/env.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { isFirebaseAdminReady, verifyFirebaseIdToken } from './firebaseAdmin.js';
+import { normalizePakistanPhone } from '../utils/pakistanPhone.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -32,16 +33,15 @@ export function getOtpProvider(): OtpProvider {
   return 'firebase';
 }
 
-function normalizePhone(raw: string): string {
+/** Exported for tests — PK 03 / 3 / 92 / 0092 plus other E.164. */
+export function normalizePhone(raw: string): string {
+  const pk = normalizePakistanPhone(raw);
+  if (pk) return pk;
+
   const cleaned = raw.trim().replace(/[\s\-().]/g, '');
   let digits = cleaned.replace(/[^\d+]/g, '');
   if (digits.startsWith('+')) digits = digits.slice(1);
   digits = digits.replace(/\D/g, '');
-
-  // Pakistan local 03XXXXXXXXX or 3XXXXXXXXX → +923XXXXXXXXX
-  if (/^03\d{9}$/.test(digits)) return `+92${digits.slice(1)}`;
-  if (/^3\d{9}$/.test(digits)) return `+92${digits}`;
-  if (/^923\d{9}$/.test(digits)) return `+${digits}`;
 
   // Other E.164: keep +digits if already international-looking
   const loose = cleaned.replace(/[^\d+]/g, '');
@@ -71,6 +71,14 @@ function hashCode(code: string): string {
 
 function generateCode(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function otpCodeForPhone(phone: string): string {
+  if (env.nodeEnv !== 'production') {
+    const known = FIREBASE_TEST_PHONE_CODES[phone];
+    if (known) return known;
+  }
+  return generateCode();
 }
 
 async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivered: boolean; channel: string }> {
@@ -147,13 +155,20 @@ async function getPendingPhone(userId: string): Promise<string | null> {
   return result.rows[0]?.verification_phone ?? null;
 }
 
-function resolveSendProvider(): OtpProvider {
+/** Exported for tests. Local/dev uses on-screen OTP; Play Store uses Firebase SMS. */
+export function resolveSendProvider(): OtpProvider {
   const provider = getOtpProvider();
-  // Until Firebase Admin is connected, non-production falls back to console OTP codes
-  if (provider === 'firebase' && !isFirebaseAdminReady() && env.nodeEnv !== 'production') {
-    return 'dev';
+  if (provider === 'twilio' || provider === 'dev') return provider;
+
+  if (env.nodeEnv === 'production') return 'firebase';
+
+  // Admin JSON is often present locally while Firebase Phone Auth is not enabled,
+  // which made the app show “Phone verification is temporarily unavailable”.
+  // Opt in to device SMS with OTP_USE_DEVICE_FIREBASE=1.
+  if (process.env.OTP_USE_DEVICE_FIREBASE === '1' || process.env.OTP_USE_DEVICE_FIREBASE === 'true') {
+    return isFirebaseAdminReady() ? 'firebase' : 'dev';
   }
-  return provider;
+  return 'dev';
 }
 
 /**
@@ -187,7 +202,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     if (existing && now - existing.createdAt < RESEND_COOLDOWN_MS) {
       throw new Error('Please wait a moment before requesting another code.');
     }
-    const code = generateCode();
+    const code = otpCodeForPhone(phone);
     memoryOtps.set(userId, {
       phone,
       codeHash: hashCode(code),
@@ -217,7 +232,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     }
   }
 
-  const code = generateCode();
+  const code = otpCodeForPhone(phone);
   await query(
     `INSERT INTO verification_otps (user_id, phone, code_hash, expires_at, attempts, created_at)
      VALUES ($1, $2, $3, $4, 0, NOW())
@@ -244,7 +259,10 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
 
 /** Confirm classic server OTP (twilio/dev). */
 export async function confirmVerificationOtp(userId: string, codeRaw: string) {
-  if (getOtpProvider() === 'firebase' && isFirebaseAdminReady()) {
+  // Must match send: local/dev uses on-screen codes even when OTP_PROVIDER=firebase
+  // and Admin JSON is present. The old check blocked Verify OTP with
+  // "Use Firebase phone verification for this app build."
+  if (resolveSendProvider() === 'firebase' && isFirebaseAdminReady()) {
     throw new Error('Use Firebase phone verification for this app build.');
   }
 

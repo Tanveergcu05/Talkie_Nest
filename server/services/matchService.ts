@@ -222,7 +222,7 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
   await leaveQueue(userId);
 
   const interests = Array.isArray(user.interests) ? user.interests : [];
-  const aiPeer = generateAiPeer(interests, user.gender || undefined);
+  const aiPeer = generateAiPeer(interests, user.gender || undefined, userId);
   aiPeer.displayId = aiPeer.name;
 
   const { roomId, chatId, expiresAt } = await createChat(userId, null, 'ai_test');

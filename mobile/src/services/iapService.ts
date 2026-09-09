@@ -1,20 +1,11 @@
 import { Platform } from 'react-native';
-import {
-  initConnection,
-  endConnection,
-  fetchProducts,
-  requestPurchase,
-  finishTransaction,
-  purchaseUpdatedListener,
-  purchaseErrorListener,
-  getAvailablePurchases,
-  type Product,
-  type Purchase,
-  type PurchaseError,
-  ErrorCode,
-} from 'react-native-iap';
+import Constants from 'expo-constants';
+import type { Purchase, PurchaseError } from 'react-native-iap';
 import { COIN_PRODUCT_IDS, type CoinProductId } from '../constants/products';
-import { verifyPurchase, type CoinWalletInfo, type VerifyPurchaseResult } from './coinsApi';
+import { verifyPurchase, type VerifyPurchaseResult } from './coinsApi';
+
+type IapModule = typeof import('react-native-iap');
+type StoreProduct = { id: string; displayPrice?: string };
 
 type PurchaseCallback = {
   resolve: (result: VerifyPurchaseResult) => void;
@@ -22,12 +13,41 @@ type PurchaseCallback = {
   productId: CoinProductId;
 };
 
+type IapSubscription = { remove: () => void };
+
 let connected = false;
 let initPromise: Promise<boolean> | null = null;
-let updateSub: ReturnType<typeof purchaseUpdatedListener> | null = null;
-let errorSub: ReturnType<typeof purchaseErrorListener> | null = null;
+let updateSub: IapSubscription | null = null;
+let errorSub: IapSubscription | null = null;
 let pendingPurchase: PurchaseCallback | null = null;
-let cachedProducts: Product[] = [];
+let cachedProducts: StoreProduct[] = [];
+let iapModule: IapModule | null | undefined;
+
+function isExpoGo(): boolean {
+  return Constants.appOwnership === 'expo'
+    || Constants.executionEnvironment === 'storeClient';
+}
+
+/**
+ * Native IAP (NitroModules) is not in Expo Go. Load it only in a dev client / store build.
+ * Matches admobService: never crash the JS bundle at import time.
+ */
+function getIap(): IapModule | null {
+  if (iapModule !== undefined) return iapModule;
+  if (isExpoGo()) {
+    iapModule = null;
+    return null;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    iapModule = require('react-native-iap') as IapModule;
+    return iapModule;
+  } catch (e) {
+    console.warn('[IAP] native module unavailable', e);
+    iapModule = null;
+    return null;
+  }
+}
 
 export type IapStatus = {
   connected: boolean;
@@ -39,10 +59,14 @@ export type IapStatus = {
 };
 
 function isUserCancelled(error: PurchaseError): boolean {
-  return error.code === ErrorCode.UserCancelled;
+  const iap = getIap();
+  if (!iap) return false;
+  return error.code === iap.ErrorCode.UserCancelled;
 }
 
 async function handlePurchaseUpdate(purchase: Purchase): Promise<void> {
+  const iap = getIap();
+  if (!iap) return;
   const token = purchase.purchaseToken?.trim();
   if (!token) {
     pendingPurchase?.reject(new Error('Purchase completed without a token'));
@@ -64,7 +88,7 @@ async function handlePurchaseUpdate(purchase: Purchase): Promise<void> {
       platform: Platform.OS === 'ios' ? 'ios' : 'android',
       orderId: purchase.id,
     });
-    await finishTransaction({ purchase, isConsumable: true });
+    await iap.finishTransaction({ purchase, isConsumable: true });
     pendingPurchase?.resolve(result);
   } catch (err) {
     pendingPurchase?.reject(err instanceof Error ? err : new Error('Purchase verification failed'));
@@ -74,9 +98,10 @@ async function handlePurchaseUpdate(purchase: Purchase): Promise<void> {
 }
 
 async function processPendingPurchases(): Promise<void> {
-  if (!connected) return;
+  const iap = getIap();
+  if (!connected || !iap) return;
   try {
-    const purchases = await getAvailablePurchases();
+    const purchases = await iap.getAvailablePurchases();
     for (const purchase of purchases) {
       await handlePurchaseUpdate(purchase);
     }
@@ -86,11 +111,12 @@ async function processPendingPurchases(): Promise<void> {
 }
 
 function attachListeners(): void {
-  if (updateSub || errorSub) return;
-  updateSub = purchaseUpdatedListener((purchase) => {
+  const iap = getIap();
+  if (!iap || updateSub || errorSub) return;
+  updateSub = iap.purchaseUpdatedListener((purchase) => {
     void handlePurchaseUpdate(purchase);
   });
-  errorSub = purchaseErrorListener((error) => {
+  errorSub = iap.purchaseErrorListener((error) => {
     if (isUserCancelled(error)) {
       pendingPurchase?.reject(new Error('Purchase cancelled'));
     } else {
@@ -108,7 +134,7 @@ export function shouldUseDevSimulation(): boolean {
   return __DEV__ && !connected;
 }
 
-export function getCachedStoreProducts(): Product[] {
+export function getCachedStoreProducts(): StoreProduct[] {
   return cachedProducts;
 }
 
@@ -138,15 +164,17 @@ function productAvailableInStore(productId: CoinProductId): boolean {
 export async function initIapService(): Promise<boolean> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
   if (connected) return true;
+  const iap = getIap();
+  if (!iap) return false;
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
     attachListeners();
     try {
-      await initConnection();
+      await iap.initConnection();
       connected = true;
-      const products = await fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
-      cachedProducts = products ?? [];
+      const products = await iap.fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
+      cachedProducts = (products ?? []) as StoreProduct[];
       await processPendingPurchases();
       return true;
     } catch {
@@ -161,9 +189,10 @@ export async function initIapService(): Promise<boolean> {
 }
 
 export async function shutdownIapService(): Promise<void> {
-  if (!connected) return;
+  const iap = getIap();
+  if (!connected || !iap) return;
   try {
-    await endConnection();
+    await iap.endConnection();
   } catch {
     // ignore
   } finally {
@@ -187,6 +216,7 @@ export async function purchaseCoinProduct(productId: CoinProductId): Promise<Ver
     return simulateDevPurchase(productId);
   }
 
+  const iap = getIap();
   if (!connected) {
     const ready = await initIapService();
     if (!ready) {
@@ -211,9 +241,14 @@ export async function purchaseCoinProduct(productId: CoinProductId): Promise<Ver
     throw new Error('Another purchase is already in progress');
   }
 
+  if (!iap) {
+    if (__DEV__) return simulateDevPurchase(productId);
+    throw new Error('Google Play Billing is not available on this build.');
+  }
+
   return new Promise<VerifyPurchaseResult>((resolve, reject) => {
     pendingPurchase = { resolve, reject, productId };
-    void requestPurchase({
+    void iap.requestPurchase({
       request: {
         google: { skus: [productId] },
         apple: { sku: productId },
@@ -226,14 +261,15 @@ export async function purchaseCoinProduct(productId: CoinProductId): Promise<Ver
   });
 }
 
-export async function refreshStoreProducts(): Promise<Product[]> {
+export async function refreshStoreProducts(): Promise<StoreProduct[]> {
   if (!connected) {
     await initIapService();
   }
-  if (!connected) return cachedProducts;
+  const iap = getIap();
+  if (!connected || !iap) return cachedProducts;
   try {
-    const products = await fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
-    cachedProducts = products ?? [];
+    const products = await iap.fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
+    cachedProducts = (products ?? []) as StoreProduct[];
   } catch {
     // keep previous cache
   }
