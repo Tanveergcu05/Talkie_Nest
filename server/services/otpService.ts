@@ -32,16 +32,30 @@ export function getOtpProvider(): OtpProvider {
   return 'firebase';
 }
 
-function normalizePhone(raw: string): string {
+/** Exported for tests — PK 03 / 3 / 92 / 0092 plus other E.164. */
+export function normalizePhone(raw: string): string {
   const cleaned = raw.trim().replace(/[\s\-().]/g, '');
   let digits = cleaned.replace(/[^\d+]/g, '');
   if (digits.startsWith('+')) digits = digits.slice(1);
   digits = digits.replace(/\D/g, '');
 
-  // Pakistan local 03XXXXXXXXX or 3XXXXXXXXX → +923XXXXXXXXX
-  if (/^03\d{9}$/.test(digits)) return `+92${digits.slice(1)}`;
-  if (/^3\d{9}$/.test(digits)) return `+92${digits}`;
-  if (/^923\d{9}$/.test(digits)) return `+${digits}`;
+  // Pakistan: 0092 / 92 / 03 / 3XXXXXXXXX (ignore extra trailing digits)
+  if (digits.startsWith('00923') && digits.length >= 14) {
+    const national = digits.slice(4, 14);
+    if (/^3\d{9}$/.test(national)) return `+92${national}`;
+  }
+  if (digits.startsWith('923') && digits.length >= 12) {
+    const national = digits.slice(2, 12);
+    if (/^3\d{9}$/.test(national)) return `+92${national}`;
+  }
+  if (digits.startsWith('03') && digits.length >= 11) {
+    const national = digits.slice(1, 11);
+    if (/^3\d{9}$/.test(national)) return `+92${national}`;
+  }
+  if (/^3\d{9}/.test(digits) && !digits.startsWith('92')) {
+    const national = digits.slice(0, 10);
+    if (/^3\d{9}$/.test(national)) return `+92${national}`;
+  }
 
   // Other E.164: keep +digits if already international-looking
   const loose = cleaned.replace(/[^\d+]/g, '');
