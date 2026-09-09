@@ -624,6 +624,7 @@ function TalkieNestAppInner() {
     let peerAge = session.friendAge;
     let peerGender = session.friendGender;
     let peerInterests = session.interests;
+    let peerDisplayId = session.friendTalkieId;
     let wasBlocked = false;
 
     if (!session.isAiChat && session.friendId) {
@@ -640,6 +641,7 @@ function TalkieNestAppInner() {
           peerAge = reconnected.peer.age || peerAge;
           peerGender = reconnected.peer.gender || peerGender;
           peerInterests = reconnected.peer.interests?.length ? reconnected.peer.interests : peerInterests;
+          peerDisplayId = reconnected.peer.displayId || peerDisplayId;
         }
       } else if (outcome.blocked) {
         wasBlocked = true;
@@ -663,6 +665,7 @@ function TalkieNestAppInner() {
       mode: session.isAiChat ? 'ai_test' : 'p2p',
       isVerified: peerVerified,
       avatarUri: peerAvatar,
+      displayId: session.isAiChat ? undefined : peerDisplayId,
     });
     setChatInitialMessages(session.messages);
     setSavedSessionId(session.id);

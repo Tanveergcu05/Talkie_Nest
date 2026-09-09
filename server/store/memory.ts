@@ -206,6 +206,16 @@ export const memoryStore = {
     return null;
   },
 
+  findByDisplayName(name: string) {
+    const key = name.trim().toLowerCase();
+    if (key.length < 3) return [];
+    const out: MemUser[] = [];
+    for (const u of users.values()) {
+      if ((u.display_name || '').trim().toLowerCase() === key) out.push(u);
+    }
+    return out;
+  },
+
   getOnlineUserIds() {
     return [...onlineUsers];
   },

@@ -382,7 +382,7 @@ export default function ExploreScreen({
     setTalkieResult(null);
     setTalkieSearchError('');
     if (q.length < 3) {
-      setTalkieSearchError('Enter at least 3 characters of a User ID.');
+      setTalkieSearchError('Enter at least 3 characters (name or Talkie ID).');
       return;
     }
     if (coins < ID_SEARCH_COST) {
@@ -927,7 +927,7 @@ export default function ExploreScreen({
           setTalkieSearchError('');
           setTalkieResult(null);
         }}
-        placeholder="Search your spark by ID"
+        placeholder="Search by name or Talkie ID"
         placeholderTextColor={colors.textLight}
         autoCapitalize="none"
         autoCorrect={false}
@@ -1173,6 +1173,9 @@ export default function ExploreScreen({
                         <Text style={styles.chatBlockedBadge}>Blocked</Text>
                       ) : null}
                     </View>
+                    {!session.isAiChat && session.friendTalkieId ? (
+                      <Text style={styles.chatTalkieId} numberOfLines={1}>ID {session.friendTalkieId}</Text>
+                    ) : null}
                     <Text style={[styles.chatPreview, unread > 0 && styles.chatPreviewUnread]} numberOfLines={1}>
                       {isBlocked ? 'You blocked this user' : preview}
                     </Text>
@@ -1324,8 +1327,8 @@ export default function ExploreScreen({
 
             </View>
 
-            <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>Find by User ID</Text>
-            <Text style={styles.sectionSub}>Type a User ID to open a chat.</Text>
+            <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>Find someone</Text>
+            <Text style={styles.sectionSub}>Search by display name or Talkie ID, then open a chat.</Text>
             {userIdSearchCard}
 
           </View>
@@ -2684,6 +2687,7 @@ function createStyles(colors: AppColorPalette) {
   chatUnblockText: { fontSize: 11, fontWeight: '700', color: colors.emerald400 },
 
   chatName: { fontSize: 14, fontWeight: '700', color: colors.textDark },
+  chatTalkieId: { fontSize: 11, fontWeight: '600', color: colors.textGray, marginTop: 2 },
 
   chatNameUnread: { fontWeight: '800', color: colors.textDark },
 

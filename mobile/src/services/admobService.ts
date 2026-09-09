@@ -38,6 +38,15 @@ export async function initAdMob(): Promise<boolean> {
     const mobileAds = typeof ads.default === 'function' ? ads.default : ads.MobileAds;
     if (typeof mobileAds !== 'function') return false;
     await mobileAds().initialize();
+    try {
+      if (typeof mobileAds().setRequestConfiguration === 'function') {
+        await mobileAds().setRequestConfiguration({
+          testDeviceIdentifiers: ['EMULATOR'],
+        });
+      }
+    } catch {
+      // older SDKs
+    }
     initialized = true;
     return true;
   } catch (e) {

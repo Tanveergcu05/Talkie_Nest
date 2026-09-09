@@ -24,4 +24,11 @@ describe('mobile native-module boot guards', () => {
     expect(src).toMatch(/enabled:\s*isStoreBuild/);
     expect(src).toMatch(/checkAutomatically:\s*isStoreBuild \? 'ON_LOAD' : 'NEVER'/);
   });
+
+  it('uses Google test ad units outside production builds', () => {
+    const src = readFileSync(join(ROOT, 'mobile/src/constants/admob.ts'), 'utf8');
+    expect(src).toContain("APP_VARIANT === 'production'");
+    expect(src).toContain('3940256099942544');
+    expect(src).not.toMatch(/AD_UNIT_BANNER = __DEV__/);
+  });
 });

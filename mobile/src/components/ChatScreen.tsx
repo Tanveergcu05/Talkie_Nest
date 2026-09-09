@@ -215,7 +215,7 @@ export default function ChatScreen({
 
   const keyboardOpen = keyboardHeight > 0;
   const displayName = matchedFriend.name || matchedFriend.displayId || userProfile.fullName;
-  const talkieId = matchedFriend.displayId || undefined;
+  const talkieId = isAiChat ? undefined : (matchedFriend.displayId || undefined);
   const friendName = displayName;
 
   const clearAckTimeout = useCallback((tempId: string) => {
@@ -268,6 +268,7 @@ export default function ChatScreen({
       id: sessionId,
       friendId: matchedFriend.id,
       friendName: matchedFriend.name,
+      friendTalkieId: isAiChat ? undefined : matchedFriend.displayId,
       friendGender: matchedFriend.gender,
       friendAge: matchedFriend.age,
       interests: matchedFriend.interests,

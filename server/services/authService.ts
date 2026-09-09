@@ -377,3 +377,41 @@ export async function getUserRowByTalkieId(talkieId: string) {
   );
   return result.rows[0] || null;
 }
+
+/** Exact display-name match (case-insensitive). May return several people. */
+export async function findUsersByDisplayName(name: string) {
+  const trimmed = name.trim();
+  if (trimmed.length < 3) return [];
+  if (useMemoryStore) {
+    return (memoryStore.findByDisplayName(trimmed) as UserRow[]) || [];
+  }
+  const result = await query<UserRow & { is_verified?: boolean; avatar_uri?: string | null }>(
+    `SELECT id, user_id, display_name, gender, age, interests, coins_balance,
+            is_verified, avatar_uri
+     FROM users WHERE LOWER(TRIM(display_name)) = LOWER($1)
+     ORDER BY created_at DESC
+     LIMIT 8`,
+    [trimmed],
+  );
+  return result.rows;
+}
+
+export async function lookupUserByIdOrName(raw: string): Promise<{
+  row: (UserRow & { is_verified?: boolean; avatar_uri?: string | null }) | null;
+  candidates?: { displayName: string; userId: string }[];
+}> {
+  const byId = await getUserRowByTalkieId(raw);
+  if (byId) return { row: byId };
+  const byName = await findUsersByDisplayName(raw);
+  if (byName.length === 1) return { row: byName[0] };
+  if (byName.length > 1) {
+    return {
+      row: null,
+      candidates: byName.map((u) => ({
+        displayName: u.display_name,
+        userId: u.user_id,
+      })),
+    };
+  }
+  return { row: null };
+}

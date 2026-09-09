@@ -78,6 +78,8 @@ export interface SavedChatSession {
   id: string;
   friendId: string;
   friendName: string;
+  /** Talkie / User ID so the other person can be searched later. */
+  friendTalkieId?: string;
   friendGender: string;
   friendAge: number;
   interests: string[];

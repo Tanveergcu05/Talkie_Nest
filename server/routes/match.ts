@@ -4,7 +4,7 @@ import { sendRouteError } from '../middleware/errors.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
-import { getUserRowByTalkieId } from '../services/authService.js';
+import { lookupUserByIdOrName } from '../services/authService.js';
 
 const router = Router();
 const ID_SEARCH_COST = 100;
@@ -31,7 +31,7 @@ router.post('/lookup', authMiddleware, async (req, res) => {
   try {
     const raw = String(req.body?.talkieId || '').trim();
     if (!raw || raw.length < 3) {
-      return res.status(400).json({ error: 'Enter a User ID (at least 3 characters)' });
+      return res.status(400).json({ error: 'Enter a name or User ID (at least 3 characters)' });
     }
 
     const balance = await coinService.getBalance(req.user!.id);
@@ -44,8 +44,17 @@ router.post('/lookup', authMiddleware, async (req, res) => {
       });
     }
 
-    const row = await getUserRowByTalkieId(raw);
-    if (!row) return res.status(404).json({ error: 'No user found with that User ID' });
+    const found = await lookupUserByIdOrName(raw);
+    if (found.candidates?.length) {
+      return res.status(409).json({
+        error: `Several people use that name. Search with a Talkie ID instead: ${
+          found.candidates.map((c) => c.userId).join(', ')
+        }`,
+        candidates: found.candidates,
+      });
+    }
+    const row = found.row;
+    if (!row) return res.status(404).json({ error: 'No user found with that name or User ID' });
     if (row.id === req.user!.id) {
       return res.status(400).json({ error: 'That is your own User ID' });
     }
@@ -93,10 +102,19 @@ router.get('/lookup/:talkieId', authMiddleware, async (req, res) => {
   try {
     const raw = decodeURIComponent(req.params.talkieId || '').trim();
     if (!raw || raw.length < 3) {
-      return res.status(400).json({ error: 'Enter a User ID (at least 3 characters)' });
+      return res.status(400).json({ error: 'Enter a name or User ID (at least 3 characters)' });
     }
-    const row = await getUserRowByTalkieId(raw);
-    if (!row) return res.status(404).json({ error: 'No user found with that User ID' });
+    const found = await lookupUserByIdOrName(raw);
+    if (found.candidates?.length) {
+      return res.status(409).json({
+        error: `Several people use that name. Search with a Talkie ID instead: ${
+          found.candidates.map((c) => c.userId).join(', ')
+        }`,
+        candidates: found.candidates,
+      });
+    }
+    const row = found.row;
+    if (!row) return res.status(404).json({ error: 'No user found with that name or User ID' });
     if (row.id === req.user!.id) {
       return res.status(400).json({ error: 'That is your own User ID' });
     }
