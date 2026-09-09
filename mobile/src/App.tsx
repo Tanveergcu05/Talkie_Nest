@@ -824,7 +824,9 @@ function TalkieNestAppInner() {
         style={{ flex: 1, backgroundColor: isChatScreen ? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
         edges={isChatScreen ? ['top', 'left', 'right'] : undefined}
       >
-        <OfflineBanner />
+        {(currentScreen === AppScreen.CHAT || currentScreen === AppScreen.EXPLORE) ? (
+          <OfflineBanner />
+        ) : null}
         {currentScreen === AppScreen.WELCOME && (
           <WelcomeScreen onNavigate={handleNavigate} />
         )}

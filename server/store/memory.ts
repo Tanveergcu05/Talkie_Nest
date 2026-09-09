@@ -572,7 +572,7 @@ export const memoryStore = {
     }
 
     memoryStore.leaveQueue(userId);
-    const ai = generateAiPeer(user.interests, user.gender || undefined);
+    const ai = generateAiPeer(user.interests, user.gender || undefined, userId);
     ai.displayId = ai.name;
     const result = memoryStore.createChat(userId, null, 'ai_test', {
       id: ai.id, user_id: ai.name, display_name: ai.name, gender: ai.gender,

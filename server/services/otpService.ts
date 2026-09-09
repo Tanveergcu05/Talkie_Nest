@@ -147,13 +147,20 @@ async function getPendingPhone(userId: string): Promise<string | null> {
   return result.rows[0]?.verification_phone ?? null;
 }
 
-function resolveSendProvider(): OtpProvider {
+/** Exported for tests. Local/dev uses on-screen OTP; Play Store uses Firebase SMS. */
+export function resolveSendProvider(): OtpProvider {
   const provider = getOtpProvider();
-  // Until Firebase Admin is connected, non-production falls back to console OTP codes
-  if (provider === 'firebase' && !isFirebaseAdminReady() && env.nodeEnv !== 'production') {
-    return 'dev';
+  if (provider === 'twilio' || provider === 'dev') return provider;
+
+  if (env.nodeEnv === 'production') return 'firebase';
+
+  // Admin JSON is often present locally while Firebase Phone Auth is not enabled,
+  // which made the app show “Phone verification is temporarily unavailable”.
+  // Opt in to device SMS with OTP_USE_DEVICE_FIREBASE=1.
+  if (process.env.OTP_USE_DEVICE_FIREBASE === '1' || process.env.OTP_USE_DEVICE_FIREBASE === 'true') {
+    return isFirebaseAdminReady() ? 'firebase' : 'dev';
   }
-  return provider;
+  return 'dev';
 }
 
 /**

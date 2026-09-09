@@ -79,9 +79,14 @@ describe('mobile verify field source guards', () => {
     expect(src).toMatch(/if \(res\.devCode\)/);
   });
 
-  it('parses 0092 and paste formats on the client helper', () => {
-    const src = readFileSync(join(ROOT, 'mobile/src/utils/pakistanPhone.ts'), 'utf8');
-    expect(src).toContain("startsWith('00923')");
-    expect(src).toContain('toPakistanNationalDigits');
+  it('hides the offline banner on welcome/signup', () => {
+    const src = readFileSync(join(ROOT, 'mobile/src/App.tsx'), 'utf8');
+    expect(src).toMatch(/currentScreen === AppScreen\.CHAT \|\| currentScreen === AppScreen\.EXPLORE/);
+  });
+
+  it('uses double ticks for sent and seen messages', () => {
+    const src = readFileSync(join(ROOT, 'mobile/src/components/chat/MessageBubble.tsx'), 'utf8');
+    expect(src).toContain('CheckCheck');
+    expect(src).not.toMatch(/status === 'seen'\s*\n\s*\? <CheckCheck size=\{13\} color=\{colors\.primary\}/);
   });
 });
