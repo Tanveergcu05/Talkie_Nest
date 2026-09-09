@@ -89,10 +89,11 @@ async function testAuthAndMatch() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Smoke Test ${suffix}`,
+        fullName: `Smoke Test ${suffix}`,
         gender: 'Male',
         age: 25,
         interests: ['Music'],
-        password: `SmokeTest!${suffix}`,
+        password: `Pass${String(suffix).slice(-4)}`,
       }),
     });
     if (res.status !== 201 && res.status !== 200) {
@@ -128,10 +129,11 @@ async function testPaymentsEndpoint() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Pay Smoke ${suffix}`,
+        fullName: `Pay Smoke ${suffix}`,
         gender: 'Female',
         age: 22,
         interests: ['Gaming'],
-        password: `PayTest!${suffix}`,
+        password: `Pay${String(suffix).slice(-5)}`,
       }),
     });
     const token = reg.body?.token;
@@ -175,10 +177,11 @@ async function testChatApi() {
       method: 'POST',
       body: JSON.stringify({
         displayName: `Chat Smoke ${suffix}`,
+        fullName: `Chat Smoke ${suffix}`,
         gender: 'Male',
         age: 24,
         interests: ['Sports'],
-        password: `ChatTest!${suffix}`,
+        password: `Chat${String(suffix).slice(-4)}`,
       }),
     });
     const token = reg.body?.token;

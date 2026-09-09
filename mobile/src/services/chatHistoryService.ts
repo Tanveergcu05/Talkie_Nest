@@ -83,9 +83,25 @@ function sortKey(session: SavedChatSession): string {
 export async function getChatHistory(): Promise<SavedChatSession[]> {
   const [all, hidden] = await Promise.all([readAll(), readHiddenIds()]);
   const hiddenSet = new Set(hidden);
-  return all
+  const visible = all
     .filter((s) => !s.friendId || s.isAiChat || !hiddenSet.has(s.friendId))
     .sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
+  return collapseDuplicateAiChats(visible);
+}
+
+/** Keep the newest AI conversation per display name so the list doesn't repeat "Hira". */
+function collapseDuplicateAiChats(sessions: SavedChatSession[]): SavedChatSession[] {
+  const seenNames = new Set<string>();
+  const out: SavedChatSession[] = [];
+  for (const session of sessions) {
+    if (session.isAiChat) {
+      const key = (session.friendName || '').trim().toLowerCase();
+      if (key && seenNames.has(key)) continue;
+      if (key) seenNames.add(key);
+    }
+    out.push(session);
+  }
+  return out;
 }
 
 export function sessionIdForFriend(friendId: string, isAiChat = false): string {
@@ -114,7 +130,9 @@ export function mergeChatMessages(
       status:
         m.status === 'seen' || prev.status === 'seen'
           ? 'seen'
-          : (m.status || prev.status),
+          : m.status === 'delivered' || prev.status === 'delivered'
+            ? 'delivered'
+            : (m.status || prev.status),
     });
   }
   return Array.from(map.values()).sort((a, b) => {
@@ -158,7 +176,13 @@ export async function saveChatSession(session: SavedChatSession): Promise<void> 
     lastMessageAtFromMessages(session.messages),
   );
   const idx = all.findIndex(
-    (s) => s.id === session.id || (!session.isAiChat && s.friendId === session.friendId && !s.isAiChat),
+    (s) => s.id === session.id
+      || (!session.isAiChat && s.friendId === session.friendId && !s.isAiChat)
+      || (
+        session.isAiChat
+        && s.isAiChat
+        && (s.friendName || '').trim().toLowerCase() === (session.friendName || '').trim().toLowerCase()
+      ),
   );
   if (idx >= 0) {
     const prev = all[idx];

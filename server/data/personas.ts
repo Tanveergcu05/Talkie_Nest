@@ -72,6 +72,60 @@ const PERSONAS: BotPersona[] = [
     style: 'funny',
     cityHint: 'Faisalabad',
   },
+  {
+    id: 'p-fatima',
+    name: 'Fatima',
+    gender: 'Female',
+    age: 23,
+    interests: ['Study', 'Books', 'Coffee'],
+    style: 'soft',
+    cityHint: 'Karachi',
+  },
+  {
+    id: 'p-maha',
+    name: 'Maha',
+    gender: 'Female',
+    age: 24,
+    interests: ['Travel', 'Food', 'Movies'],
+    style: 'chill',
+    cityHint: 'Lahore',
+  },
+  {
+    id: 'p-iqra',
+    name: 'Iqra',
+    gender: 'Female',
+    age: 21,
+    interests: ['Music', 'Art', 'Shopping'],
+    style: 'funny',
+    cityHint: 'Islamabad',
+  },
+  {
+    id: 'p-rida',
+    name: 'Rida',
+    gender: 'Female',
+    age: 22,
+    interests: ['Photography', 'Coffee', 'Travel'],
+    style: 'curious',
+    cityHint: 'Rawalpindi',
+  },
+  {
+    id: 'p-anum',
+    name: 'Anum',
+    gender: 'Female',
+    age: 25,
+    interests: ['Fitness', 'Dramas', 'Food'],
+    style: 'sporty',
+    cityHint: 'Peshawar',
+  },
+  {
+    id: 'p-esha',
+    name: 'Esha',
+    gender: 'Female',
+    age: 23,
+    interests: ['Fashion', 'Movies', 'Music'],
+    style: 'chill',
+    cityHint: 'Multan',
+  },
   // Boys — used when the real user is Female
   {
     id: 'p-hamza',
@@ -127,6 +181,60 @@ const PERSONAS: BotPersona[] = [
     style: 'soft',
     cityHint: 'Peshawar',
   },
+  {
+    id: 'p-hassan',
+    name: 'Hassan',
+    gender: 'Male',
+    age: 24,
+    interests: ['Gym', 'Travel', 'Food'],
+    style: 'sporty',
+    cityHint: 'Lahore',
+  },
+  {
+    id: 'p-omar',
+    name: 'Omar',
+    gender: 'Male',
+    age: 23,
+    interests: ['Movies', 'Coffee', 'Tech'],
+    style: 'chill',
+    cityHint: 'Islamabad',
+  },
+  {
+    id: 'p-saad',
+    name: 'Saad',
+    gender: 'Male',
+    age: 22,
+    interests: ['Football', 'Gaming', 'Music'],
+    style: 'funny',
+    cityHint: 'Karachi',
+  },
+  {
+    id: 'p-rayyan',
+    name: 'Rayyan',
+    gender: 'Male',
+    age: 21,
+    interests: ['Study', 'Cricket', 'Movies'],
+    style: 'curious',
+    cityHint: 'Faisalabad',
+  },
+  {
+    id: 'p-danish',
+    name: 'Danish',
+    gender: 'Male',
+    age: 26,
+    interests: ['Cars', 'Music', 'Travel'],
+    style: 'chill',
+    cityHint: 'Multan',
+  },
+  {
+    id: 'p-taha',
+    name: 'Taha',
+    gender: 'Male',
+    age: 25,
+    interests: ['Photography', 'Coffee', 'Gym'],
+    style: 'soft',
+    cityHint: 'Lahore',
+  },
 ];
 
 export function oppositePersonaGender(userGender?: string | null): 'Male' | 'Female' {
@@ -146,25 +254,34 @@ function interestScore(persona: BotPersona, userInterests: string[]): number {
   return score;
 }
 
-/** Pick a stable human-like persona (always opposite gender when user is M/F). */
+function weightedPick(list: BotPersona[], userInterests: string[]): BotPersona {
+  const weights = list.map((p) => 1 + interestScore(p, userInterests));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let roll = Math.random() * total;
+  for (let i = 0; i < list.length; i += 1) {
+    roll -= weights[i];
+    if (roll <= 0) return list[i];
+  }
+  return list[list.length - 1];
+}
+
+/**
+ * Pick a human-like persona (always opposite gender when user is M/F).
+ * Each new search should feel like a different person — recently used ids are skipped.
+ */
 export function pickPersonaForUser(
   userGender?: string | null,
   userInterests: string[] = [],
+  excludeIds: string[] = [],
 ): BotPersona {
   const want = oppositePersonaGender(userGender);
-  const pool = PERSONAS.filter((p) => p.gender === want);
-  const list = pool.length ? pool : PERSONAS;
-
-  const ranked = [...list].sort((a, b) => {
-    const diff = interestScore(b, userInterests) - interestScore(a, userInterests);
-    if (diff !== 0) return diff;
-    return Math.random() - 0.5;
-  });
-
-  // Among top interest matches, pick randomly so chats don't feel identical
-  const topScore = interestScore(ranked[0], userInterests);
-  const top = ranked.filter((p) => interestScore(p, userInterests) === topScore);
-  return top[Math.floor(Math.random() * top.length)] || ranked[0];
+  const gendered = PERSONAS.filter((p) => p.gender === want);
+  const base = gendered.length ? gendered : PERSONAS;
+  const fresh = excludeIds.length
+    ? base.filter((p) => !excludeIds.includes(p.id))
+    : base;
+  const list = fresh.length ? fresh : base;
+  return weightedPick(list, userInterests);
 }
 
 export function getPersonaById(id?: string | null): BotPersona | null {

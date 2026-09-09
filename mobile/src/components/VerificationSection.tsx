@@ -252,13 +252,13 @@ export default function VerificationSection({
       setOtpSent(true);
       const phoneKey = e164Phone(resolvedPhone);
       const knownTest = FIREBASE_TEST_PHONES[phoneKey];
-      if (__DEV__ && res.devCode) {
+      if (res.devCode) {
         setDevCode(res.devCode);
         setOtp(res.devCode);
         setNotice(res.provider === 'dev'
           ? 'Dev code ready (Firebase not connected yet).'
           : 'Code sent.');
-      } else if (__DEV__ && knownTest) {
+      } else if (knownTest) {
         setDevCode(knownTest);
         setOtp(knownTest);
         setNotice('Test number ready. Use code 123456.');
@@ -486,7 +486,7 @@ export default function VerificationSection({
 
       <AppNotice
         message={notice}
-        variant={/code sent/i.test(notice) ? 'success' : 'error'}
+        variant={/code sent|test number ready|dev code/i.test(notice) ? 'success' : 'error'}
         visible={!!notice}
         onHide={() => setNotice('')}
         autoHideMs={5000}
@@ -581,8 +581,8 @@ export default function VerificationSection({
                   style={styles.input}
                 />
               </View>
-              {__DEV__ && !!devCode && (
-                <Text style={styles.devHint}>Dev code: {devCode}</Text>
+              {!!devCode && (
+                <Text style={styles.devHint}>Code: {devCode}</Text>
               )}
             </>
           )}

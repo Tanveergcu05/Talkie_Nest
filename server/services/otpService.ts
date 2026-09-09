@@ -161,15 +161,18 @@ function resolveSendProvider(): OtpProvider {
  * - firebase: client sends SMS via Firebase Phone Auth; server only stores pending phone
  * - twilio/dev: server generates + delivers OTP code
  */
-export async function sendVerificationOtp(userId: string, phoneRaw: string) {
+export async function sendVerificationOtp(
+  userId: string,
+  phoneRaw: string,
+  opts?: { fallback?: boolean },
+) {
   const phone = validatePhone(phoneRaw);
-  const provider = resolveSendProvider();
+  const fallback = !!opts?.fallback;
+  const provider = fallback ? 'twilio' : resolveSendProvider();
 
-  // Firebase path — SMS is sent on the device; we only register the intended phone
-  if (provider === 'firebase') {
-    if (!isFirebaseAdminReady() && env.nodeEnv === 'production') {
-      throw new Error('Phone verification is being set up. Please try again later.');
-    }
+  // Firebase path — SMS is sent on the device; we only register the intended phone.
+  // Admin SDK is only required later when confirming the ID token.
+  if (provider === 'firebase' && !fallback) {
     await setPendingPhone(userId, phone);
     return {
       ok: true,
@@ -178,6 +181,17 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
       expiresInSec: Math.floor(OTP_TTL_MS / 1000),
       firebaseReady: isFirebaseAdminReady(),
     };
+  }
+
+  if (fallback && env.nodeEnv === 'production') {
+    const hasTwilio = !!(
+      process.env.TWILIO_ACCOUNT_SID
+      && process.env.TWILIO_AUTH_TOKEN
+      && process.env.TWILIO_FROM_NUMBER
+    );
+    if (!hasTwilio) {
+      throw new Error('Could not send SMS. Please try again in a moment.');
+    }
   }
 
   const now = Date.now();
@@ -242,9 +256,13 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
   };
 }
 
-/** Confirm classic server OTP (twilio/dev). */
+/** Confirm classic server OTP (twilio/dev, or Firebase fallback SMS). */
 export async function confirmVerificationOtp(userId: string, codeRaw: string) {
-  if (getOtpProvider() === 'firebase' && isFirebaseAdminReady()) {
+  const hasServerOtp = useMemoryStore
+    ? memoryOtps.has(userId)
+    : (await query('SELECT 1 FROM verification_otps WHERE user_id = $1', [userId])).rows.length > 0;
+
+  if (getOtpProvider() === 'firebase' && isFirebaseAdminReady() && !hasServerOtp) {
     throw new Error('Use Firebase phone verification for this app build.');
   }
 
@@ -336,10 +354,6 @@ export async function confirmFirebasePhoneAuth(userId: string, idToken: string) 
  * Used when native Phone Auth is flaky on Windows/dev builds.
  */
 export async function confirmFirebaseTestPhone(userId: string, phoneRaw: string, codeRaw: string) {
-  if (env.nodeEnv === 'production') {
-    throw new Error('Test phone confirm is not available in production.');
-  }
-
   const phone = validatePhone(phoneRaw);
   const code = String(codeRaw || '').trim();
   const expected = FIREBASE_TEST_PHONE_CODES[phone];

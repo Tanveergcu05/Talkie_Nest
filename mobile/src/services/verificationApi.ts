@@ -13,9 +13,23 @@ import {
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | null;
 export type OtpProvider = 'firebase' | 'twilio' | 'dev';
 
-/** After send: firebase native SMS, or local test-number bypass. */
+/** After send: firebase native SMS, local test-number bypass, or server SMS fallback. */
 let lastOtpMode: 'firebase' | 'test-bypass' | 'server' = 'server';
 let lastOtpPhone = '';
+
+async function sendServerOtp(phone: string, fallback: boolean) {
+  return apiFetch<{
+    ok: boolean;
+    phone: string;
+    expiresInSec: number;
+    provider?: OtpProvider;
+    firebaseReady?: boolean;
+    devCode?: string;
+  }>('/api/auth/verify/phone/send', {
+    method: 'POST',
+    body: JSON.stringify({ phone, fallback: fallback || undefined }),
+  });
+}
 
 export async function sendVerificationOtp(phone: string): Promise<{
   ok: boolean;
@@ -25,51 +39,48 @@ export async function sendVerificationOtp(phone: string): Promise<{
   firebaseReady?: boolean;
   devCode?: string;
 }> {
-  const server = await apiFetch<{
-    ok: boolean;
-    phone: string;
-    expiresInSec: number;
-    provider?: OtpProvider;
-    firebaseReady?: boolean;
-    devCode?: string;
-  }>('/api/auth/verify/phone/send', {
-    method: 'POST',
-    body: JSON.stringify({ phone }),
-  });
+  const server = await sendServerOtp(phone, false);
 
   const resolvedPhone = e164Phone(server.phone || phone);
   lastOtpPhone = resolvedPhone;
 
+  const testCode = getFirebaseTestCode(resolvedPhone);
+  if (testCode) {
+    clearFirebasePhoneConfirmation();
+    lastOtpMode = 'test-bypass';
+    return {
+      ...server,
+      phone: resolvedPhone,
+      provider: 'firebase',
+      devCode: testCode,
+    };
+  }
+
   // Production Firebase path: SMS is sent by Firebase on device
   if (server.provider === 'firebase') {
-    const testCode = __DEV__ ? getFirebaseTestCode(resolvedPhone) : undefined;
-
-    // Dev test numbers: skip flaky native SMS and use server test-confirm.
-    // Firebase Console already has these numbers registered.
-    if (testCode) {
-      clearFirebasePhoneConfirmation();
-      lastOtpMode = 'test-bypass';
-      return {
-        ...server,
-        phone: resolvedPhone,
-        provider: 'firebase',
-        devCode: testCode,
-      };
-    }
-
-    if (!isFirebasePhoneAuthAvailable()) {
-      throw new Error(
-        'Firebase Phone Auth native module missing. Rebuild the app: cd mobile && npx expo prebuild --clean && npx expo run:android',
-      );
-    }
-    try {
+    const tryNative = async () => {
+      if (!isFirebasePhoneAuthAvailable()) {
+        throw new Error('FIREBASE_AUTH_NOT_LINKED');
+      }
       const fb = await sendFirebasePhoneOtp(resolvedPhone);
       lastOtpMode = 'firebase';
       lastOtpPhone = fb.phone;
       return { ...server, phone: fb.phone };
+    };
+
+    try {
+      return await tryNative();
     } catch (err) {
-      lastOtpMode = 'server';
-      throw new Error(formatFirebaseAuthError(err));
+      // Native Phone Auth missing or rejected — fall back to server SMS / console OTP
+      try {
+        const fallback = await sendServerOtp(resolvedPhone, true);
+        lastOtpMode = 'server';
+        lastOtpPhone = e164Phone(fallback.phone || resolvedPhone);
+        return { ...fallback, phone: lastOtpPhone };
+      } catch {
+        lastOtpMode = 'server';
+        throw new Error(formatFirebaseAuthError(err));
+      }
     }
   }
 

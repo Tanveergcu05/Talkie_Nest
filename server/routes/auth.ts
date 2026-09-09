@@ -14,11 +14,12 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
-    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body;
+    const name = String(fullName || displayName || '').trim();
+    if (!name) return res.status(400).json({ error: 'fullName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.registerUser({
-      fullName,
+      fullName: name,
       age: age || 24,
       gender: gender || 'Non-binary',
       interests: interests || ['Travel', 'Coffee'],
@@ -103,7 +104,11 @@ router.post('/push-token', authMiddleware, async (req, res) => {
 
 router.post('/verify/phone/send', authMiddleware, verificationRateLimiter, async (req, res) => {
   try {
-    const result = await otpService.sendVerificationOtp(req.user!.id, String(req.body?.phone || ''));
+    const result = await otpService.sendVerificationOtp(
+      req.user!.id,
+      String(req.body?.phone || ''),
+      { fallback: !!req.body?.fallback },
+    );
     res.json(result);
   } catch (err) {
     sendRouteError(res, err, 'Could not send code');
