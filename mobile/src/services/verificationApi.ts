@@ -115,10 +115,21 @@ export async function confirmVerificationOtp(code: string): Promise<{
     }
   }
 
-  return apiFetch('/api/auth/verify/phone/confirm', {
-    method: 'POST',
-    body: JSON.stringify({ code: trimmed }),
-  });
+  try {
+    return await apiFetch('/api/auth/verify/phone/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ code: trimmed }),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (lastOtpPhone && /Firebase phone verification/i.test(msg)) {
+      return apiFetch('/api/auth/verify/phone/test-confirm', {
+        method: 'POST',
+        body: JSON.stringify({ phone: lastOtpPhone, code: trimmed }),
+      });
+    }
+    throw err;
+  }
 }
 
 export async function confirmFirebasePhoneOnServer(idToken: string): Promise<{

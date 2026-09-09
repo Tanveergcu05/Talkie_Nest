@@ -73,6 +73,14 @@ function generateCode(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
+function otpCodeForPhone(phone: string): string {
+  if (env.nodeEnv !== 'production') {
+    const known = FIREBASE_TEST_PHONE_CODES[phone];
+    if (known) return known;
+  }
+  return generateCode();
+}
+
 async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivered: boolean; channel: string }> {
   const sid = process.env.TWILIO_ACCOUNT_SID || '';
   const token = process.env.TWILIO_AUTH_TOKEN || '';
@@ -194,7 +202,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     if (existing && now - existing.createdAt < RESEND_COOLDOWN_MS) {
       throw new Error('Please wait a moment before requesting another code.');
     }
-    const code = generateCode();
+    const code = otpCodeForPhone(phone);
     memoryOtps.set(userId, {
       phone,
       codeHash: hashCode(code),
@@ -224,7 +232,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     }
   }
 
-  const code = generateCode();
+  const code = otpCodeForPhone(phone);
   await query(
     `INSERT INTO verification_otps (user_id, phone, code_hash, expires_at, attempts, created_at)
      VALUES ($1, $2, $3, $4, 0, NOW())
@@ -251,7 +259,10 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
 
 /** Confirm classic server OTP (twilio/dev). */
 export async function confirmVerificationOtp(userId: string, codeRaw: string) {
-  if (getOtpProvider() === 'firebase' && isFirebaseAdminReady()) {
+  // Must match send: local/dev uses on-screen codes even when OTP_PROVIDER=firebase
+  // and Admin JSON is present. The old check blocked Verify OTP with
+  // "Use Firebase phone verification for this app build."
+  if (resolveSendProvider() === 'firebase' && isFirebaseAdminReady()) {
     throw new Error('Use Firebase phone verification for this app build.');
   }
 
