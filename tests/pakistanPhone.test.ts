@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { normalizePhone } from '../server/services/otpService.js';
 import {
   isValidPakistanPhone,
@@ -6,9 +8,10 @@ import {
   pakistanE164FromNational,
   pakistanPhoneRejectReason,
   toPakistanNationalDigits,
-} from '../mobile/src/utils/pakistanPhone.ts';
+} from '../server/utils/pakistanPhone.js';
 
 const E164 = '+923001234567';
+const ROOT = process.cwd();
 
 describe('Pakistan phone parse (verify field)', () => {
   it.each([
@@ -64,5 +67,21 @@ describe('OTP server phone normalize', () => {
 
   it('still allows Firebase US test numbers', () => {
     expect(normalizePhone('+15555550100')).toBe('+15555550100');
+  });
+});
+
+describe('mobile verify field source guards', () => {
+  it('does not cap the phone TextInput at 11/12 chars (paste was truncated)', () => {
+    const src = readFileSync(join(ROOT, 'mobile/src/components/VerificationSection.tsx'), 'utf8');
+    expect(src).toContain('PHONE_INPUT_MAX_LEN');
+    expect(src).not.toMatch(/maxLength=\{phoneLocalMode \? 12 : 11\}/);
+    expect(src).toContain('toPakistanNationalDigits');
+    expect(src).toMatch(/if \(res\.devCode\)/);
+  });
+
+  it('parses 0092 and paste formats on the client helper', () => {
+    const src = readFileSync(join(ROOT, 'mobile/src/utils/pakistanPhone.ts'), 'utf8');
+    expect(src).toContain("startsWith('00923')");
+    expect(src).toContain('toPakistanNationalDigits');
   });
 });

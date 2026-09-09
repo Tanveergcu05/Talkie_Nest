@@ -6,6 +6,7 @@
  *
  * Also accepts 0092… (international prefix) and pasted contact formats
  * with spaces / dashes. Extra trailing digits are ignored after a valid match.
+ * Parse rules must stay in sync with server/utils/pakistanPhone.ts.
  */
 
 function digitsOnly(raw: string): string {
