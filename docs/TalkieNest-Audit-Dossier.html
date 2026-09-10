@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TalkieNest Audit Dossier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,900&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  :root{
+    --ground:#faf7f6; --panel:#ffffff; --panel-2:#f4eef0; --hair:#e7dde0;
+    --ink:#1a1420; --ink-2:#5b5560; --ink-3:#8a828e;
+    --rose:#c92a45; --rose-soft:#ffe4e8; --rose-line:#f3c9d0;
+    --crit:#b8233d; --crit-bg:#fbe6ea;
+    --warn:#8a5a00; --warn-bg:#fbf0d8;
+    --good:#0f766e; --good-bg:#d7efec;
+    --info:#3f6c8f; --info-bg:#e2edf4;
+    --shadow:0 1px 2px rgba(26,20,32,.04),0 12px 30px -18px rgba(120,20,45,.22);
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --ground:#141118; --panel:#1d1823; --panel-2:#241d2b; --hair:#332a38;
+    --ink:#f4eef0; --ink-2:#b3a8b6; --ink-3:#7e7484;
+    --rose:#ff6b80; --rose-soft:#331722; --rose-line:#4a2331;
+    --crit:#ff6b80; --crit-bg:#331720;
+    --warn:#f2b544; --warn-bg:#2e2410;
+    --good:#5fd1c1; --good-bg:#12271f;
+    --info:#7fb2da; --info-bg:#152535;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 16px 40px -20px rgba(0,0,0,.7);
+  }}
+  :root[data-theme="dark"]{
+    --ground:#141118; --panel:#1d1823; --panel-2:#241d2b; --hair:#332a38;
+    --ink:#f4eef0; --ink-2:#b3a8b6; --ink-3:#7e7484;
+    --rose:#ff6b80; --rose-soft:#331722; --rose-line:#4a2331;
+    --crit:#ff6b80; --crit-bg:#331720;
+    --warn:#f2b544; --warn-bg:#2e2410;
+    --good:#5fd1c1; --good-bg:#12271f;
+    --info:#7fb2da; --info-bg:#152535;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 16px 40px -20px rgba(0,0,0,.7);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{background:var(--ground);color:var(--ink);
+    font-family:"Inter Tight",system-ui,-apple-system,sans-serif;
+    line-height:1.6;margin:0;font-size:16px;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:860px;margin:0 auto;padding:0 24px 120px;}
+  ::selection{background:var(--rose-soft);color:var(--ink)}
+
+  /* ---- Masthead ---- */
+  header.mast{padding:64px 0 40px;border-bottom:2px solid var(--ink);margin-bottom:4px}
+  .kicker{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--rose);font-weight:600;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .kicker .dot{width:6px;height:6px;border-radius:50%;background:var(--rose)}
+  h1{font-family:"Fraunces",Georgia,serif;font-weight:900;font-optical-sizing:auto;
+    font-size:clamp(2.6rem,7vw,4.4rem);line-height:.98;letter-spacing:-.02em;
+    margin:.28em 0 .12em;text-wrap:balance}
+  h1 em{font-style:italic;color:var(--rose);font-weight:600}
+  .dek{font-size:1.14rem;color:var(--ink-2);max-width:60ch;margin:.4em 0 0}
+  .metaline{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px 22px;
+    font-family:"JetBrains Mono",monospace;font-size:12.5px;color:var(--ink-3)}
+  .metaline b{color:var(--ink-2);font-weight:600}
+
+  /* ---- Section frame ---- */
+  section{padding:52px 0 8px;border-top:1px solid var(--hair)}
+  section:first-of-type{border-top:none}
+  .eyebrow{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--ink-3);display:flex;gap:10px;align-items:baseline;margin-bottom:6px}
+  .eyebrow .no{color:var(--rose);font-weight:600}
+  h2{font-family:"Fraunces",Georgia,serif;font-weight:600;font-size:clamp(1.7rem,3.8vw,2.4rem);
+    letter-spacing:-.01em;line-height:1.05;margin:0 0 12px;text-wrap:balance}
+  h3{font-family:"Fraunces",Georgia,serif;font-weight:600;font-size:1.24rem;margin:34px 0 8px;letter-spacing:-.01em}
+  p{margin:0 0 16px;max-width:68ch}
+  a{color:var(--rose)}
+  .lead{font-size:1.08rem;color:var(--ink-2)}
+  strong{font-weight:600}
+  code{font-family:"JetBrains Mono",monospace;font-size:.85em;background:var(--panel-2);
+    padding:.12em .4em;border-radius:5px;color:var(--ink);border:1px solid var(--hair)}
+
+  /* ---- verdict banner ---- */
+  .verdict{background:var(--panel);border:1px solid var(--hair);border-left:4px solid var(--rose);
+    border-radius:14px;padding:22px 24px;margin:26px 0 8px;box-shadow:var(--shadow)}
+  .verdict .vt{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--rose);font-weight:600;margin-bottom:8px}
+  .verdict p{margin:0;font-size:1.06rem}
+
+  /* ---- score band ---- */
+  .scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;
+    background:var(--hair);border:1px solid var(--hair);border-radius:14px;overflow:hidden;margin:24px 0}
+  .score{background:var(--panel);padding:18px 18px 16px}
+  .score .lab{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--ink-3);margin-bottom:8px}
+  .score .num{font-family:"Fraunces",serif;font-weight:900;font-size:2.1rem;line-height:1;
+    font-variant-numeric:tabular-nums}
+  .score .sub{font-size:12.5px;color:var(--ink-2);margin-top:6px}
+  .score.crit .num{color:var(--crit)} .score.warn .num{color:var(--warn)}
+  .score.good .num{color:var(--good)} .score.info .num{color:var(--info)}
+
+  /* ---- SWOT quadrant ---- */
+  .swot{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0 6px}
+  .quad{border-radius:14px;padding:20px 20px 8px;border:1px solid var(--hair);background:var(--panel);box-shadow:var(--shadow)}
+  .quad h4{margin:0 0 14px;font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.14em;
+    text-transform:uppercase;display:flex;align-items:center;gap:9px}
+  .quad h4 .tag{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font-weight:600;font-size:13px;color:#fff}
+  .quad.s{border-top:3px solid var(--good)} .quad.s .tag{background:var(--good)}
+  .quad.w{border-top:3px solid var(--crit)} .quad.w .tag{background:var(--crit)}
+  .quad.o{border-top:3px solid var(--info)} .quad.o .tag{background:var(--info)}
+  .quad.t{border-top:3px solid var(--warn)} .quad.t .tag{background:var(--warn)}
+  .quad ul{margin:0;padding:0;list-style:none}
+  .quad li{padding:0 0 12px 16px;position:relative;font-size:14.5px;color:var(--ink-2);line-height:1.5}
+  .quad li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:2px;background:var(--ink-3)}
+  .quad li b{color:var(--ink);font-weight:600}
+  @media(max-width:620px){.swot{grid-template-columns:1fr}}
+
+  /* ---- findings ---- */
+  .finding{background:var(--panel);border:1px solid var(--hair);border-radius:12px;
+    margin:14px 0;overflow:hidden;box-shadow:var(--shadow)}
+  .finding .top{display:flex;gap:14px;align-items:flex-start;padding:16px 18px 14px;
+    border-left:4px solid var(--ink-3)}
+  .finding.f-crit .top{border-left-color:var(--crit)}
+  .finding.f-high .top{border-left-color:var(--warn)}
+  .finding.f-med .top{border-left-color:var(--info)}
+  .fid{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:600;color:var(--ink-3);
+    padding-top:3px;white-space:nowrap}
+  .fbody{flex:1;min-width:0}
+  .fbody h4{margin:0 0 4px;font-size:1.02rem;font-weight:600;line-height:1.3}
+  .fbody p{margin:0;font-size:14px;color:var(--ink-2)}
+  .fmeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .pill{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.06em;
+    text-transform:uppercase;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid transparent}
+  .p-crit{background:var(--crit-bg);color:var(--crit);border-color:var(--crit)}
+  .p-high{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+  .p-med{background:var(--info-bg);color:var(--info);border-color:var(--info)}
+  .p-ok{background:var(--good-bg);color:var(--good);border-color:var(--good)}
+  .p-area{background:var(--panel-2);color:var(--ink-2);border-color:var(--hair)}
+  .fnote{padding:0 18px 16px 36px;font-size:13.5px;color:var(--ink-2)}
+  .fnote .ev{font-family:"JetBrains Mono",monospace;font-size:12px;background:var(--panel-2);
+    border:1px solid var(--hair);border-radius:8px;padding:9px 11px;color:var(--ink);
+    display:block;margin-top:8px;white-space:pre-wrap;word-break:break-word;line-height:1.5}
+  .fnote .fix{color:var(--ink);font-weight:600}
+
+  /* ---- meters ---- */
+  .meters{margin:22px 0}
+  .meter{display:grid;grid-template-columns:180px 1fr 48px;gap:14px;align-items:center;
+    padding:9px 0;border-bottom:1px solid var(--hair)}
+  .meter:last-child{border-bottom:none}
+  .meter .mlab{font-size:14px;color:var(--ink-2)}
+  .meter .mlab b{color:var(--ink);font-weight:600}
+  .track{height:8px;background:var(--panel-2);border-radius:999px;overflow:hidden}
+  .fill{height:100%;border-radius:999px;background:var(--rose)}
+  .fill.good{background:var(--good)} .fill.warn{background:var(--warn)} .fill.crit{background:var(--crit)}
+  .mpct{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:600;text-align:right;
+    font-variant-numeric:tabular-nums;color:var(--ink-2)}
+  @media(max-width:560px){.meter{grid-template-columns:1fr 40px;grid-template-areas:"lab pct" "track track"}
+    .meter .mlab{grid-area:lab}.meter .track{grid-area:track}.meter .mpct{grid-area:pct}}
+
+  /* ---- generic table ---- */
+  .twrap{overflow-x:auto;margin:18px 0;border:1px solid var(--hair);border-radius:12px}
+  table{border-collapse:collapse;width:100%;font-size:14px;min-width:440px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--hair);vertical-align:top}
+  th{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--ink-3);font-weight:600;background:var(--panel-2)}
+  tr:last-child td{border-bottom:none}
+  td b{font-weight:600}
+  .yes{color:var(--good);font-weight:600} .no{color:var(--crit);font-weight:600} .part{color:var(--warn);font-weight:600}
+
+  /* ---- callouts / lists ---- */
+  ul.clean{padding-left:0;list-style:none;margin:16px 0}
+  ul.clean li{padding:0 0 10px 24px;position:relative;color:var(--ink-2);max-width:66ch}
+  ul.clean li::before{content:"›";position:absolute;left:4px;top:-1px;color:var(--rose);font-weight:700;font-size:1.1em}
+  ul.clean li b{color:var(--ink)}
+  .note{background:var(--panel-2);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;margin:20px 0;font-size:14px;color:var(--ink-2)}
+  .note b{color:var(--ink)}
+
+  footer{margin-top:60px;padding-top:24px;border-top:2px solid var(--ink);
+    font-size:13px;color:var(--ink-3);font-family:"JetBrains Mono",monospace;line-height:1.7}
+  footer b{color:var(--ink-2)}
+
+  @media (prefers-reduced-motion:no-preference){.fill{transition:width .6s cubic-bezier(.2,.7,.2,1)}}
+  :focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:4px}
+  img{max-width:100%}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="mast">
+    <div class="kicker"><span class="dot"></span> Independent Code &amp; Product Audit <span class="dot"></span> com.talkienest.app · v1.0.0</div>
+    <h1>TalkieNest <em>under the hood</em></h1>
+    <p class="dek">A full read of the ephemeral-chat stack — server, mobile, and admin — scored as a senior reviewer would score it: SWOT, security exposure, QA verdict, and a UI/UX pass on the app people actually touch.</p>
+    <div class="metaline">
+      <span><b>Scope</b> server/ · mobile/ · src/ (admin)</span>
+      <span><b>Stack</b> Node 22 · Express 4 · Socket.IO 4 · PG16 · Redis 7 · Expo 57 / RN 0.86</span>
+      <span><b>Lines audited</b> ~30.5k TS/TSX</span>
+      <span><b>Method</b> full static source read · probe harness provided</span>
+    </div>
+  </header>
+
+  <!-- EXEC SUMMARY -->
+  <section>
+    <div class="eyebrow"><span class="no">01</span> Executive summary</div>
+    <h2>Genuinely built, not yet safe to open to the public</h2>
+    <p class="lead">TalkieNest is a real, coherent product: matching, a 90-second timer, Safe-Zone locking, coins, IAP receipt verification for both stores, moderation, verification, legal pages, structured logging, and a working admin console. The engineering discipline around <em>shipping</em> — CI, Docker, health checks, migration gating — is unusually strong for a solo/small project.</p>
+    <p>The gap is not features. It is <strong>trust and abuse-resistance</strong>. Because this is a stranger-chat app aimed at a young audience, the exposure that matters most is exactly where the weak spots are: the real-time socket layer accepts commands from users who don't belong to the room, the report system lets a handful of throwaway accounts ban anyone, and there is no bot/human disclosure. Fix those before real users, and this is launchable.</p>
+
+    <div class="verdict">
+      <div class="vt">Bottom line</div>
+      <p>Code-complete and deploy-ready as a build. <strong>Not release-ready as a safety product.</strong> Roughly 1–2 focused weeks of hardening — socket authorization, report anti-abuse, security headers, and bot transparency — stand between this and a defensible public launch.</p>
+    </div>
+
+    <div class="scores">
+      <div class="score good"><div class="lab">Feature completeness</div><div class="num">92</div><div class="sub">Both clients wired end-to-end</div></div>
+      <div class="score good"><div class="lab">Ship tooling</div><div class="num">90</div><div class="sub">CI · Docker · health · gates</div></div>
+      <div class="score crit"><div class="lab">Abuse resistance</div><div class="num">42</div><div class="sub">Socket authz + report gaming</div></div>
+      <div class="score warn"><div class="lab">Test depth</div><div class="num">58</div><div class="sub">250 unit · 0 socket · 0 mobile</div></div>
+      <div class="score info"><div class="lab">UI / UX polish</div><div class="num">78</div><div class="sub">Strong visuals · a11y gaps</div></div>
+    </div>
+    <div class="note">Scores are the reviewer's judgment on a 0–100 scale, not the project's own completion percentages. They weight production-launch risk, not how much code exists. The vendor's own reports rate the build ~88–95%; that reflects <b>code presence</b>, which is fair — it is not the same axis as launch safety.</div>
+  </section>
+
+  <!-- SWOT -->
+  <section>
+    <div class="eyebrow"><span class="no">02</span> SWOT</div>
+    <h2>Where it stands</h2>
+    <div class="swot">
+      <div class="quad s">
+        <h4><span class="tag">S</span> Strengths</h4>
+        <ul>
+          <li><b>Complete two-client product.</b> Mobile (primary) and admin web both talk to one authoritative API; features aren't stubs.</li>
+          <li><b>Server-verified purchases.</b> Google Play <em>and</em> App Store receipts are checked server-side with idempotent <code>purchase_receipts</code> — dev-simulated tokens are blocked in production.</li>
+          <li><b>Real deploy discipline.</b> Migrations gate startup, prod refuses to boot on in-memory store, Redis socket adapter for multi-instance, liveness/readiness split, CI Docker smoke test.</li>
+          <li><b>Thoughtful data hygiene.</b> scrypt + timing-safe compare, pino log redaction of tokens/base64, GDPR-shaped account deletion, screenshot blocking in chat.</li>
+        </ul>
+      </div>
+      <div class="quad w">
+        <h4><span class="tag">W</span> Weaknesses</h4>
+        <ul>
+          <li><b>Socket layer trusts the caller.</b> <code>typing</code>, <code>delete_message</code>, <code>view_once_opened</code> act on rooms without a participant check.</li>
+          <li><b>Report system is weaponizable.</b> 5 fresh accounts auto-ban any user for 24h; no reporter-age or dedupe weighting.</li>
+          <li><b>No security headers, no socket rate limiting.</b> Helmet absent; message flooding unbounded.</li>
+          <li><b>Thin automated safety net.</b> 250 tests but none exercise the socket authorization or the mobile app.</li>
+        </ul>
+      </div>
+      <div class="quad o">
+        <h4><span class="tag">O</span> Opportunities</h4>
+        <ul>
+          <li><b>Underserved regional niche.</b> Roman-Urdu personas + Pakistan phone handling target a market bigger apps ignore.</li>
+          <li><b>Ephemerality as a brand.</b> 90s + Safe Zone is a genuinely differentiated hook vs. generic dating/chat.</li>
+          <li><b>Multiple revenue rails already coded.</b> IAP, rewarded ads, and coin sinks (gifts, ID search, media) are live.</li>
+          <li><b>Moderation console exists</b> — a real trust-&amp;-safety operation can start on day one, not months later.</li>
+        </ul>
+      </div>
+      <div class="quad t">
+        <h4><span class="tag">T</span> Threats</h4>
+        <ul>
+          <li><b>Store rejection risk.</b> Undisclosed AI "people," a young audience, and stranger video chat draw Play/App Store safety scrutiny.</li>
+          <li><b>Abuse &amp; safety incidents.</b> Weak socket authz + mass-report banning invite griefing and harassment claims.</li>
+          <li><b>Reputational / legal.</b> Simulated humans presented as real users is a fairness-and-deception exposure.</li>
+          <li><b>Single-maintainer bus factor.</b> One commit author; shared-secret admin with no roles.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECURITY -->
+  <section>
+    <div class="eyebrow"><span class="no">03</span> Security &amp; abuse review</div>
+    <h2>Vulnerabilities, ranked by real exposure</h2>
+    <p>Findings are from a source read of the server, traced along the exact code paths that reach each defect. Severity reflects impact on a stranger-chat app with a young audience — a missing header matters less here than a socket handler that skips its authorization check.</p>
+
+    <div class="finding f-crit">
+      <div class="top"><div class="fid">SEC-1</div><div class="fbody">
+        <h4>Socket handlers act on rooms without checking membership</h4>
+        <p><code>typing</code>, <code>delete_message</code>, and <code>view_once_opened</code> in <code>server/sockets/index.ts</code> take a <code>roomId</code>/<code>messageId</code> from any authenticated socket and act on it — no <code>isChatParticipant</code> gate (unlike <code>send_message</code>, which does check). <code>delete_message</code> calls <code>deleteMessage</code> with no ownership test, so any logged-in user can delete <em>anyone's</em> message "for everyone" by id, or inject typing/read events into a stranger's room.</p>
+        <div class="fmeta"><span class="pill p-crit">Critical</span><span class="pill p-area">IDOR</span><span class="pill p-area">server/sockets/index.ts</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> load the chat, verify <code>isChatParticipant</code> (and for delete, sender ownership) before every mutating/broadcasting socket handler — the same guard <code>send_message</code> already uses. <span class="ev">delete_message → chatService.deleteMessage(messageId, userId, 'everyone')  // no participant/owner check; UPDATE messages SET body='This message was deleted' WHERE id=$1</span></div>
+    </div>
+
+    <div class="finding f-crit">
+      <div class="top"><div class="fid">SEC-2</div><div class="fbody">
+        <h4>Five throwaway accounts can ban any user for 24 hours</h4>
+        <p><code>REPORT_AUTO_FLAG_THRESHOLD = 5</code> distinct reporters in 24h auto-restricts the target (<code>chatService.submitReport</code>). Registration is unauthenticated and unthrottled beyond 60/min, reporters aren't weighted by account age or shared history, and a user can be reported without ever having chatted with the reporter. This is a turnkey griefing tool against any known user id.</p>
+        <div class="fmeta"><span class="pill p-crit">Critical</span><span class="pill p-area">Abuse</span><span class="pill p-area">accountService.ts</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> require reporter and target to share a real chat; weight reports by account age/verification; treat auto-flag as "queue for human review," not an instant ban. Rate-limit registration by IP/device.</div>
+    </div>
+
+    <div class="finding f-high">
+      <div class="top"><div class="fid">SEC-3</div><div class="fbody">
+        <h4>Deprecated free lookup leaks profiles and internal UUIDs</h4>
+        <p><code>GET /api/match/lookup/:talkieId</code> is kept "for older clients" and returns the full profile — including the internal database <code>id</code> — with <strong>no coin charge</strong>, while the intended <code>POST /lookup</code> costs 100 coins. The leaked internal <code>id</code> is exactly what SEC-1 and the presence oracle (SEC-6) consume.</p>
+        <div class="fmeta"><span class="pill p-high">High</span><span class="pill p-area">routes/match.ts</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> remove the GET route, or charge + strip the internal <code>id</code> from every profile response (expose only the public Talkie ID).</div>
+    </div>
+
+    <div class="finding f-high">
+      <div class="top"><div class="fid">SEC-4</div><div class="fbody">
+        <h4>No security headers; message content unbounded &amp; unthrottled on sockets</h4>
+        <p>No <code>helmet</code> — responses ship without <code>Content-Security-Policy</code>, <code>X-Frame-Options</code>, <code>X-Content-Type-Options</code> or HSTS, and Express still advertises <code>x-powered-by</code>. Socket <code>send_message</code> has no length cap and no per-socket rate limit (the Express limiters don't cover Socket.IO), so a client can flood a room or store multi-hundred-KB text bodies. <code>maxHttpBufferSize</code> is left at default.</p>
+        <div class="fmeta"><span class="pill p-high">High</span><span class="pill p-area">Hardening</span><span class="pill p-area">server/index.ts · sockets</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> add <code>helmet</code> + disable <code>x-powered-by</code>; cap message length server-side; add a token-bucket per socket; set <code>maxHttpBufferSize</code>.</div>
+    </div>
+
+    <div class="finding f-high">
+      <div class="top"><div class="fid">SEC-5</div><div class="fbody">
+        <h4>Registration input is barely validated; display names aren't unique</h4>
+        <p><code>registerUser</code> accepts almost anything: age is unchecked at signup (the 13/18 gates are client-side only; the server default is 24 and the profile-update path allows 13+), <code>fullName</code> length is unbounded, and interests aren't capped. Worse, <strong>login is by <code>display_name</code>, which is not unique</strong> — two accounts can share a name and <code>loginUser</code> resolves to the newest, silently locking earlier users out of their own accounts.</p>
+        <div class="fmeta"><span class="pill p-high">High</span><span class="pill p-area">Correctness</span><span class="pill p-area">authService.ts</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> validate age/name/interests at registration; authenticate against the unique Talkie ID (or enforce a unique login handle) instead of the free-text display name.</div>
+    </div>
+
+    <div class="finding f-med">
+      <div class="top"><div class="fid">SEC-6</div><div class="fbody">
+        <h4>Presence oracle &amp; reward endpoints trust the client</h4>
+        <p><code>GET /api/match/user-status/:userId</code> reveals whether any user id is online. <code>POST /coins/ad-reward</code> credits coins on the client's word that an ad finished (cooldown + daily cap only, no ad-network verification), and welcome/daily bonuses are claimable by direct API calls. Low individual impact, but together they enable presence tracking and modest coin farming.</p>
+        <div class="fmeta"><span class="pill p-med">Medium</span><span class="pill p-area">routes/match.ts · coins.ts</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> gate presence behind an existing relationship; verify rewarded-ad SSV callbacks server-side.</div>
+    </div>
+
+    <div class="finding f-med">
+      <div class="top"><div class="fid">SEC-7</div><div class="fbody">
+        <h4>Mobile dependency vulnerabilities &amp; committed LAN host</h4>
+        <p>Root runtime deps are clean (<code>npm audit</code>: 0). The <em>mobile</em> tree reports 28 advisories (12 high) via Expo's build-time chain (<code>xmldom</code>, <code>postcss</code>, <code>nanoid</code>, <code>socket.io-parser</code> range) — mostly build/DoS, not shipped runtime, but <code>socket.io-parser</code> is worth pinning. A developer LAN IP (<code>192.168.100.120</code>) is committed in <code>mobile/src/serverHost.json</code> and <code>eas.json</code> preview.</p>
+        <div class="fmeta"><span class="pill p-med">Medium</span><span class="pill p-area">mobile deps</span></div>
+      </div></div>
+      <div class="fnote"><span class="fix">Fix:</span> update Expo transitive deps where possible; keep the LAN host out of committed config (env only). No plaintext secrets or keys are committed — that part is clean.</div>
+    </div>
+
+    <div class="note"><b>Verified positives.</b> No <code>eval</code>/<code>innerHTML</code> sinks. Admin key uses SHA-256 timing-safe compare. Production refuses weak <code>JWT_SECRET</code>/<code>ADMIN_KEY</code> and empty <code>CORS_ORIGIN</code>. Purchase verification is idempotent and platform-correct. Passwords are scrypt-hashed. Logs redact tokens, base64 media, and secrets.</div>
+  </section>
+
+  <!-- QA -->
+  <section>
+    <div class="eyebrow"><span class="no">04</span> QA analyst verdict</div>
+    <h2>What the test suite proves — and doesn't</h2>
+    <p>250 unit/integration cases run green and TypeScript is clean across the server. That's a real safety net for pure logic: validation, coin math, billing idempotency, password policy, migrations, admin service. But the coverage map has a shape worth naming.</p>
+
+    <div class="meters">
+      <div class="meter"><div class="mlab"><b>Server logic</b> validation, coins, billing</div><div class="track"><div class="fill good" style="width:85%"></div></div><div class="mpct">85%</div></div>
+      <div class="meter"><div class="mlab"><b>Socket auth &amp; rooms</b> real-time layer</div><div class="track"><div class="fill crit" style="width:6%"></div></div><div class="mpct">~0%</div></div>
+      <div class="meter"><div class="mlab"><b>Mobile app</b> RN components/flows</div><div class="track"><div class="fill crit" style="width:3%"></div></div><div class="mpct">0%</div></div>
+      <div class="meter"><div class="mlab"><b>Config/rule gates</b> CI, ship, deploy</div><div class="track"><div class="fill good" style="width:80%"></div></div><div class="mpct">80%</div></div>
+      <div class="meter"><div class="mlab"><b>E2E on device</b> IAP, push, chat</div><div class="track"><div class="fill crit" style="width:4%"></div></div><div class="mpct">0%</div></div>
+    </div>
+
+    <h3>The blind spot the numbers hide</h3>
+    <p>A large share of the "tests" are <strong>configuration-shape assertions</strong> — checking that <code>ci.yml</code>, <code>Dockerfile</code>, and <code>eas.json</code> contain expected strings (the <code>validate:*</code> family, plus the 85-case <code>appCheck80</code> logic sweep). Valuable for drift, but they don't exercise runtime behavior. <strong>The exact code paths carrying the SEC-1/SEC-2 defects — socket authorization and the report ban flow — have no tests at all.</strong> Green CI here does not mean "abuse-safe."</p>
+
+    <h3>Priority test debt</h3>
+    <ul class="clean">
+      <li><b>Socket authorization suite</b> — assert a non-participant is rejected by every room handler (this would have caught SEC-1).</li>
+      <li><b>Report/ban integration test</b> — encode the intended anti-abuse policy so SEC-2 can't regress.</li>
+      <li><b>Mobile smoke/E2E</b> — at minimum auth → match → chat → coins on a device or Detox; zero mobile tests exist today.</li>
+      <li><b>DB-backed migration/CI</b> — 7 migration tests skip without Postgres; wire a CI Postgres service so they run.</li>
+    </ul>
+    <div class="note"><b>Reproduction harness included.</b> A non-destructive probe script (<code>qa-probe.mjs</code>) drives a local in-memory server to exercise SEC-1 through SEC-6 against live behavior. It ships with this audit so each source-traced finding can be reproduced on a running instance and then turned into a regression test.</div>
+  </section>
+
+  <!-- UI / UX -->
+  <section>
+    <div class="eyebrow"><span class="no">05</span> UI / UX expert review</div>
+    <h2>A confident visual system with real accessibility debt</h2>
+    <p>The mobile app is the product, and it's well-built: a coherent rose palette with proper light/dark token sets, a tasteful gradient CTA system, safe-area handling, keyboard avoidance, an error boundary, offline banner, screenshot protection in chat, and genuinely nice touches like reply snippets, read receipts, view-once media, and streaks. The 90-second timer with the Skip / Continue decision bar is a clear, well-staged core loop. This is above the bar for an indie RN app.</p>
+
+    <h3>Heuristic scorecard</h3>
+    <div class="twrap"><table>
+      <thead><tr><th>Heuristic</th><th>Grade</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td>Visual hierarchy &amp; consistency</td><td class="yes">Strong</td><td>One palette, one CTA system, consistent spacing scale &amp; radii.</td></tr>
+        <tr><td>Core-loop clarity (match → chat → decide)</td><td class="yes">Strong</td><td>Timer, Safe Zone, Skip/Continue read at a glance.</td></tr>
+        <tr><td>Error &amp; empty states</td><td class="yes">Good</td><td>User-safe error mapping hides infra detail; empty lists handled.</td></tr>
+        <tr><td>Feedback &amp; loading</td><td class="part">Fair</td><td>ActivityIndicators present; no skeletons; no haptics; no pull-to-refresh.</td></tr>
+        <tr><td>Accessibility</td><td class="no">Weak</td><td>See below — the biggest UX gap.</td></tr>
+        <tr><td>Honesty of presence</td><td class="no">Weak</td><td>Bots shown as real people; "users online now" counts them.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Accessibility — the gap to close first</h3>
+    <ul class="clean">
+      <li><b>Dynamic Type is disabled everywhere.</b> Font sizes are fixed and several are tiny — <code>fontSize: 8–10</code> on badges, timestamps, tab labels, terms copy. No <code>maxFontSizeMultiplier</code>, no scaling test. Users who enlarge system text get clipped, not larger, UI.</li>
+      <li><b>Sparse screen-reader labels.</b> ~134 touchables but only ~24 <code>accessibilityLabel</code> and <b>0</b> <code>accessibilityHint</code>; icon-only controls (skip, gift, delete, back) are unlabeled to VoiceOver/TalkBack.</li>
+      <li><b>Contrast misses on the brand.</b> The primary rose <code>#ff4c62</code> on white is ~3.25:1 — under the 4.5:1 minimum for the body/label text and hints it's used for. Use a darker rose for text, keep the bright one for fills.</li>
+      <li><b>No haptics, no reduced-motion path</b> for the radar/searching animation.</li>
+    </ul>
+
+    <h3>Product-honesty issues (UX + policy)</h3>
+    <ul class="clean">
+      <li><b>Undisclosed simulated humans.</b> When no real peer is waiting, the app opens an AI persona and the code explicitly instructs it to deny being an AI and is coded to "never label these as AI in the product UI." For a young-audience app this is both a store-review risk and a user-trust problem — at minimum it needs disclosure.</li>
+      <li><b>Inflated presence.</b> The "N users online now" banner reflects the raw online set, which can include these personas — presenting activity that isn't peer-to-peer.</li>
+      <li><b>No forgot-password path.</b> With login tied to a non-unique display name (SEC-5) and no reset flow, a lost password means a lost account and its coins.</li>
+      <li><b>Quick Start silently sets age 18+</b> without asking — fine for convenience, but age is a compliance-sensitive field to default.</li>
+    </ul>
+
+    <h3>Quick wins (high value, low effort)</h3>
+    <ul class="clean">
+      <li>Add <code>accessibilityLabel</code>/<code>Role</code> to every icon-only control and raise sub-11px text to ≥12 with capped font scaling.</li>
+      <li>Swap text-role rose to a ≥4.5:1 shade; keep <code>#ff4c62</code> for filled buttons only.</li>
+      <li>Add a clear "you're chatting with a TalkieNest companion" affordance for AI sessions, and exclude personas from the online count.</li>
+      <li>Add pull-to-refresh on chat/coins lists and light haptics on match/gift/skip.</li>
+    </ul>
+  </section>
+
+  <!-- COMPLETION -->
+  <section>
+    <div class="eyebrow"><span class="no">06</span> Completion status</div>
+    <h2>What's done, what's left</h2>
+    <p>By feature <em>code</em>, the build is ~90% there and the vendor's own reports are broadly accurate on that axis. The remaining work splits cleanly into <strong>hardening</strong> (this audit), <strong>accounts/hosting</strong> (money + ops), and <strong>on-device verification</strong> (never run).</p>
+
+    <div class="twrap"><table>
+      <thead><tr><th>Area</th><th>Code</th><th>Launch-ready</th><th>Blocker</th></tr></thead>
+      <tbody>
+        <tr><td>Auth, matching, chat, coins</td><td class="yes">Done</td><td class="part">After SEC fixes</td><td>Socket authz, report abuse, login handle</td></tr>
+        <tr><td>IAP (Play + App Store)</td><td class="yes">Done</td><td class="part">Sandbox untested</td><td>No device sandbox purchase run</td></tr>
+        <tr><td>Push, verification, moderation</td><td class="yes">Done</td><td class="part">Creds pending</td><td>Firebase / Play / Sentry projects</td></tr>
+        <tr><td>Security hardening</td><td class="no">Partial</td><td class="no">No</td><td>Headers, socket authz, rate limits</td></tr>
+        <tr><td>Automated tests</td><td class="part">Logic only</td><td class="no">No</td><td>Socket + mobile + E2E coverage</td></tr>
+        <tr><td>Live deployment</td><td class="yes">Tooling ready</td><td class="no">No</td><td>VPS, domain, SSL, store accounts</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Recommended path to launch</h3>
+    <ul class="clean">
+      <li><b>Week 1 — Harden (blocking):</b> SEC-1 socket authorization, SEC-2 report anti-abuse, SEC-4 helmet + socket limits, SEC-3 remove free lookup, SEC-5 login-handle fix. Add the socket-auth and report-ban regression tests alongside.</li>
+      <li><b>Week 1–2 — Trust &amp; a11y:</b> AI disclosure + honest online count, accessibility labels, font scaling, contrast fix, forgot-password flow.</li>
+      <li><b>Then — Go live:</b> stand up VPS + domain + SSL, wire Firebase/Play/Sentry, run one full on-device pass (IAP sandbox, push, chat), ship to an internal testing track before public.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <div><b>TalkieNest audit dossier</b> — source read of ~30.5k lines across server, mobile, and admin, with a live in-memory probe.</div>
+    <div>Severity reflects launch risk for a stranger-chat app with a young audience. Scores are reviewer judgment, not the project's own completion figures.</div>
+    <div>Prepared as an independent engineering &amp; product review · findings SEC-1…7 include file locations and fixes for triage.</div>
+  </footer>
+
+</div>
+</body>
+</html>
