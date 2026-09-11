@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword } from '../utils/password.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
+import { normalizeAge, normalizeInterests } from '../utils/validation.js';
 
 export interface UserRow {
   id: string;
@@ -70,6 +71,32 @@ function normalizeGender(gender: string): string {
   return gender;
 }
 
+const DISPLAY_NAME_TAKEN = 'This display name is already taken. Please choose another.';
+
+function isUniqueDisplayNameViolation(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; constraint?: string; message?: string };
+  if (e.code !== '23505') return false;
+  const hay = `${e.constraint ?? ''} ${e.message ?? ''}`.toLowerCase();
+  return hay.includes('display_name');
+}
+
+async function isDisplayNameTaken(name: string, exceptUserId?: string): Promise<boolean> {
+  if (useMemoryStore) {
+    return memoryStore.isDisplayNameTaken(name, exceptUserId);
+  }
+  const result = exceptUserId
+    ? await query(`SELECT 1 FROM users WHERE display_name = $1 AND id <> $2 LIMIT 1`, [name, exceptUserId])
+    : await query(`SELECT 1 FROM users WHERE display_name = $1 LIMIT 1`, [name]);
+  return result.rows.length > 0;
+}
+
+async function assertDisplayNameAvailable(name: string, exceptUserId?: string): Promise<void> {
+  if (await isDisplayNameTaken(name, exceptUserId)) {
+    throw new Error(DISPLAY_NAME_TAKEN);
+  }
+}
+
 async function isUserIdTaken(userId: string): Promise<boolean> {
   if (useMemoryStore) {
     return memoryStore.isUserIdTaken(userId);
@@ -113,13 +140,22 @@ export async function registerUser(data: {
   const passwordError = validatePassword(data.password);
   if (passwordError) throw new Error(passwordError);
 
+  const fullName = data.fullName.trim();
+  if (!fullName) throw new Error('Display name is required');
+  if (fullName.length > 100) throw new Error('Display name must be 100 characters or less');
+  await assertDisplayNameAvailable(fullName);
+
+  const age = normalizeAge(data.age);
+  const interests = normalizeInterests(data.interests);
   const gender = normalizeGender(data.gender);
   const passwordHash = hashPassword(data.password);
 
   if (useMemoryStore) {
     const user = memoryStore.register({
-      ...data,
+      fullName,
+      age,
       gender,
+      interests,
       passwordHash,
       customUserId: data.customUserId?.trim() || undefined,
     });
@@ -130,23 +166,85 @@ export async function registerUser(data: {
 
   const userId = await resolveRegistrationUserId(gender, data.customUserId);
 
-  const result = await query<UserRow>(
-    `INSERT INTO users (user_id, display_name, gender, age, interests, coins_balance, password_hash)
-     VALUES ($1, $2, $3, $4, $5::jsonb, 0, $6)
-     RETURNING id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash`,
-    [userId, data.fullName, gender, data.age, JSON.stringify(data.interests), passwordHash],
-  );
-  const user = result.rows[0];
+  let user: UserRow;
+  try {
+    const result = await query<UserRow>(
+      `INSERT INTO users (user_id, display_name, gender, age, interests, coins_balance, password_hash)
+       VALUES ($1, $2, $3, $4, $5::jsonb, 0, $6)
+       RETURNING id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash`,
+      [userId, fullName, gender, age, JSON.stringify(interests), passwordHash],
+    );
+    user = result.rows[0];
+  } catch (err) {
+    if (isUniqueDisplayNameViolation(err)) throw new Error(DISPLAY_NAME_TAKEN);
+    throw err;
+  }
   const publicUser = toPublicUser(user);
   const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
   return { token, user: publicUser };
 }
 
+export const LOGIN_MAX_FAILURES = 5;
+export const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+export const LOGIN_LOCKOUT_MESSAGE = 'Too many failed login attempts. Try again later.';
+
+const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+
+function loginAttemptKey(displayName: string): string {
+  return displayName.trim().toLowerCase();
+}
+
+export function resetLoginLockoutsForTests(): void {
+  loginFailures.clear();
+}
+
+function assertLoginNotLocked(displayName: string): void {
+  const rec = loginFailures.get(loginAttemptKey(displayName));
+  if (rec && rec.lockedUntil > Date.now()) {
+    throw new Error(LOGIN_LOCKOUT_MESSAGE);
+  }
+}
+
+function recordLoginFailure(displayName: string): void {
+  const key = loginAttemptKey(displayName);
+  const rec = loginFailures.get(key) ?? { count: 0, lockedUntil: 0 };
+  if (rec.lockedUntil && rec.lockedUntil <= Date.now()) {
+    rec.count = 0;
+    rec.lockedUntil = 0;
+  }
+  rec.count += 1;
+  if (rec.count >= LOGIN_MAX_FAILURES) {
+    rec.lockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
+  }
+  loginFailures.set(key, rec);
+}
+
+function clearLoginFailures(displayName: string): void {
+  loginFailures.delete(loginAttemptKey(displayName));
+}
+
 export async function loginUser(displayName: string, password: string) {
+  if (!password) throw new Error('Password required');
+  const name = displayName.trim();
+  assertLoginNotLocked(name);
+
+  try {
+    const result = await authenticateUser(name, password);
+    clearLoginFailures(name);
+    return result;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === LOGIN_LOCKOUT_MESSAGE || msg === ACCOUNT_RESTRICTED_MESSAGE) throw err;
+    recordLoginFailure(name);
+    throw err;
+  }
+}
+
+async function authenticateUser(displayName: string, password: string) {
   if (!password) throw new Error('Password required');
 
   if (useMemoryStore) {
-    const user = memoryStore.login(displayName, password);
+    const user = memoryStore.login(displayName.trim(), password);
     if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
     const publicUser = toPublicUser(user as UserRow);
     const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
@@ -155,8 +253,8 @@ export async function loginUser(displayName: string, password: string) {
 
   const result = await query<UserRow & { is_flagged?: boolean }>(
     `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
-     FROM users WHERE display_name = $1 ORDER BY created_at DESC LIMIT 1`,
-    [displayName],
+     FROM users WHERE display_name = $1 LIMIT 1`,
+    [displayName.trim()],
   );
 
   const user = result.rows[0];
@@ -195,16 +293,10 @@ function validateProfileUpdate(data: {
     data.userId = normalizeUserId(data.userId);
   }
   if (data.interests !== undefined) {
-    if (!Array.isArray(data.interests)) throw new Error('Interests must be an array');
-    if (data.interests.length > 5) throw new Error('Maximum 5 interests allowed');
-    data.interests = data.interests.map((i) => String(i).trim()).filter(Boolean);
+    data.interests = normalizeInterests(data.interests);
   }
   if (data.age !== undefined) {
-    const age = Number(data.age);
-    if (!Number.isFinite(age) || age < 13 || age > 120) {
-      throw new Error('Age must be between 13 and 120');
-    }
-    data.age = Math.round(age);
+    data.age = normalizeAge(data.age);
   }
   if (data.gender !== undefined) {
     data.gender = normalizeGender(String(data.gender));
@@ -274,6 +366,7 @@ export async function updateUserProfile(
           `Display name can only be changed every ${DISPLAY_NAME_CHANGE_COOLDOWN_DAYS} days. Try again in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`,
         );
       }
+      await assertDisplayNameAvailable(data.displayName, id);
       displayNameChanging = true;
     }
   }
@@ -324,12 +417,18 @@ export async function updateUserProfile(
   if (sets.length === 0) throw new Error('No profile fields to update');
 
   vals.push(id);
-  const result = await query<UserRow & { is_verified?: boolean; avatar_uri?: string | null }>(
-    `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx}
-     RETURNING ${USER_SELECT}`,
-    vals,
-  );
-  const user = result.rows[0];
+  let user: UserRow & { is_verified?: boolean; avatar_uri?: string | null };
+  try {
+    const result = await query<UserRow & { is_verified?: boolean; avatar_uri?: string | null }>(
+      `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx}
+       RETURNING ${USER_SELECT}`,
+      vals,
+    );
+    user = result.rows[0];
+  } catch (err) {
+    if (isUniqueDisplayNameViolation(err)) throw new Error(DISPLAY_NAME_TAKEN);
+    throw err;
+  }
   if (!user) throw new Error('User not found');
 
   const publicUser = toPublicUser(user);

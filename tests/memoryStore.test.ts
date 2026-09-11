@@ -37,6 +37,20 @@ describe('memoryStore', () => {
     expect(() => registerUser('Eve', 'pass1234', 'unique_id')).toThrow('already taken');
   });
 
+  it('rejects duplicate display names', () => {
+    registerUser('SameDisplay');
+    expect(() => registerUser('SameDisplay')).toThrow('already taken');
+  });
+
+  it('rejects profile update that steals another display name', () => {
+    const a = registerUser('NameKeeper');
+    const b = registerUser('NameChanger');
+    expect(() => memoryStore.updateUserProfile(b.id, { displayName: a.display_name })).toThrow(
+      'already taken',
+    );
+    expect(memoryStore.getUser(b.id)?.display_name).toBe('NameChanger');
+  });
+
   it('unlocks and claims welcome bonus', () => {
     const user = registerUser('Frank');
     expect(memoryStore.unlockWelcomeBonus(user.id)).toBe(true);
@@ -169,16 +183,15 @@ describe('memoryStore', () => {
     expect(locked.locked).toBe(true);
   });
 
-  it('addReport flags user after five unique reports', () => {
+  it('does not auto-restrict after five unique reports', () => {
     const target = registerUser('Yuki');
     const reporters = [1, 2, 3, 4, 5].map((n) => registerUser(`Rep${n}`));
     memoryStore.addReport(reporters[0].id, target.id, 'spam');
     memoryStore.addReport(reporters[1].id, target.id, 'spam');
     memoryStore.addReport(reporters[2].id, target.id, 'spam');
     memoryStore.addReport(reporters[3].id, target.id, 'spam');
-    expect(memoryStore.isFlagged(target.id)).toBe(false);
     memoryStore.addReport(reporters[4].id, target.id, 'spam');
-    expect(memoryStore.isFlagged(target.id)).toBe(true);
+    expect(memoryStore.isFlagged(target.id)).toBe(false);
   });
 
   it('getDailyRewardStatus returns streak and next reward info', () => {

@@ -245,7 +245,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[colors.primaryLight, colors.primary]} style={[styles.hero, { paddingTop: insets.top + spacing.lg }]}>
+      <LinearGradient colors={[...BUTTON_GRADIENT]} style={[styles.hero, { paddingTop: insets.top + spacing.lg }]}>
         <TouchableOpacity
           onPress={onClose}
           style={[styles.backBtn, { top: insets.top + spacing.md }]}

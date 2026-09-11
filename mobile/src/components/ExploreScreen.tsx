@@ -1349,7 +1349,7 @@ export default function ExploreScreen({
             <View style={[styles.profileHero, shadows.card]}>
 
               <LinearGradient
-                colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
+                colors={[...BUTTON_GRADIENT]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.profileCover}
@@ -1737,7 +1737,7 @@ export default function ExploreScreen({
               accessibilityRole="button"
               accessibilityLabel="View profile"
             >
-              <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.sidebarHero}>
+              <LinearGradient colors={[...BUTTON_GRADIENT]} style={styles.sidebarHero}>
                 {avatarUri ? (
                   <Image source={{ uri: avatarUri }} style={styles.sidebarAvatarImg} />
                 ) : (

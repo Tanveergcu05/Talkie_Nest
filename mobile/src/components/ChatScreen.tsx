@@ -47,6 +47,8 @@ import {
   stripSafeZoneNotices,
 } from '../utils/chatConstants';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
+import { COMPANION_BANNER_TEXT } from '../constants/chat';
+import AppNotice from './ui/AppNotice';
 
 import ChatSelectionBar from './chat/ChatSelectionBar';
 import ExtensionPromptModal from './chat/ExtensionPromptModal';
@@ -1365,10 +1367,10 @@ export default function ChatScreen({
     if (reportSubmitting) return;
     setReportSubmitting(true);
     try {
-      if (matchedFriend.id && matchedFriend.chatId) {
+      if (matchedFriend.id && matchedFriend.chatId && !isAiChat) {
         await reportUser(matchedFriend.id, matchedFriend.chatId, reasonLabel);
-      } else if (matchedFriend.id) {
-        await reportUser(matchedFriend.id, '', reasonLabel);
+      } else {
+        throw new Error('You can only report someone from a real chat.');
       }
       setShowReportModal(false);
       showDialog(
@@ -1526,13 +1528,21 @@ export default function ChatScreen({
           showMenu={showMenu}
           theme={chatTheme}
           isVerified={peerVerified}
-          peerOnline={isAiChat ? true : peerOnline}
+          peerOnline={isAiChat ? undefined : peerOnline}
+          isCompanion={isAiChat}
           otherUnreadCount={otherUnreadCount}
           onExit={handleExit}
           onPressUnread={onPressUnread}
           onToggleMenu={() => { setShowMenu((v) => !v); setShowPlusMenu(false); }}
-          onPressName={openFriendProfile}
+          onPressName={isAiChat ? undefined : openFriendProfile}
         />
+        {isAiChat && (
+          <AppNotice
+            message={COMPANION_BANNER_TEXT}
+            variant="info"
+            style={styles.companionNotice}
+          />
+        )}
         {inboxBanner && (
           <TouchableOpacity
             style={styles.inboxBanner}
@@ -1736,7 +1746,7 @@ export default function ChatScreen({
         visible={friendProfileVisible}
         profile={friendProfile}
         loading={friendProfileLoading}
-        peerOnline={isAiChat ? true : peerOnline}
+        peerOnline={isAiChat ? false : peerOnline}
         theme={chatTheme}
         onClose={() => setFriendProfileVisible(false)}
         showBlockActions={!isAiChat && !!matchedFriend.id}
@@ -1767,6 +1777,7 @@ export default function ChatScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  companionNotice: { marginHorizontal: 12, marginTop: 8, marginBottom: 4 },
   messagesWrap: { flex: 1 },
   messages: { flex: 1 },
   messagesContent: { paddingHorizontal: 12, paddingVertical: 8, paddingBottom: 16, flexGrow: 1 },

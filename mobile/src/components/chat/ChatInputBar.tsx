@@ -7,6 +7,7 @@ import { colors } from '../../theme';
 import { ChatMessage } from '../../types';
 import { ChatTheme } from '../../theme/chatThemes';
 import { TRUTH_DARES } from '../../utils/chatConstants';
+import { MAX_CHAT_MESSAGE_CHARS } from '../../constants/chat';
 import AppNotice from '../ui/AppNotice';
 
 interface Props {
@@ -110,6 +111,7 @@ export default function ChatInputBar({
             placeholder="Type a message..."
             placeholderTextColor={theme.mutedText}
             style={[styles.textInput, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.titleText }]}
+            maxLength={MAX_CHAT_MESSAGE_CHARS}
             multiline
             blurOnSubmit={false}
             returnKeyType="default"

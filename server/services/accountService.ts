@@ -4,7 +4,7 @@ import * as matchService from './matchService.js';
 import { getIo } from '../sockets/io.js';
 import { sendPushToUser } from './pushService.js';
 
-/** Unique reporters in a rolling window before auto-restriction. */
+/** Unique reporters in 24h that should appear in the admin reports queue. Not an auto-ban. */
 export const REPORT_AUTO_FLAG_THRESHOLD = 5;
 export const REPORT_BAN_DURATION_HOURS = 24;
 

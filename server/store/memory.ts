@@ -13,6 +13,7 @@ import {
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
 import { isDevSimulatedToken } from '../services/playBillingService.js';
 import { env } from '../config/env.js';
+import { allowDevPurchases } from '../config/devBypass.js';
 import { logger } from '../logging/logger.js';
 
 export interface MemUser {
@@ -158,15 +159,27 @@ function allocateUserId(gender: string, customUserId?: string): string {
 }
 
 
+function isDisplayNameInUse(name: string, exceptUserId?: string): boolean {
+  for (const u of users.values()) {
+    if (exceptUserId && u.id === exceptUserId) continue;
+    if (u.display_name === name) return true;
+  }
+  return false;
+}
+
 export const memoryStore = {
   register(data: {
     fullName: string; age: number; gender: string; interests: string[];
     passwordHash?: string | null; customUserId?: string;
   }) {
+    const displayName = data.fullName.trim();
+    if (isDisplayNameInUse(displayName)) {
+      throw new Error('This display name is already taken. Please choose another.');
+    }
     const id = randomUUID();
     const user_id = allocateUserId(data.gender, data.customUserId);
     const user: MemUser = {
-      id, user_id, display_name: data.fullName, gender: data.gender,
+      id, user_id, display_name: displayName, gender: data.gender,
       age: data.age, interests: data.interests, coins_balance: 0,
       has_purchased_coins: false, welcome_bonus_claimed: false,
       welcome_bonus_unlocked: false, password_hash: data.passwordHash ?? null, is_flagged: false,
@@ -242,7 +255,12 @@ export const memoryStore = {
   }) {
     const u = users.get(userId);
     if (!u) return null;
-    if (data.displayName !== undefined) u.display_name = data.displayName;
+    if (data.displayName !== undefined) {
+      if (isDisplayNameInUse(data.displayName, userId)) {
+        throw new Error('This display name is already taken. Please choose another.');
+      }
+      u.display_name = data.displayName;
+    }
     if (data.touchDisplayNameChangedAt) {
       (u as { display_name_changed_at?: string }).display_name_changed_at = new Date().toISOString();
     }
@@ -252,6 +270,10 @@ export const memoryStore = {
     if (data.gender !== undefined) u.gender = data.gender;
     if (data.avatarUri !== undefined) u.avatar_uri = data.avatarUri;
     return u;
+  },
+
+  isDisplayNameTaken(name: string, exceptUserId?: string) {
+    return isDisplayNameInUse(name, exceptUserId);
   },
 
   isUserIdTaken(userId: string) {
@@ -317,6 +339,14 @@ export const memoryStore = {
 
   hasUnlockedWelcome(id: string) { return users.get(id)?.welcome_bonus_unlocked ?? false; },
 
+  hasLockedP2pChat(userId: string) {
+    for (const chat of chats.values()) {
+      if (!chat.is_locked || chat.mode !== 'p2p') continue;
+      if (chat.user_a_id === userId || chat.user_b_id === userId) return true;
+    }
+    return false;
+  },
+
   unlockWelcomeBonus(id: string) {
     const u = users.get(id);
     if (!u || u.welcome_bonus_unlocked) return false;
@@ -376,8 +406,8 @@ export const memoryStore = {
     const token = input.purchaseToken.trim();
     if (!token) throw new Error('purchaseToken required');
 
-    if (isDevSimulatedToken(token) && env.nodeEnv === 'production') {
-      throw new Error('Simulated purchases are disabled in production');
+    if (isDevSimulatedToken(token) && !allowDevPurchases()) {
+      throw new Error('Simulated purchases are disabled');
     }
 
     const existing = purchaseReceipts.find(
@@ -682,6 +712,31 @@ export const memoryStore = {
 
   getChat(roomId: string) { return chats.get(roomId) || null; },
 
+  getChatById(chatId: string) {
+    for (const chat of chats.values()) {
+      if (chat.id === chatId) return chat;
+    }
+    return null;
+  },
+
+  hasSharedP2pChat(userA: string, userB: string) {
+    if (!userA || !userB || userA === userB) return false;
+    for (const chat of chats.values()) {
+      if (chat.mode !== 'p2p') continue;
+      if (
+        (chat.user_a_id === userA && chat.user_b_id === userB)
+        || (chat.user_a_id === userB && chat.user_b_id === userA)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  },
+
+  getMessage(messageId: string) {
+    return messages.find((m) => m.id === messageId) ?? null;
+  },
+
   saveMessage(
     chatId: string,
     senderId: string | null,
@@ -767,6 +822,10 @@ export const memoryStore = {
       chat.is_locked = true;
       chat.expires_at = null;
       if (chat.user_b_id) cooldowns.delete([chat.user_a_id, chat.user_b_id].sort().join(':'));
+      if (chat.mode === 'p2p') {
+        memoryStore.unlockWelcomeBonus(chat.user_a_id);
+        if (chat.user_b_id) memoryStore.unlockWelcomeBonus(chat.user_b_id);
+      }
       return { locked: true, wiped: false };
     }
     return { locked: false, wiped: false };
@@ -781,11 +840,22 @@ export const memoryStore = {
     chats.delete(roomId);
   },
 
-  deleteMessage(messageId: string, scope: 'me' | 'everyone') {
+  deleteMessage(messageId: string, userId: string, scope: 'me' | 'everyone'): boolean {
     const m = messages.find((x) => x.id === messageId);
-    if (!m) return;
-    if (scope === 'everyone') { m.is_deleted = true; m.body = 'This message was deleted'; m.deleted_for = 'everyone'; }
-    else m.deleted_for = 'me';
+    if (!m) return false;
+    const chat = memoryStore.getChatById(m.chat_id);
+    if (!chat) return false;
+    if (chat.user_a_id !== userId && chat.user_b_id !== userId) return false;
+    if (scope === 'everyone') {
+      if (m.sender_id !== userId) return false;
+      m.is_deleted = true;
+      m.body = 'This message was deleted';
+      m.deleted_for = 'everyone';
+      return true;
+    }
+    if (m.sender_id === userId) return false;
+    m.deleted_for = 'me';
+    return true;
   },
 
   addCooldown(userA: string, userB: string) {
@@ -796,12 +866,17 @@ export const memoryStore = {
     cooldowns.delete([userA, userB].sort().join(':'));
   },
 
-  markViewOnceRead(messageId: string) {
+  markViewOnceRead(messageId: string, userId: string): boolean {
     const m = messages.find((x) => x.id === messageId);
-    if (!m) return;
+    if (!m || !m.is_view_once) return false;
+    const chat = memoryStore.getChatById(m.chat_id);
+    if (!chat) return false;
+    if (chat.user_a_id !== userId && chat.user_b_id !== userId) return false;
+    if (m.sender_id && m.sender_id === userId) return false;
     m.read_at = new Date().toISOString();
     m.body = 'VIEW ONCE';
     m.deleted_for = 'viewed';
+    return true;
   },
 
   addReport(reporterId: string, reportedId: string, reason?: string, chatId?: string | null) {
@@ -813,14 +888,15 @@ export const memoryStore = {
       reason,
       created_at: new Date().toISOString(),
     });
-    const count = new Set(reports.filter((r) => r.reported_user_id === reportedId).map((r) => r.reporter_id)).size;
-    if (count >= 5) {
-      const u = users.get(reportedId);
-      if (u) {
-        u.is_flagged = true;
-        u.flagged_until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      }
-    }
+  },
+
+  hasRecentReport(reporterId: string, reportedId: string, withinMs: number) {
+    const cutoff = Date.now() - withinMs;
+    return reports.some((r) =>
+      r.reporter_id === reporterId
+      && r.reported_user_id === reportedId
+      && new Date(r.created_at).getTime() > cutoff
+    );
   },
 
   blockUser(blockerId: string, blockedId: string) {

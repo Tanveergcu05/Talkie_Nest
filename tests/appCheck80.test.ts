@@ -284,9 +284,12 @@ describe('TalkieNest App Check — 80 cases', () => {
     }
   });
 
-  it('TC23 GET /user-status returns online flag', async () => {
+  it('TC23 GET /user-status returns online flag for a related peer', async () => {
     const a = await registerUser(app, 'Status A');
     const b = await registerUser(app, 'Status B');
+    const au = memoryStore.getUser(a.user.id)!;
+    const bu = memoryStore.getUser(b.user.id)!;
+    memoryStore.createChat(au.id, bu.id, 'p2p', bu, au);
     const res = await api<{ online: boolean }>(app, 'GET', `/api/match/user-status/${b.user.id}`, {
       token: a.token,
     });
@@ -364,12 +367,15 @@ describe('TalkieNest App Check — 80 cases', () => {
     expect(res.status).toBe(400);
   });
 
-  it('TC32 report succeeds with valid peer', async () => {
+  it('TC32 report succeeds with a shared p2p chat', async () => {
     const a = await registerUser(app, 'Reporter Good');
     const b = await registerUser(app, 'Reported One');
+    const aMem = memoryStore.login('Reporter Good', TEST_PASSWORD);
+    const bMem = memoryStore.login('Reported One', TEST_PASSWORD);
+    const chat = memoryStore.createChat(aMem.id, bMem.id, 'p2p', aMem, bMem);
     const res = await api<{ ok: boolean }>(app, 'POST', '/api/chat/report', {
       token: a.token,
-      body: { reportedUserId: b.user.id, reason: 'Spam' },
+      body: { reportedUserId: b.user.id, chatId: chat.chatId, reason: 'Spam' },
     });
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
@@ -546,11 +552,18 @@ describe('TalkieNest App Check — 80 cases', () => {
     expect(Array.isArray(res.body.history)).toBe(true);
   });
 
-  it('TC44 unlock welcome then claim credits coins', async () => {
-    const { token } = await registerUser(app, 'Welcome Claimer');
-    const unlock = await api(app, 'POST', '/api/coins/unlock-welcome', { token });
+  it('TC44 continue in a p2p chat then claim welcome credits coins', async () => {
+    const a = await registerUser(app, 'Welcome Claimer');
+    const b = await registerUser(app, 'Welcome Peer');
+    const au = memoryStore.getUser(a.user.id)!;
+    const bu = memoryStore.getUser(b.user.id)!;
+    const chat = memoryStore.createChat(au.id, bu.id, 'p2p', bu, au);
+    memoryStore.recordDecision(chat.roomId, au.id, 'agree');
+    memoryStore.recordDecision(chat.roomId, bu.id, 'agree');
+    const unlock = await api<{ unlocked?: boolean }>(app, 'POST', '/api/coins/unlock-welcome', { token: a.token });
     expect(unlock.status).toBe(200);
-    const claim = await api<{ balance: number }>(app, 'POST', '/api/coins/claim-welcome', { token });
+    expect(unlock.body.unlocked).toBe(true);
+    const claim = await api<{ balance: number }>(app, 'POST', '/api/coins/claim-welcome', { token: a.token });
     expect(claim.status).toBe(200);
     expect(claim.body.balance).toBe(WELCOME_COINS);
   });
@@ -562,10 +575,15 @@ describe('TalkieNest App Check — 80 cases', () => {
   });
 
   it('TC46 claim welcome only once', async () => {
-    const { token } = await registerUser(app, 'Welcome Twice');
-    await api(app, 'POST', '/api/coins/unlock-welcome', { token });
-    await api(app, 'POST', '/api/coins/claim-welcome', { token });
-    const again = await api(app, 'POST', '/api/coins/claim-welcome', { token });
+    const a = await registerUser(app, 'Welcome Twice');
+    const b = await registerUser(app, 'Welcome Twice Peer');
+    const au = memoryStore.getUser(a.user.id)!;
+    const bu = memoryStore.getUser(b.user.id)!;
+    const chat = memoryStore.createChat(au.id, bu.id, 'p2p', bu, au);
+    memoryStore.recordDecision(chat.roomId, au.id, 'agree');
+    memoryStore.recordDecision(chat.roomId, bu.id, 'agree');
+    await api(app, 'POST', '/api/coins/claim-welcome', { token: a.token });
+    const again = await api(app, 'POST', '/api/coins/claim-welcome', { token: a.token });
     expect(again.status).toBe(400);
   });
 

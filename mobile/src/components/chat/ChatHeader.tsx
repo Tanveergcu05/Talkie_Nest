@@ -20,6 +20,8 @@ interface Props {
   peerOnline?: boolean;
   /** Unread messages from other chats (WhatsApp / Telegram style). */
   otherUnreadCount?: number;
+  /** True for TalkieNest companion (ai_test) sessions — no fake "Online" status. */
+  isCompanion?: boolean;
   onExit: () => void;
   onToggleMenu: () => void;
   onPressName?: () => void;
@@ -36,6 +38,7 @@ export default function ChatHeader({
   isVerified,
   peerOnline,
   otherUnreadCount = 0,
+  isCompanion = false,
   onExit,
   onToggleMenu,
   onPressName,
@@ -80,13 +83,13 @@ export default function ChatHeader({
               <Text style={styles.avatarText}>{initial}</Text>
             </LinearGradient>
           )}
-          {peerOnline === true && <View style={styles.onlineBadge} />}
+          {peerOnline === true && !isCompanion && <View style={styles.onlineBadge} />}
         </View>
 
         <View style={styles.nameCol}>
           <View style={styles.nameRow}>
             <Text style={[styles.friendName, { color: theme.titleText }]} numberOfLines={1}>{friendName}</Text>
-            {isVerified && (
+            {isVerified && !isCompanion && (
               <View style={styles.verifiedBadge}>
                 <ShieldCheck size={12} color="#fff" />
                 <Text style={styles.verifiedBadgeText}>Verified</Text>
@@ -96,11 +99,13 @@ export default function ChatHeader({
           {showTalkieId ? (
             <Text style={styles.talkieId} numberOfLines={1}>{talkieId}</Text>
           ) : null}
-          {peerOnline !== undefined && (
+          {isCompanion ? (
+            <Text style={styles.companionStatus} numberOfLines={1}>TalkieNest companion</Text>
+          ) : peerOnline !== undefined ? (
             <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>
               {peerOnline ? 'Online' : 'Offline'}
             </Text>
-          )}
+          ) : null}
         </View>
       </TouchableOpacity>
 
@@ -216,6 +221,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   statusText: { fontSize: 12, fontWeight: '600', marginTop: 1 },
+  companionStatus: { fontSize: 12, fontWeight: '600', marginTop: 1, color: colors.textLight },
   onlineText: { color: colors.emerald400 },
   offlineText: { color: '#9ca3af' },
   timerBadge: {

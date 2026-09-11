@@ -17,6 +17,7 @@ describe('coins route security', () => {
   const originalJwt = process.env.JWT_SECRET;
   const originalAdmin = process.env.ADMIN_KEY;
   const originalCors = process.env.CORS_ORIGIN;
+  const originalCoinLoad = process.env.ALLOW_DEV_COIN_LOAD;
 
   beforeAll(() => {
     setUseMemoryStoreForTests(true);
@@ -27,6 +28,8 @@ describe('coins route security', () => {
     process.env.JWT_SECRET = originalJwt;
     process.env.ADMIN_KEY = originalAdmin;
     process.env.CORS_ORIGIN = originalCors;
+    if (originalCoinLoad === undefined) delete process.env.ALLOW_DEV_COIN_LOAD;
+    else process.env.ALLOW_DEV_COIN_LOAD = originalCoinLoad;
     vi.resetModules();
   });
 
@@ -40,7 +43,17 @@ describe('coins route security', () => {
       delete process.env.CORS_ORIGIN;
     }
 
+    // Capture after the test mutates flags — vi.resetModules() re-injects .env
+    // and would otherwise restore ALLOW_DEV_COIN_LOAD=1 from the local file.
+    const coinLoadFlag = process.env.ALLOW_DEV_COIN_LOAD;
+
     vi.resetModules();
+
+    if (!coinLoadFlag) {
+      process.env.ALLOW_DEV_COIN_LOAD = '';
+    } else {
+      process.env.ALLOW_DEV_COIN_LOAD = coinLoadFlag;
+    }
 
     const { memoryStore, setUseMemoryStoreForTests } = await import('../server/store/memory.js');
     setUseMemoryStoreForTests(true);
@@ -76,9 +89,10 @@ describe('coins route security', () => {
     });
     expect(res.status).toBe(403);
     expect(res.body.error).toMatch(/not available/i);
-  });
+  }, 20_000);
 
-  it('allows POST /api/coins/load in development', async () => {
+  it('allows POST /api/coins/load in development when ALLOW_DEV_COIN_LOAD is set', async () => {
+    process.env.ALLOW_DEV_COIN_LOAD = '1';
     const { app, token } = await buildCoinsApp('development');
     const res = await requestApp<{ balance: number }>(app, 'POST', '/api/coins/load', {
       headers: { Authorization: `Bearer ${token}` },
@@ -86,7 +100,17 @@ describe('coins route security', () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.balance).toBe(500);
-  });
+  }, 20_000);
+
+  it('blocks POST /api/coins/load in development without ALLOW_DEV_COIN_LOAD', async () => {
+    delete process.env.ALLOW_DEV_COIN_LOAD;
+    const { app, token } = await buildCoinsApp('development');
+    const res = await requestApp<{ error: string }>(app, 'POST', '/api/coins/load', {
+      headers: { Authorization: `Bearer ${token}` },
+      body: { amount: 500 },
+    });
+    expect(res.status).toBe(403);
+  }, 20_000);
 
   it('requires auth for verify-purchase', async () => {
     const { app } = await buildCoinsApp('development');

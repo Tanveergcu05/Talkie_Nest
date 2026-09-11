@@ -86,7 +86,7 @@ export default function SearchingScreen({ onCancel, onMatched }: SearchingScreen
         </svg>
 
         {/* Center glowing core matching beacon */}
-        <div className="relative w-4 h-4 bg-gradient-to-tr from-[#ff6050] to-[#ff4c62] rounded-full shadow-md shadow-rose-500/50"></div>
+        <div className="relative w-4 h-4 bg-gradient-to-tr from-[#e11d48] to-[#be123c] rounded-full shadow-md shadow-rose-500/50"></div>
       </div>
 
       {/* Searching Status Label */}
@@ -101,7 +101,7 @@ export default function SearchingScreen({ onCancel, onMatched }: SearchingScreen
         <div className="flex items-center justify-center max-w-[200px] mx-auto text-xs font-mono font-medium text-gray-400 border-t border-b border-rose-100 py-3">
           <div className="flex-1 text-center">
             <span className="block text-[9px] uppercase tracking-wider text-gray-400">LATENCY</span>
-            <span className="text-sm font-bold text-[#ff4c62] mt-0.5 block">{latency}ms</span>
+            <span className="text-sm font-bold text-[#e11d48] mt-0.5 block">{latency}ms</span>
           </div>
           <div className="w-px h-8 bg-rose-100 mx-2"></div>
           <div className="flex-1 text-center">

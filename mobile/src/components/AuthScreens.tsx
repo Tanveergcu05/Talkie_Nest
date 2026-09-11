@@ -114,16 +114,16 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
         <GradientButton label="Sign Up" variant="outline" onPress={() => onNavigate(AppScreen.SIGNUP)} />
         <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
           <Text style={[styles.switchText, { color: theme.textGray }]}>
-            Already have an account? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
+            Already have an account? <Text style={[styles.switchAccent, { color: theme.primaryText }]}>Login</Text>
           </Text>
         </TouchableOpacity>
-        <Text style={[styles.termsText, { color: theme.textLight }]}>
+        <Text style={[styles.termsText, { color: theme.textGray }]}>
           By continuing you agree to our{' '}
-          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>
+          <Text style={[styles.termsLink, { color: theme.primaryText }]} onPress={() => { void openTermsOfService(); }}>
             Terms of Service
           </Text>
           {' '}and{' '}
-          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>
+          <Text style={[styles.termsLink, { color: theme.primaryText }]} onPress={() => { void openPrivacyPolicy(); }}>
             Privacy Policy
           </Text>
           .
@@ -183,7 +183,7 @@ export function QuickStartScreen({
           <Text style={[styles.authSub, { color: theme.textGray }]}>
             Just a name and gender — we create your Talkie ID and password. Copy and save them before you continue.
           </Text>
-          <Text style={[styles.disclose, { color: theme.textLight }]}>
+          <Text style={[styles.disclose, { color: theme.textGray }]}>
             Age is set to 18+ and interests to Music & Movies (change later in Profile). Login uses the display name you type here + password — not your Talkie ID.
           </Text>
         </View>
@@ -243,7 +243,7 @@ export function QuickStartScreen({
           disabled={busy}
         >
           <Text style={[styles.switchText, { color: theme.textGray }]}>
-            Want a full profile? <Text style={[styles.switchAccent, { color: theme.primary }]}>Sign up instead</Text>
+            Want a full profile? <Text style={[styles.switchAccent, { color: theme.primaryText }]}>Sign up instead</Text>
           </Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -318,7 +318,7 @@ export function LoginScreen({
 
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display name</Text>
-          <Text style={[styles.idHint, { color: theme.textLight, marginTop: 0, marginBottom: 6 }]}>
+          <Text style={[styles.idHint, { color: theme.textGray, marginTop: 0, marginBottom: 6 }]}>
             Not your Talkie ID (TN-…)
           </Text>
           <TextInput
@@ -372,7 +372,7 @@ export function LoginScreen({
           disabled={busy}
         >
           <Text style={[styles.switchText, { color: theme.textGray }]}>
-            New here? <Text style={[styles.switchAccent, { color: theme.primary }]}>Create account</Text>
+            New here? <Text style={[styles.switchAccent, { color: theme.primaryText }]}>Create account</Text>
           </Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -610,7 +610,7 @@ export function SignupScreen({
             />
             {idSuggestions.length > 0 && (
               <>
-                <Text style={[styles.idHint, { color: theme.textLight, marginBottom: 6 }]}>
+                <Text style={[styles.idHint, { color: theme.textGray, marginBottom: 6 }]}>
                   Suggestions from your name — tap one, or type your own:
                 </Text>
                 <View style={styles.chipRow}>
@@ -642,7 +642,7 @@ export function SignupScreen({
                 </View>
               </>
             )}
-            <Text style={[styles.idHint, { color: theme.textLight }]}>
+            <Text style={[styles.idHint, { color: theme.textGray }]}>
               Optional — leave blank for auto ID (TN-#####-M/F/N), or choose/type your own (3–32 chars).
             </Text>
             <FieldError message={talkieIdError} />
@@ -664,7 +664,7 @@ export function SignupScreen({
               borderColor={passwordFieldError ? theme.red500 : password.length === 0 ? theme.rose200 : passwordValid ? theme.emerald400 : theme.red500}
               theme={theme}
             />
-            <Text style={[styles.idHint, { color: theme.textLight }]}>{PASSWORD_POLICY_HINT}</Text>
+            <Text style={[styles.idHint, { color: theme.textGray }]}>{PASSWORD_POLICY_HINT}</Text>
             <FieldError message={passwordFieldError} />
           </View>
 
@@ -720,7 +720,7 @@ export function SignupScreen({
               importantForAutofill="no"
               editable={!busy}
             />
-            <Text style={[styles.idHint, { color: theme.textLight }]}>Must be 18+. Enter your own age — nothing is pre-filled.</Text>
+            <Text style={[styles.idHint, { color: theme.textGray }]}>Must be 18+. Enter your own age — nothing is pre-filled.</Text>
             <FieldError message={ageError} />
 
             <TouchableOpacity
@@ -743,9 +743,9 @@ export function SignupScreen({
                 {termsAccepted && <Text style={styles.checkboxTick}>✓</Text>}
               </View>
               <Text style={[styles.termsConsentText, { color: theme.textGray }]}>I am 18 or older and agree to the{' '}
-                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>
+                <Text style={[styles.termsLink, { color: theme.primaryText }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>
                 {' '}and{' '}
-                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>Privacy Policy</Text>.
+                <Text style={[styles.termsLink, { color: theme.primaryText }]} onPress={() => { void openPrivacyPolicy(); }}>Privacy Policy</Text>.
               </Text>
             </TouchableOpacity>
             <FieldError message={termsError} />
@@ -754,7 +754,7 @@ export function SignupScreen({
           <Text style={[styles.fieldLabel, { color: theme.textGray, marginTop: spacing.md }]}>
             Interests ({selectedInterests.length}/{MAX_INTEREST_SELECTIONS} selected)
           </Text>
-          <Text style={[styles.idHint, { color: theme.textLight }]}>
+          <Text style={[styles.idHint, { color: theme.textGray }]}>
             Choose up to {MAX_INTEREST_SELECTIONS} from {INTEREST_OPTIONS.length} options.
           </Text>
           <InterestEditScrollBox
@@ -777,7 +777,7 @@ export function SignupScreen({
             disabled={busy}
           >
             <Text style={[styles.switchText, { color: theme.textGray }]}>
-              Already have one? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
+              Already have one? <Text style={[styles.switchAccent, { color: theme.primaryText }]}>Login</Text>
             </Text>
           </TouchableOpacity>
         </ScrollView>

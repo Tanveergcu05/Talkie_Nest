@@ -53,16 +53,16 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
       {/* Top Branding Section */}
       <div className="flex flex-col items-center mt-2 mb-4">
         {/* Soft squircle orange-pink gradient logo background */}
-        <div className="w-16 h-16 bg-gradient-to-br from-[#ff7a50] to-[#ff4c62] rounded-[22px] flex items-center justify-center shadow-lg shadow-rose-500/15">
+        <div className="w-16 h-16 bg-gradient-to-br from-[#e11d48] to-[#be123c] rounded-[22px] flex items-center justify-center shadow-lg shadow-rose-500/15">
           <svg className="w-9 h-9 text-white" fill="currentColor" viewBox="0 0 24 24">
             <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
           </svg>
         </div>
         
-        <h2 className="text-2xl font-bold text-[#ff4c62] mt-3 tracking-tight font-display">
+        <h2 className="text-2xl font-bold text-[#e11d48] mt-3 tracking-tight font-display">
           TalkieNest
         </h2>
-        <p className="text-xs text-gray-400 mt-0.5">
+        <p className="text-xs text-gray-600 mt-0.5">
           Start your vibrant connection today
         </p>
       </div>
@@ -72,7 +72,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
         
         {/* Full Name input */}
         <div className="space-y-1.5">
-          <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+          <label className="text-[9px] font-bold tracking-wider text-[#e11d48] font-mono block">
             FULL NAME
           </label>
           <div className="relative">
@@ -87,7 +87,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
                 if (error) setError("");
               }}
               placeholder="Alex Rivers"
-              className="w-full h-11 pl-11 pr-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ff4c62] transition-all"
+              className="w-full h-11 pl-11 pr-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#e11d48] transition-all"
             />
           </div>
         </div>
@@ -96,7 +96,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
         <div className="grid grid-cols-2 gap-3">
           {/* Age field */}
           <div className="space-y-1.5">
-            <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+            <label className="text-[9px] font-bold tracking-wider text-[#e11d48] font-mono block">
               AGE
             </label>
             <div className="relative">
@@ -108,21 +108,21 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
                 value={age || ""}
                 onChange={(e) => setAge(parseInt(e.target.value))}
                 placeholder="24"
-                className="w-full h-11 pl-11 pr-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ff4c62] transition-all"
+                className="w-full h-11 pl-11 pr-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#e11d48] transition-all"
               />
             </div>
           </div>
 
           {/* Gender select field */}
           <div className="space-y-1.5">
-            <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+            <label className="text-[9px] font-bold tracking-wider text-[#e11d48] font-mono block">
               GENDER
             </label>
             <div className="relative">
               <select
                 value={gender}
                 onChange={(e) => setGender(e.target.value)}
-                className="w-full h-11 px-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 appearance-none focus:outline-none focus:border-[#ff4c62] transition-all"
+                className="w-full h-11 px-4 bg-white border border-gray-150 rounded-full text-sm text-gray-800 appearance-none focus:outline-none focus:border-[#e11d48] transition-all"
               >
                 <option value="Select">Select</option>
                 <option value="Male">Male</option>
@@ -138,7 +138,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
 
         {/* Interests selection */}
         <div className="space-y-1.5">
-          <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+          <label className="text-[9px] font-bold tracking-wider text-[#e11d48] font-mono block">
             INTERESTS
           </label>
           <div className="flex flex-wrap gap-2 pt-1">
@@ -151,7 +151,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
                   onClick={() => toggleInterest(interest)}
                   className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all duration-200 flex items-center gap-1 cursor-pointer ${
                     isSelected
-                      ? "bg-gradient-to-r from-[#ff6b6b] to-[#ff4c62] text-white shadow-sm scale-105"
+                      ? "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white shadow-sm scale-105"
                       : "bg-white text-gray-600 border border-gray-200 hover:border-gray-300"
                   }`}
                 >
@@ -165,7 +165,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
 
         {/* Password input */}
         <div className="space-y-1.5">
-          <label className="text-[9px] font-bold tracking-wider text-[#ff5a5a] font-mono block">
+          <label className="text-[9px] font-bold tracking-wider text-[#e11d48] font-mono block">
             PASSWORD
           </label>
           <div className="relative">
@@ -177,7 +177,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full h-11 pl-11 pr-12 bg-white border border-gray-150 rounded-full text-sm text-gray-800 focus:outline-none focus:border-[#ff4c62] transition-all"
+              className="w-full h-11 pl-11 pr-12 bg-white border border-gray-150 rounded-full text-sm text-gray-800 focus:outline-none focus:border-[#e11d48] transition-all"
             />
             <button
               type="button"
@@ -199,7 +199,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
         {/* Signup trigger Button */}
         <button
           type="submit"
-          className="w-full h-12 rounded-full bg-gradient-to-r from-[#ff7550] to-[#ff4260] text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer pt-0.5"
+          className="w-full h-12 rounded-full bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer pt-0.5"
         >
           <span>Create Account</span>
           <ArrowRight className="w-4.5 h-4.5" />
@@ -214,7 +214,7 @@ export default function SignupScreen({ onSignup, onNavigate }: SignupScreenProps
           <button
             type="button"
             onClick={() => onNavigate(AppScreen.LOGIN)}
-            className="text-[#ff4c62] font-bold hover:underline cursor-pointer"
+            className="text-[#e11d48] font-bold hover:underline cursor-pointer"
           >
             Login
           </button>

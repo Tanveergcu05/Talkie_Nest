@@ -20,6 +20,7 @@ import { FIREBASE_TEST_PHONES, e164Phone } from '../services/firebasePhoneAuth';
 import { saveLocalProfile } from '../services/profileStorage';
 import { toUserMessage } from '../utils/userFacingError';
 import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
+import { compressVerificationImage } from '../utils/compressVerificationImage';
 import {
   isValidPakistanPhone,
   normalizePakistanPhone,
@@ -154,24 +155,28 @@ export default function VerificationSection({
     return () => { cancelled = true; };
   }, []);
 
-  const uploadUriFromAsset = (asset: ImagePickerAsset): string => {
+  const sourceUriFromAsset = (asset: ImagePickerAsset): string => {
+    if (asset.uri) return asset.uri;
     if (asset.base64) {
       const mime = asset.mimeType || 'image/jpeg';
       return `data:${mime};base64,${asset.base64}`;
     }
-    return asset.uri;
+    throw new Error('Could not read this photo. Try another image.');
   };
 
-  const applyPickedAsset = (kind: 'idFront' | 'idBack' | 'selfie', asset: ImagePickerAsset) => {
-    const uploadUri = uploadUriFromAsset(asset);
+  const applyPickedAsset = (
+    kind: 'idFront' | 'idBack' | 'selfie',
+    previewUri: string,
+    uploadUri: string,
+  ) => {
     if (kind === 'idFront') {
-      setIdCardFrontPreviewUri(asset.uri);
+      setIdCardFrontPreviewUri(previewUri);
       setIdCardFrontUri(uploadUri);
     } else if (kind === 'idBack') {
-      setIdCardBackPreviewUri(asset.uri);
+      setIdCardBackPreviewUri(previewUri);
       setIdCardBackUri(uploadUri);
     } else {
-      setSelfiePreviewUri(asset.uri);
+      setSelfiePreviewUri(previewUri);
       setSelfieUploadUri(uploadUri);
     }
   };
@@ -192,18 +197,23 @@ export default function VerificationSection({
         ? await launchCameraSafely({
             allowsEditing: isSelfie,
             aspect: isSelfie ? [1, 1] : idAspect,
-            quality: 0.75,
-            base64: true,
+            quality: 0.8,
+            base64: false,
           })
         : await launchGallerySafely({
             allowsEditing: false,
             aspect: isSelfie ? [1, 1] : idAspect,
-            quality: 0.75,
-            base64: true,
+            quality: 0.8,
+            base64: false,
           });
 
       if (result.canceled || !result.assets?.[0]) return;
-      applyPickedAsset(kind, result.assets[0]);
+      const asset = result.assets[0];
+      const uploadUri = await compressVerificationImage(sourceUriFromAsset(asset), {
+        width: asset.width,
+        height: asset.height,
+      });
+      applyPickedAsset(kind, asset.uri || uploadUri, uploadUri);
     } catch (err) {
       setNotice(toUserMessage(
         err,
@@ -963,7 +973,7 @@ const styles = StyleSheet.create({
   stepperLabelActive: { color: colors.primary },
   stepperLabelDone: { color: colors.emerald600 },
   privacyNoteText: { fontSize: 12, color: colors.textGray, lineHeight: 17, marginBottom: spacing.sm },
-  phoneHint: { fontSize: 11, color: colors.textLight, marginTop: 6, lineHeight: 15 },
+  phoneHint: { fontSize: 11, color: colors.textGray, marginTop: 6, lineHeight: 15 },
   phoneVerifiedHint: {
     fontSize: 11, color: colors.emerald600, fontWeight: '600', marginTop: 6, lineHeight: 15,
   },
@@ -1022,7 +1032,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   uploadHint: { fontSize: 12, color: colors.textGray, marginTop: 6, fontWeight: '600' },
-  uploadHintSub: { fontSize: 10, color: colors.textLight, marginTop: 2 },
+  uploadHintSub: { fontSize: 10, color: colors.textGray, marginTop: 2 },
   verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   verifiedTextWrap: { flex: 1 },
   verifiedTitle: { fontSize: 15, fontWeight: '800', color: colors.textDark },

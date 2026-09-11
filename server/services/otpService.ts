@@ -1,7 +1,9 @@
 import crypto from 'crypto';
 import { query } from '../db/pool.js';
 import { env } from '../config/env.js';
+import { logger } from '../logging/logger.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { allowDevOtpBypass } from '../config/devBypass.js';
 import { isFirebaseAdminReady, verifyFirebaseIdToken } from './firebaseAdmin.js';
 import { normalizePakistanPhone } from '../utils/pakistanPhone.js';
 
@@ -70,7 +72,16 @@ function hashCode(code: string): string {
 }
 
 function generateCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+/** Local/dev only: on-screen OTP. Never true when NODE_ENV is production. */
+export function otpDevFallbackAllowed(): boolean {
+  return env.nodeEnv !== 'production' && process.env.NODE_ENV !== 'production';
+}
+
+function includeOtpDevCode(channel: string): boolean {
+  return channel === 'dev' && otpDevFallbackAllowed();
 }
 
 function otpCodeForPhone(phone: string): string {
@@ -111,7 +122,11 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
     return { delivered: true, channel: 'sms' };
   }
 
-  console.info(`[verification-otp] phone=${phone} code=${code}`);
+  if (!otpDevFallbackAllowed()) {
+    throw new Error('Phone verification is being set up. Please try again later.');
+  }
+
+  logger.info({ phone, channel: 'dev' }, 'OTP SMS not configured; using local-dev channel');
   return { delivered: false, channel: 'dev' };
 }
 
@@ -217,7 +232,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
       provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
       phone,
       expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-      ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+      ...(includeOtpDevCode(delivery.channel) ? { devCode: code } : {}),
     };
   }
 
@@ -253,7 +268,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
     phone,
     expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-    ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+    ...(includeOtpDevCode(delivery.channel) ? { devCode: code } : {}),
   };
 }
 
@@ -354,8 +369,8 @@ export async function confirmFirebasePhoneAuth(userId: string, idToken: string) 
  * Used when native Phone Auth is flaky on Windows/dev builds.
  */
 export async function confirmFirebaseTestPhone(userId: string, phoneRaw: string, codeRaw: string) {
-  if (env.nodeEnv === 'production') {
-    throw new Error('Test phone confirm is not available in production.');
+  if (!allowDevOtpBypass()) {
+    throw new Error('Test phone confirm is not available.');
   }
 
   const phone = validatePhone(phoneRaw);

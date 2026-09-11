@@ -5,6 +5,10 @@
   --font-sans: 'Inter', sans-serif;
   --font-display: 'Space Grotesk', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+  /* AA-safe rose: white-on-fill CTAs and rose-on-white text. */
+  --color-tn-primary: #e11d48;
+  --color-tn-primary-dark: #be123c;
+  --color-tn-primary-text: #e11d48;
 }
 
 @layer base {

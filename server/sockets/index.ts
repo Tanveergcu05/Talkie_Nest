@@ -15,6 +15,16 @@ import {
   safeSocketHandler,
   socketLog,
 } from './socketLogger.js';
+import {
+  MAX_CHAT_MESSAGE_CHARS,
+  MESSAGE_RATE_LIMIT_ERROR,
+  MESSAGE_TOO_LONG_ERROR,
+} from '../constants/chatLimits.js';
+import {
+  dropSendMessageBucket,
+  resetSendMessageLimitsForTests,
+  takeSendMessageToken,
+} from './sendMessageLimit.js';
 
 const roomTimers = new Map<string, ReturnType<typeof setInterval>>();
 const roomSeconds = new Map<string, number>();
@@ -134,8 +144,18 @@ function startRoomTimer(io: Server, roomId: string) {
       }
     }
   }, 1000);
+  interval.unref?.();
 
   roomTimers.set(roomId, interval);
+}
+
+/** Test-only: drop in-flight room timers so the process can exit cleanly. */
+export function resetSocketRuntimeForTests(): void {
+  for (const roomId of [...roomTimers.keys()]) {
+    clearRoomTimer(roomId);
+  }
+  lastInviteAt.clear();
+  resetSendMessageLimitsForTests();
 }
 
 async function broadcastPresence(io: Server) {
@@ -212,6 +232,14 @@ function trackJoinedRoom(socket: AuthedSocket, roomId: string) {
   socket.roomIds.add(roomId);
   socket.roomId = roomId;
   socket.join(roomId);
+}
+
+/** SEC-1: every room broadcast must prove membership. Returns null if not a participant. */
+async function requireRoomParticipant(userId: string, roomId: unknown) {
+  if (typeof roomId !== 'string' || !roomId) return null;
+  const chat = await chatService.getChatByRoom(roomId);
+  if (!chat || !chatService.isChatParticipant(chat, userId)) return null;
+  return chat;
 }
 
 async function deliverMatch(
@@ -426,8 +454,20 @@ export function setupSockets(io: Server): void {
       clientTempId?: string;
     }) => {
       const tempId = typeof clientTempId === 'string' ? clientTempId.slice(0, 80) : undefined;
-      if (!text?.trim() || /\d/.test(text)) {
+      if (typeof text !== 'string' || !text.trim()) {
         socket.emit('error_message', { error: 'Digits blocked or empty message', clientTempId: tempId });
+        return;
+      }
+      if (text.length > MAX_CHAT_MESSAGE_CHARS) {
+        socket.emit('error_message', { error: MESSAGE_TOO_LONG_ERROR, clientTempId: tempId });
+        return;
+      }
+      if (/\d/.test(text)) {
+        socket.emit('error_message', { error: 'Digits blocked or empty message', clientTempId: tempId });
+        return;
+      }
+      if (!takeSendMessageToken(socket.id)) {
+        socket.emit('error_message', { error: MESSAGE_RATE_LIMIT_ERROR, clientTempId: tempId });
         return;
       }
       const chat = await chatService.getChatByRoom(roomId);
@@ -471,9 +511,10 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
-      socket.to(roomId).emit('typing', { active });
-    });
+    socket.on('typing', safeSocketHandler(socket, 'typing', async ({ roomId, active }: { roomId: string; active: boolean }) => {
+      if (!(await requireRoomParticipant(userId, roomId))) return;
+      socket.to(roomId).emit('typing', { active: !!active });
+    }));
 
     socket.on('messages_seen', safeSocketHandler(socket, 'messages_seen', async ({ roomId, messageIds }: {
       roomId: string;
@@ -568,22 +609,26 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope, roomId }: { messageId: string; scope: 'me' | 'everyone'; roomId?: string }) => {
-      await chatService.deleteMessage(messageId, userId, scope);
+    socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone'; roomId?: string }) => {
+      const ok = await chatService.deleteMessage(messageId, userId, scope);
+      if (!ok) return;
       socket.emit('message_deleted', { messageId, scope });
-      const targetRoom = roomId || socket.roomId;
-      if (scope === 'everyone' && targetRoom) {
-        socket.to(targetRoom).emit('message_deleted', { messageId, scope });
-      }
+      if (scope !== 'everyone') return;
+      const actualRoom = await chatService.getRoomIdForMessage(messageId);
+      if (!actualRoom || !(await requireRoomParticipant(userId, actualRoom))) return;
+      socket.to(actualRoom).emit('message_deleted', { messageId, scope });
     }));
 
-    socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId, roomId }: { messageId: string; roomId?: string }) => {
-      await chatService.markViewOnceRead(messageId);
-      const targetRoom = roomId || socket.roomId;
-      if (targetRoom) socket.to(targetRoom).emit('view_once_opened', { messageId });
+    socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId }: { messageId: string; roomId?: string }) => {
+      const ok = await chatService.markViewOnceRead(messageId, userId);
+      if (!ok) return;
+      const actualRoom = await chatService.getRoomIdForMessage(messageId);
+      if (!actualRoom || !(await requireRoomParticipant(userId, actualRoom))) return;
+      socket.to(actualRoom).emit('view_once_opened', { messageId });
     }));
 
     socket.on('disconnect', safeSocketHandler(socket, 'disconnect', async (reason: string) => {
+      dropSendMessageBucket(socket.id);
       slog.info({ reason }, 'Socket disconnected');
       const rooms = socket.roomIds?.size
         ? [...socket.roomIds]

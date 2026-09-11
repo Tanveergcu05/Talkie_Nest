@@ -2,6 +2,8 @@
   primary: string;
   primaryDark: string;
   primaryLight: string;
+  /** Rose used as text/links on surfaces — WCAG AA vs white (light) / dark cards (dark). */
+  primaryText: string;
   accent: string;
   textDark: string;
   textGray: string;
@@ -41,13 +43,17 @@
 };
 
 export const lightColors: AppColorPalette = {
-  primary: '#ff4c62',
-  primaryDark: '#ff4260',
-  primaryLight: '#ff6050',
+  // #ff4c62 is ~3.25:1 on white — too light for labels or white-on-fill CTAs.
+  primary: '#e11d48',
+  primaryDark: '#be123c',
+  primaryLight: '#fb7185',
+  primaryText: '#e11d48',
   /** Same as primary so outline/accent CTAs match filled capsules. */
-  accent: '#ff4c62',
+  accent: '#e11d48',
   textDark: '#111827',
+  /** Instructional copy — WCAG AA vs white (~4.8:1). */
   textGray: '#6b7280',
+  /** Placeholders / chrome only — fails AA as body text (~2.5:1). */
   textLight: '#9ca3af',
   white: '#ffffff',
   card: '#ffffff',
@@ -80,13 +86,16 @@ export const lightColors: AppColorPalette = {
 };
 
 export const darkColors: AppColorPalette = {
-  primary: '#ff4c62',
-  primaryDark: '#ff4260',
-  primaryLight: '#ff6050',
+  primary: '#fb7185',
+  primaryDark: '#e11d48',
+  primaryLight: '#fda4af',
+  primaryText: '#fb7185',
   /** Same as primary so outline/accent CTAs match filled capsules. */
-  accent: '#ff4c62',
+  accent: '#fb7185',
   textDark: '#f3f4f6',
+  /** Instructional copy on dark surfaces (~7.8:1). */
   textGray: '#9ca3af',
+  /** Placeholders / chrome only — ~4.0:1, not AA for body text. */
   textLight: '#6b7280',
   white: '#ffffff',
   card: '#111722',
@@ -156,7 +165,7 @@ export const shadows = {
     elevation: 4,
   },
   button: {
-    shadowColor: '#ff4c62',
+    shadowColor: '#e11d48',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,

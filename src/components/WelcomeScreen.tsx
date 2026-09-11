@@ -35,7 +35,7 @@ export default function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
         {/* Title and Tagline */}
         <div className="space-y-3">
           <h2 className="text-3xl font-bold tracking-tight text-gray-900 font-display">
-            Welcome to <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff6040] to-[#ff4060]">TalkieNest</span>
+            Welcome to <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e11d48] to-[#be123c]">TalkieNest</span>
           </h2>
           <p className="text-sm text-gray-500 max-w-xs mx-auto leading-relaxed">
             Connect with like-minded people through secure, ephemeral conversations.
@@ -47,7 +47,7 @@ export default function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
           {hashtags.map((tag) => (
             <span
               key={tag}
-              className="px-3 py-1 bg-[#ffeceb] text-[#ff5252] rounded-full text-xs font-medium border border-[#ffd5d2] transition-transform hover:scale-105"
+              className="px-3 py-1 bg-[#ffeceb] text-[#e11d48] rounded-full text-xs font-medium border border-[#ffd5d2] transition-transform hover:scale-105"
             >
               {tag}
             </span>
@@ -60,7 +60,7 @@ export default function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
         {/* Sign Up Button */}
         <button
           onClick={() => onNavigate(AppScreen.SIGNUP)}
-          className="w-full h-13 rounded-full bg-gradient-to-r from-[#ff7a50] to-[#ff4c62] text-white font-medium flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/15 hover:shadow-rose-500/25 active:scale-[0.98] transition-all cursor-pointer"
+          className="w-full h-13 rounded-full bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white font-medium flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/15 hover:shadow-rose-500/25 active:scale-[0.98] transition-all cursor-pointer"
         >
           <span>Sign Up</span>
           <UserPlus className="w-4 h-4" />
@@ -69,14 +69,14 @@ export default function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
         {/* Login Button */}
         <button
           onClick={() => onNavigate(AppScreen.LOGIN)}
-          className="w-full h-13 rounded-full bg-white text-[#ff5252] font-semibold border border-[#ffd5d2] flex items-center justify-center gap-2.5 hover:bg-rose-50/50 active:scale-[0.98] transition-all cursor-pointer shadow-sm"
+          className="w-full h-13 rounded-full bg-white text-[#e11d48] font-semibold border border-[#ffd5d2] flex items-center justify-center gap-2.5 hover:bg-rose-50/50 active:scale-[0.98] transition-all cursor-pointer shadow-sm"
         >
           <span>Login</span>
           <LogIn className="w-4 h-4" />
         </button>
 
         {/* Ephemeral protocol acknowledgement text */}
-        <p className="text-[10px] text-gray-400 mt-2">
+        <p className="text-[10px] text-gray-600 mt-2">
           By proceeding, you acknowledge the{" "}
           <span className="underline cursor-pointer hover:text-rose-500">
             Ephemeral Protocol
