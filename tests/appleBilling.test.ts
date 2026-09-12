@@ -17,7 +17,7 @@ function fakeUnsignedJws(payload: Record<string, unknown>): string {
 function signTx(payload: Record<string, unknown>, cert = makeSelfSignedEs256Cert()): string {
   return jwt.sign(payload, cert.privateKeyPem, {
     algorithm: 'ES256',
-    header: { x5c: [cert.x5c] },
+    header: { alg: 'ES256', x5c: [cert.x5c] },
     noTimestamp: true,
   });
 }

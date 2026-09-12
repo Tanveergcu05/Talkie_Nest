@@ -1324,8 +1324,8 @@ export function resetMemoryStoreForTests(): void {
 export async function initStorage(): Promise<void> {
   const { env } = await import('../config/env.js');
   try {
-    const { pool } = await import('../db/pool.js');
-    await pool.query('SELECT 1');
+    const { getPool } = await import('../db/pool.js');
+    await getPool().query('SELECT 1');
     const { connectRedis } = await import('../redis/client.js');
     await connectRedis();
     useMemoryStore = false;
