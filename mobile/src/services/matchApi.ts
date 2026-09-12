@@ -109,12 +109,18 @@ export async function requestAiFallback(): Promise<MatchResult> {
 }
 
 /** Always works — solo testing when server/socket unavailable. */
+const lastLocalNames: string[] = [];
+
 export function createLocalMatch(interests: string[] = ['Travel', 'Coffee', 'Music']): MatchResult {
-  const girlNames = ['Louna', 'Aliza', 'Sonia', 'Saba', 'Noreen', 'Hira', 'Zara', 'Ayesha'];
-  const boyNames = ['Ahmed', 'Bilal', 'Omar', 'Hamza', 'Zain', 'Hassan', 'Rayyan', 'Ali'];
+  const girlNames = ['Louna', 'Aliza', 'Sonia', 'Saba', 'Noreen', 'Hira', 'Zara', 'Ayesha', 'Fatima', 'Iqra', 'Maham', 'Anaya'];
+  const boyNames = ['Ahmed', 'Bilal', 'Omar', 'Hamza', 'Zain', 'Hassan', 'Rayyan', 'Ali', 'Usman'];
   const gender = Math.random() < 0.5 ? 'Female' : 'Male';
   const pool = gender === 'Female' ? girlNames : boyNames;
-  const name = pool[Math.floor(Math.random() * pool.length)];
+  const unused = pool.filter((n) => !lastLocalNames.includes(n));
+  const pickFrom = unused.length ? unused : pool;
+  const name = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+  lastLocalNames.unshift(name);
+  lastLocalNames.splice(6);
   const peerInterests = interests.length ? interests.slice(0, 3) : ['Music', 'Travel', 'Coffee'];
   return {
     roomId: '',

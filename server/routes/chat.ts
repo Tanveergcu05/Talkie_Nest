@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { chatRespondRateLimiter, reportRateLimiter } from '../middleware/rateLimit.js';
-import { env } from '../config/env.js';
+import { allowDevAiEcho } from '../config/devBypass.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { validateReportReason } from '../utils/validation.js';
 import * as chatService from '../services/chatService.js';
@@ -10,7 +10,7 @@ const router = Router();
 
 router.post('/report', authMiddleware, reportRateLimiter, async (req, res) => {
   try {
-    const { reportedUserId, chatId } = req.body;
+    const { reportedUserId } = req.body;
     if (!reportedUserId || typeof reportedUserId !== 'string') {
       return res.status(400).json({ error: 'reportedUserId required' });
     }
@@ -18,10 +18,14 @@ router.post('/report', authMiddleware, reportRateLimiter, async (req, res) => {
       return res.status(400).json({ error: 'You cannot report yourself' });
     }
     const reason = validateReportReason(req.body.reason);
+    const chatId = typeof req.body.chatId === 'string' ? req.body.chatId.trim() : '';
+    if (!chatId) {
+      return res.status(400).json({ error: 'chatId required' });
+    }
     await chatService.submitReport(
       req.user!.id,
       reportedUserId,
-      typeof chatId === 'string' ? chatId : null,
+      chatId,
       reason,
     );
     res.json({ ok: true });
@@ -84,7 +88,7 @@ router.get('/blocked/:peerId', authMiddleware, async (req, res) => {
 });
 
 router.post('/respond', authMiddleware, chatRespondRateLimiter, async (req, res) => {
-  if (env.nodeEnv === 'production') {
+  if (!allowDevAiEcho()) {
     return res.status(404).json({ error: 'Not found' });
   }
   try {

@@ -319,6 +319,16 @@ try {
             & $adb -s $id shell am start -n com.talkienest.app/.MainActivity | Out-Null
         }
     }
+
+    # expo run:android opens Metro :8081 even with --no-bundler. That URL is not
+    # running, so relaunch the embedded APK from the home-screen intent instead.
+    Write-Host "Opening embedded TalkieNest (not Metro 8081)..." -ForegroundColor Cyan
+    foreach ($id in $deviceIds) {
+        & $adb -s $id shell am force-stop com.talkienest.app | Out-Null
+        & $adb -s $id shell run-as com.talkienest.app rm -f /data/data/com.talkienest.app/shared_prefs/expo.modules.devlauncher.recentyopenedapps.xml 2>$null | Out-Null
+        & $adb -s $id reverse tcp:3000 tcp:3000 | Out-Null
+        & $adb -s $id shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.talkienest.app/.MainActivity | Out-Null
+    }
 } finally {
     Set-Location $root
 }

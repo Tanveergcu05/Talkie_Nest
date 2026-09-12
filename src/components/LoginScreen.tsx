@@ -30,7 +30,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
       <div className="flex flex-col items-center mt-4">
         {/* Heart icon in soft white circle */}
         <div className="w-18 h-18 bg-white rounded-full flex items-center justify-center shadow-[0_8px_20px_-4px_rgba(239,68,68,0.15)] ring-1 ring-rose-50/50">
-          <Heart className="w-8 h-8 text-[#ff4c62] fill-[#ff4c62] animate-pulse" />
+          <Heart className="w-8 h-8 text-[#e11d48] fill-[#e11d48] animate-pulse" />
         </div>
         
         <h2 className="text-3xl font-bold text-gray-900 mt-4 tracking-tight font-display">
@@ -49,8 +49,8 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
         >
           {/* Full Name Field */}
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-400 font-mono">
-              <User className="w-3.5 h-3.5 text-gray-400" />
+            <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-600 font-mono">
+              <User className="w-3.5 h-3.5 text-gray-600" />
               <span>FULL NAME</span>
             </div>
             
@@ -63,7 +63,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
                   if (error) setError("");
                 }}
                 placeholder="Enter your name"
-                className="w-full h-12 px-5 bg-white border border-gray-200 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ff4c62] focus:ring-1 focus:ring-[#ff4c62]/20 transition-all font-sans"
+                className="w-full h-12 px-5 bg-white border border-gray-200 rounded-full text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#e11d48] focus:ring-1 focus:ring-[#e11d48]/20 transition-all font-sans"
               />
             </div>
             {error && <p className="text-xs text-rose-500 font-medium px-2">{error}</p>}
@@ -72,13 +72,13 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
           {/* Password Field */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-400 font-mono">
-                <Lock className="w-3.5 h-3.5 text-gray-400" />
+              <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-gray-600 font-mono">
+                <Lock className="w-3.5 h-3.5 text-gray-600" />
                 <span>PASSWORD</span>
               </div>
               <button
                 type="button"
-                className="text-[11px] font-bold text-[#ff4c62] hover:underline"
+                className="text-[11px] font-bold text-[#e11d48] hover:underline"
                 onClick={() => alert("Simulation detail: Just write any name to match instantly!")}
               >
                 Forgot?
@@ -91,7 +91,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
-                className="w-full h-12 pl-5 pr-12 bg-white border border-gray-200 rounded-full text-sm text-gray-800 focus:outline-none focus:border-[#ff4c62] transition-all font-sans tracking-widest"
+                className="w-full h-12 pl-5 pr-12 bg-white border border-gray-200 rounded-full text-sm text-gray-800 focus:outline-none focus:border-[#e11d48] transition-all font-sans tracking-widest"
               />
               <button
                 type="button"
@@ -106,7 +106,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
           {/* Action button */}
           <button
             type="submit"
-            className="w-full h-12.5 rounded-full bg-gradient-to-r from-[#ff5e50] to-[#ff4260] text-white font-semibold flex items-center justify-center gap-2 shadow-md shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer mt-2"
+            className="w-full h-12.5 rounded-full bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white font-semibold flex items-center justify-center gap-2 shadow-md shadow-rose-500/10 hover:shadow-rose-500/20 active:scale-[0.98] transition-all cursor-pointer mt-2"
           >
             <span>Login</span>
             <ArrowRight className="w-4 h-4" />
@@ -120,7 +120,7 @@ export default function LoginScreen({ onLogin, onNavigate }: LoginScreenProps) {
           Don't have an account?{" "}
           <button
             onClick={() => onNavigate(AppScreen.SIGNUP)}
-            className="text-[#ff4c62] font-bold hover:underline cursor-pointer"
+            className="text-[#e11d48] font-bold hover:underline cursor-pointer"
           >
             Join Now
           </button>

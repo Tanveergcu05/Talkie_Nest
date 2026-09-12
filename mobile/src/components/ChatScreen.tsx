@@ -47,6 +47,8 @@ import {
   stripSafeZoneNotices,
 } from '../utils/chatConstants';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
+import { COMPANION_BANNER_TEXT } from '../constants/chat';
+import AppNotice from './ui/AppNotice';
 
 import ChatSelectionBar from './chat/ChatSelectionBar';
 import ExtensionPromptModal from './chat/ExtensionPromptModal';
@@ -1121,19 +1123,16 @@ export default function ChatScreen({
         : m
     )));
 
-    if (!isOnline || !isSocketConnected()) {
-      // Keep pending until network returns
-      return;
-    }
-
-    try {
-      await connectSocket();
-      if (roomId) joinRoom(roomId);
-    } catch {
-      return;
+    if (!isSocketConnected()) {
+      try {
+        await connectSocket();
+        if (roomId) joinRoom(roomId);
+      } catch {
+        return;
+      }
     }
     dispatchTextSend(tempId, message.text, message.replyTo);
-  }, [messagingBlocked, blockedByMe, roomId, isAiChat, isOnline, dispatchTextSend]);
+  }, [messagingBlocked, blockedByMe, roomId, isAiChat, dispatchTextSend]);
 
   // When device comes back online — reconnect; socket "connect" handler flushes pending
   useEffect(() => {
@@ -1178,13 +1177,13 @@ export default function ChatScreen({
           : undefined,
       };
       setMessages((prev) => [...prev, pendingMsg]);
-      // Offline: leave pending (banner already shows). Online: send now.
-      if (isOnline && !isSocketConnected()) {
+      // Always try to connect; don't block on NetInfo (LAN / false offline).
+      if (!isSocketConnected()) {
         try {
           await connectSocket();
           if (roomId) joinRoom(roomId);
         } catch {
-          return;
+          // Stay pending — flush when socket reconnects
         }
       }
       dispatchTextSend(
@@ -1218,13 +1217,18 @@ export default function ChatScreen({
         matchedFriend.gender,
       );
       const replyAt = new Date();
-      setMessages((prev) => [...prev, {
-        id: `msg-matched-${Date.now()}`,
-        sender: 'matched',
-        text: replyText,
-        timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        createdAt: replyAt.toISOString(),
-      }]);
+      setMessages((prev) => {
+        const withSeen = prev.map((m) => (
+          m.id === userMsg.id ? { ...m, status: 'seen' as const } : m
+        ));
+        return [...withSeen, {
+          id: `msg-matched-${Date.now()}`,
+          sender: 'matched',
+          text: replyText,
+          timestamp: replyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          createdAt: replyAt.toISOString(),
+        }];
+      });
       setIsEncrypting(false);
       return;
     }
@@ -1363,10 +1367,10 @@ export default function ChatScreen({
     if (reportSubmitting) return;
     setReportSubmitting(true);
     try {
-      if (matchedFriend.id && matchedFriend.chatId) {
+      if (matchedFriend.id && matchedFriend.chatId && !isAiChat) {
         await reportUser(matchedFriend.id, matchedFriend.chatId, reasonLabel);
-      } else if (matchedFriend.id) {
-        await reportUser(matchedFriend.id, '', reasonLabel);
+      } else {
+        throw new Error('You can only report someone from a real chat.');
       }
       setShowReportModal(false);
       showDialog(
@@ -1524,13 +1528,21 @@ export default function ChatScreen({
           showMenu={showMenu}
           theme={chatTheme}
           isVerified={peerVerified}
-          peerOnline={isAiChat ? true : peerOnline}
+          peerOnline={isAiChat ? undefined : peerOnline}
+          isCompanion={isAiChat}
           otherUnreadCount={otherUnreadCount}
           onExit={handleExit}
           onPressUnread={onPressUnread}
           onToggleMenu={() => { setShowMenu((v) => !v); setShowPlusMenu(false); }}
-          onPressName={openFriendProfile}
+          onPressName={isAiChat ? undefined : openFriendProfile}
         />
+        {isAiChat && (
+          <AppNotice
+            message={COMPANION_BANNER_TEXT}
+            variant="info"
+            style={styles.companionNotice}
+          />
+        )}
         {inboxBanner && (
           <TouchableOpacity
             style={styles.inboxBanner}
@@ -1734,7 +1746,7 @@ export default function ChatScreen({
         visible={friendProfileVisible}
         profile={friendProfile}
         loading={friendProfileLoading}
-        peerOnline={isAiChat ? true : peerOnline}
+        peerOnline={isAiChat ? false : peerOnline}
         theme={chatTheme}
         onClose={() => setFriendProfileVisible(false)}
         showBlockActions={!isAiChat && !!matchedFriend.id}
@@ -1765,6 +1777,7 @@ export default function ChatScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  companionNotice: { marginHorizontal: 12, marginTop: 8, marginBottom: 4 },
   messagesWrap: { flex: 1 },
   messages: { flex: 1 },
   messagesContent: { paddingHorizontal: 12, paddingVertical: 8, paddingBottom: 16, flexGrow: 1 },

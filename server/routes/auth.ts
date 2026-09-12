@@ -14,14 +14,17 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
-    if (!fullName) return res.status(400).json({ error: 'fullName is required' });
-    if (!password) return res.status(400).json({ error: 'password is required' });
+    const { fullName, displayName, age, gender, interests, password, customUserId } = req.body ?? {};
+    const name = typeof fullName === 'string' && fullName.trim() ? fullName : displayName;
+    if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'fullName is required' });
+    if (typeof password !== 'string' || !password) return res.status(400).json({ error: 'password is required' });
+    const resolvedAge = age === undefined || age === null || age === '' ? 24 : age;
+    const resolvedInterests = Array.isArray(interests) ? interests : ['Travel', 'Coffee'];
     const result = await authService.registerUser({
-      fullName,
-      age: age || 24,
+      fullName: name,
+      age: resolvedAge,
       gender: gender || 'Non-binary',
-      interests: interests || ['Travel', 'Coffee'],
+      interests: resolvedInterests,
       password,
       customUserId,
     });
@@ -29,7 +32,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
+    const isClientError = /password|talkie id|already taken|must be|required|use only|maximum|interest|age|select/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
@@ -46,6 +49,9 @@ router.post('/login', authRateLimiter, async (req, res) => {
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Login error');
     if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
       return res.status(403).json({ error: msg, restricted: true });
+    }
+    if (msg === authService.LOGIN_LOCKOUT_MESSAGE || /too many failed login/i.test(msg)) {
+      return res.status(429).json({ error: msg, locked: true });
     }
     res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });
   }

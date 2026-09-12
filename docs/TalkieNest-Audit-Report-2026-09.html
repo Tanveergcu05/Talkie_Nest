@@ -1,0 +1,620 @@
+<title>TalkieNest Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f4ef;
+    --surface:#ffffff;
+    --surface-2:#efebe2;
+    --border:#e2ddd0;
+    --text:#211f1a;
+    --text-muted:#6f6a5e;
+    --accent:#33436e;
+    --accent-soft:#e6eaf2;
+    --rose:#e0405a;
+    --sev-critical:#a3241d;
+    --sev-critical-bg:#faeae8;
+    --sev-high:#b3540e;
+    --sev-high-bg:#fbf0e3;
+    --sev-medium:#94660a;
+    --sev-medium-bg:#faf3de;
+    --sev-low:#565248;
+    --sev-low-bg:#efece2;
+    --sev-good:#276b40;
+    --sev-good-bg:#e8f3ea;
+    --shadow: 0 1px 2px rgba(30,25,15,.04), 0 6px 20px -8px rgba(30,25,15,.10);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#15161a;
+      --surface:#1c1d22;
+      --surface-2:#25262c;
+      --border:#33343b;
+      --text:#e9e7e0;
+      --text-muted:#9a978c;
+      --accent:#a9b6d9;
+      --accent-soft:#242a38;
+      --rose:#ef7a8c;
+      --sev-critical:#f2867e;
+      --sev-critical-bg:#3a2220;
+      --sev-high:#f0a765;
+      --sev-high-bg:#3a2b18;
+      --sev-medium:#f0c869;
+      --sev-medium-bg:#39301a;
+      --sev-low:#b7b3a6;
+      --sev-low-bg:#26241d;
+      --sev-good:#7fc998;
+      --sev-good-bg:#1c2c20;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px -10px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#15161a;
+    --surface:#1c1d22;
+    --surface-2:#25262c;
+    --border:#33343b;
+    --text:#e9e7e0;
+    --text-muted:#9a978c;
+    --accent:#a9b6d9;
+    --accent-soft:#242a38;
+    --rose:#ef7a8c;
+    --sev-critical:#f2867e;
+    --sev-critical-bg:#3a2220;
+    --sev-high:#f0a765;
+    --sev-high-bg:#3a2b18;
+    --sev-medium:#f0c869;
+    --sev-medium-bg:#39301a;
+    --sev-low:#b7b3a6;
+    --sev-low-bg:#26241d;
+    --sev-good:#7fc998;
+    --sev-good-bg:#1c2c20;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px -10px rgba(0,0,0,.5);
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:'Inter',system-ui,-apple-system,sans-serif;
+    font-size:16px;line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{
+    font-family:'Source Serif 4',Georgia,serif;
+    font-weight:700;color:var(--text);
+    text-wrap:balance;
+    margin:0 0 .5em;
+  }
+  code, .mono{font-family:'IBM Plex Mono',ui-monospace,monospace;}
+  a{color:var(--accent);}
+  ::selection{background:var(--accent-soft);}
+
+  .layout{display:grid;grid-template-columns:248px minmax(0,780px);gap:56px;max-width:1180px;margin:0 auto;padding:48px 24px 120px;justify-content:center;}
+  @media (max-width:900px){.layout{grid-template-columns:1fr;padding:20px 16px 80px;}}
+
+  /* ---- Sidebar / TOC ---- */
+  nav.toc{position:sticky;top:28px;align-self:start;max-height:calc(100vh - 56px);overflow-y:auto;padding-right:8px;}
+  @media (max-width:900px){
+    nav.toc{position:static;max-height:none;overflow:visible;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:16px;}
+  }
+  .toc-brand{display:flex;align-items:baseline;gap:8px;margin-bottom:22px;}
+  .toc-brand .mark{font-family:'Source Serif 4',serif;font-weight:700;font-size:1.15rem;}
+  .toc-brand .tag{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);border:1px solid var(--border);border-radius:99px;padding:2px 8px;}
+  .toc ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--border);}
+  .toc li{margin:0;}
+  .toc a{
+    display:flex;justify-content:space-between;gap:8px;
+    padding:7px 0 7px 16px;margin-left:-1px;border-left:2px solid transparent;
+    text-decoration:none;color:var(--text-muted);font-size:.86rem;font-weight:500;
+    transition:color .15s, border-color .15s;
+  }
+  .toc a:hover{color:var(--text);}
+  .toc a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600;}
+  .toc a .n{font-family:'IBM Plex Mono';font-size:.72rem;color:var(--text-muted);}
+  .toc-meta{margin-top:24px;padding-top:16px;border-top:1px solid var(--border);font-size:.76rem;color:var(--text-muted);line-height:1.7;}
+
+  main{min-width:0;}
+
+  /* ---- Masthead ---- */
+  .masthead{margin-bottom:56px;}
+  .eyebrow{font-size:.74rem;letter-spacing:.1em;text-transform:uppercase;color:var(--rose);font-weight:600;margin-bottom:14px;}
+  .masthead h1{font-size:2.6rem;line-height:1.08;margin-bottom:14px;}
+  .masthead .dek{font-size:1.08rem;color:var(--text-muted);max-width:60ch;margin-bottom:22px;}
+  .meta-row{display:flex;flex-wrap:wrap;gap:10px;font-size:.8rem;color:var(--text-muted);}
+  .meta-chip{border:1px solid var(--border);border-radius:8px;padding:5px 10px;background:var(--surface);}
+  .meta-chip b{color:var(--text);font-weight:600;}
+
+  section{padding-top:64px;margin-top:-16px;scroll-margin-top:24px;}
+  section:first-of-type{padding-top:0;}
+  .section-head{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;}
+  .section-num{font-family:'IBM Plex Mono';font-size:.8rem;color:var(--rose);font-weight:600;}
+  section > h2{font-size:1.7rem;}
+  .section-intro{color:var(--text-muted);max-width:62ch;margin-bottom:28px;font-size:.98rem;}
+
+  p{max-width:68ch;}
+  ul,ol{padding-left:1.3em;}
+  li{margin-bottom:.4em;}
+
+  /* ---- Verdict box ---- */
+  .verdict{
+    background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--sev-high);
+    border-radius:10px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:8px;
+  }
+  .verdict .label{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sev-high);font-weight:700;margin-bottom:6px;}
+  .verdict p{margin:0;max-width:none;}
+
+  /* ---- Stat row ---- */
+  .stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:24px 0 32px;}
+  .stat{background:var(--surface);padding:16px 14px;text-align:left;}
+  .stat .num{font-family:'IBM Plex Mono';font-size:1.7rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;}
+  .stat .lbl{font-size:.72rem;color:var(--text-muted);margin-top:6px;text-transform:uppercase;letter-spacing:.05em;}
+  .stat.critical .num{color:var(--sev-critical);}
+  .stat.high .num{color:var(--sev-high);}
+  .stat.medium .num{color:var(--sev-medium);}
+  .stat.low .num{color:var(--sev-low);}
+  .stat.good .num{color:var(--sev-good);}
+
+  /* ---- SWOT grid ---- */
+  .swot{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media (max-width:640px){.swot{grid-template-columns:1fr;}}
+  .swot-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;box-shadow:var(--shadow);}
+  .swot-card h3{font-size:1.05rem;display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+  .swot-card h3 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+  .swot-card.s .dot{background:var(--sev-good);} .swot-card.s{border-top:3px solid var(--sev-good);}
+  .swot-card.w .dot{background:var(--sev-high);} .swot-card.w{border-top:3px solid var(--sev-high);}
+  .swot-card.o .dot{background:var(--accent);} .swot-card.o{border-top:3px solid var(--accent);}
+  .swot-card.t .dot{background:var(--sev-critical);} .swot-card.t{border-top:3px solid var(--sev-critical);}
+  .swot-card ul{margin:0;padding-left:1.1em;font-size:.88rem;}
+  .swot-card li{margin-bottom:.55em;}
+  .swot-card li b{font-weight:600;}
+
+  /* ---- Tables ---- */
+  .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px;margin:20px 0;box-shadow:var(--shadow);}
+  table{width:100%;border-collapse:collapse;font-size:.87rem;background:var(--surface);}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:top;}
+  th{background:var(--surface-2);font-weight:600;font-size:.76rem;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);}
+  tr:last-child td{border-bottom:none;}
+  td.mono{font-size:.8rem;}
+
+  .pill{display:inline-block;font-size:.68rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 8px;border-radius:99px;white-space:nowrap;}
+  .pill.crit{color:var(--sev-critical);background:var(--sev-critical-bg);}
+  .pill.high{color:var(--sev-high);background:var(--sev-high-bg);}
+  .pill.med{color:var(--sev-medium);background:var(--sev-medium-bg);}
+  .pill.low{color:var(--sev-low);background:var(--sev-low-bg);}
+  .pill.good{color:var(--sev-good);background:var(--sev-good-bg);}
+  .pill.done{color:var(--sev-good);background:var(--sev-good-bg);}
+  .pill.pending{color:var(--sev-medium);background:var(--sev-medium-bg);}
+  .pill.blocked{color:var(--sev-high);background:var(--sev-high-bg);}
+
+  /* ---- Finding cards ---- */
+  .finding{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:12px;box-shadow:var(--shadow);}
+  .finding-head{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;}
+  .finding-head .fid{font-family:'IBM Plex Mono';font-size:.74rem;color:var(--text-muted);}
+  .finding-title{font-weight:600;font-size:.96rem;margin:0 0 6px;}
+  .finding p{margin:0 0 6px;font-size:.89rem;color:var(--text);max-width:none;}
+  .finding .file{font-family:'IBM Plex Mono';font-size:.76rem;color:var(--text-muted);background:var(--surface-2);padding:1px 7px;border-radius:5px;}
+  .finding .fix{font-size:.85rem;color:var(--text-muted);border-top:1px dashed var(--border);margin-top:8px;padding-top:8px;}
+  .finding .fix b{color:var(--text);}
+
+  /* ---- Roadmap ---- */
+  .roadmap{list-style:none;padding:0;margin:0;counter-reset:step;}
+  .roadmap li{counter-increment:step;position:relative;padding:14px 0 14px 44px;border-bottom:1px solid var(--border);}
+  .roadmap li:last-child{border-bottom:none;}
+  .roadmap li::before{content:counter(step);position:absolute;left:0;top:14px;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-family:'IBM Plex Mono';font-weight:600;font-size:.8rem;display:flex;align-items:center;justify-content:center;}
+  .roadmap .r-title{font-weight:600;margin-bottom:3px;}
+  .roadmap .r-why{font-size:.86rem;color:var(--text-muted);max-width:64ch;}
+
+  blockquote{margin:16px 0;padding:12px 16px;border-left:3px solid var(--border);background:var(--surface-2);border-radius:0 8px 8px 0;font-size:.88rem;color:var(--text-muted);}
+
+  footer{margin-top:72px;padding-top:24px;border-top:1px solid var(--border);font-size:.8rem;color:var(--text-muted);}
+
+  h4{font-family:'Inter';font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin:28px 0 10px;font-weight:700;}
+</style>
+
+<div class="layout">
+  <nav class="toc" aria-label="Table of contents">
+    <div class="toc-brand"><span class="mark">TalkieNest</span><span class="tag">Audit</span></div>
+    <ol>
+      <li><a href="#summary"><span>Executive summary</span><span class="n">01</span></a></li>
+      <li><a href="#swot"><span>SWOT analysis</span><span class="n">02</span></a></li>
+      <li><a href="#completion"><span>Completion status</span><span class="n">03</span></a></li>
+      <li><a href="#security"><span>Security audit</span><span class="n">04</span></a></li>
+      <li><a href="#qa"><span>QA analysis</span><span class="n">05</span></a></li>
+      <li><a href="#uiux"><span>UI/UX review</span><span class="n">06</span></a></li>
+      <li><a href="#roadmap"><span>Pre-launch roadmap</span><span class="n">07</span></a></li>
+    </ol>
+    <div class="toc-meta">
+      Reviewed 2026-09-10<br>
+      ~30,460 LOC · server + web + mobile<br>
+      Static code review — no live pentest
+    </div>
+  </nav>
+
+  <main>
+    <div class="masthead">
+      <div class="eyebrow">Independent code &amp; product audit</div>
+      <h1>TalkieNest: where the app actually stands</h1>
+      <p class="dek">A full read of the codebase — backend, web prototype, and the Expo mobile client — against its own production-readiness claims. Three angles: is it secure, does it work correctly, and does it feel good to use.</p>
+      <div class="meta-row">
+        <span class="meta-chip"><b>29</b> test files</span>
+        <span class="meta-chip"><b>1</b> commit in this checkout</span>
+        <span class="meta-chip">Backend: Express 4 · Socket.io 4 · Postgres 16 · Redis 7</span>
+        <span class="meta-chip">Client: Expo RN (primary) + Vite/React (prototype)</span>
+      </div>
+    </div>
+
+    <!-- ============ SUMMARY ============ -->
+    <section id="summary">
+      <div class="section-head"><span class="section-num">01</span><h2>Executive summary</h2></div>
+      <div class="verdict">
+        <div class="label">Verdict — not yet, for two fixable reasons</div>
+        <p>TalkieNest's own docs call the code "95% ready" with launch blocked only on hosting, domain, and store fees. That's true for infrastructure, but this audit found two things the team's QA process never tested for: a class of unwrapped route handlers that can <b>crash the entire server process</b> on an ordinary database hiccup, and a <b>real-money coin economy with no transaction locking</b> outside the one purchase-verification path that was built correctly. Neither is expensive to fix — both follow a pattern already proven elsewhere in this same codebase — but both should be closed before any paying user touches the app, not filed as post-launch polish.</p>
+      </div>
+      <p style="margin-top:18px">Everything else is in good shape for a pre-revenue app of this size: password hashing, SQL parameterization, socket authorization, and platform purchase verification are all implemented correctly, the deploy tooling is unusually mature for the project's stage, and the mobile app's core "stranger chat under a timer" decision moment is genuinely well designed. The gaps are specific and closeable, not structural.</p>
+    </section>
+
+    <!-- ============ SWOT ============ -->
+    <section id="swot">
+      <div class="section-head"><span class="section-num">02</span><h2>SWOT analysis</h2></div>
+      <p class="section-intro">Synthesized from the architecture, the security/QA/UX findings below, and the team's own status docs.</p>
+      <div class="swot">
+        <div class="swot-card s">
+          <h3><span class="dot"></span>Strengths</h3>
+          <ul>
+            <li><b>Correct security fundamentals where it counts most</b> — scrypt password hashing, parameterized SQL everywhere, Socket.io JWT auth with per-event participant checks, server-side platform purchase verification with idempotency locking.</li>
+            <li><b>Unusually mature ship tooling</b> for the project's stage — a 12-phase verified gate (<code>verify:ship</code> → <code>verify:deploy</code>), CI boot smoke tests, and scripts that block committing secrets or `.env.production`.</li>
+            <li><b>The core product moment works well on mobile</b> — the 90s-timer → mutual Agree/Skip flow has real state, graduated urgency, and honest copy.</li>
+            <li>Horizontal scaling (Socket.io Redis adapter) is already implemented, not just planned.</li>
+          </ul>
+        </div>
+        <div class="swot-card w">
+          <h3><span class="dot"></span>Weaknesses</h3>
+          <ul>
+            <li><b>Error handling is inconsistent by module</b> — most of <code>coins.ts</code> and <code>admin.ts</code> can crash the process; <code>auth.ts</code>/<code>chat.ts</code> mostly can't.</li>
+            <li><b>Coin economy race conditions</b> outside the one function (purchase verification) that does locking right.</li>
+            <li><b>Zero test coverage of the actual gameplay loop</b> — matching, the timer, and the decision socket events have no automated tests at all.</li>
+            <li>Two message actions (delete-for-everyone, view-once) skip ownership checks.</li>
+            <li>Web prototype sends mixed signals — bilingual inconsistency, native <code>alert()</code> dialogs, a privacy claim ("no screenshots") that isn't actually true on web.</li>
+          </ul>
+        </div>
+        <div class="swot-card o">
+          <h3><span class="dot"></span>Opportunities</h3>
+          <ul>
+            <li>The five broken coin functions can reuse the exact transaction+lock pattern already working in <code>verifyAndCreditPurchase</code> — this is a known fix, not R&amp;D.</li>
+            <li>Mobile-only investment is already the right call — web is correctly scoped as prototype/admin, so UX effort doesn't need to be split.</li>
+            <li>Redis adapter being done means multi-instance scaling is close to a config flip once hosting exists.</li>
+            <li>Contrast/copy fixes flagged below are cheap and would visibly lift store-listing screenshots.</li>
+          </ul>
+        </div>
+        <div class="swot-card t">
+          <h3><span class="dot"></span>Threats</h3>
+          <ul>
+            <li><b>"Code complete" is overstated</b> for the exact surfaces (matching, economy) that touch real users and real money — none of this was on the team's own QA radar.</li>
+            <li>One misconfigured <code>NODE_ENV</code> silently re-enables four separate dev bypasses at once (free coins, forged purchases, OTP skip).</li>
+            <li>Shared single <code>ADMIN_KEY</code> with no RBAC is a single-credential blast radius for the whole admin surface.</li>
+            <li>No per-account login lockout, paired with a capped 8–12 char alphanumeric password policy, narrows brute-force cost.</li>
+            <li>Launching an IAP economy with unlocked double-spend paths is a fraud/chargeback risk if found by users before it's found internally.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ COMPLETION ============ -->
+    <section id="completion">
+      <div class="section-head"><span class="section-num">03</span><h2>Completion status</h2></div>
+      <p class="section-intro">Cross-checked against <code>docs/PRODUCTION-READINESS.md</code> and <code>docs/REMAINING-WORK-REPORT.md</code>, verifying claims against the actual code rather than taking the docs at face value.</p>
+
+      <h4>Feature matrix</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Area</th><th>Docs claim</th><th>Verified</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>Auth (register/login/JWT)</td><td><span class="pill done">Done</span></td><td>Confirmed</td><td>Correct hashing; login-by-name has an account-lockout bug (see Security H3)</td></tr>
+            <tr><td>Match queue + AI fallback</td><td><span class="pill done">Done</span></td><td>Confirmed, untested</td><td>Code exists and reads soundly; <b>zero automated tests</b></td></tr>
+            <tr><td>Chat + 90s timer + Agree/Skip</td><td><span class="pill done">Done</span></td><td>Confirmed, untested</td><td>Core loop; no test coverage of timer/decision events</td></tr>
+            <tr><td>Coins economy</td><td><span class="pill done">Done</span></td><td>Partially correct</td><td>Purchases verified correctly; balance mutations elsewhere are race-prone</td></tr>
+            <tr><td>Android Play Billing</td><td><span class="pill done">Done</span></td><td>Confirmed + tested</td><td>Needs Play Console account to go live</td></tr>
+            <tr><td>iOS App Store billing</td><td><span class="pill done">Done</span></td><td>Confirmed</td><td>Needs Apple Developer account ($99/yr); signature not verified (Security M5)</td></tr>
+            <tr><td>Push notifications</td><td><span class="pill done">Done</span></td><td>Code present</td><td>Needs Firebase + EAS project ID</td></tr>
+            <tr><td>Admin dashboard</td><td><span class="pill done">Done</span></td><td>Confirmed</td><td>Shared single admin key, no RBAC (known, accepted risk)</td></tr>
+            <tr><td>Account deletion + legal</td><td><span class="pill done">Done</span></td><td>Confirmed</td><td>Needs public HTTPS URL</td></tr>
+            <tr><td>Deploy/CI/Docker tooling</td><td><span class="pill done">Done</span></td><td>Confirmed, extensive</td><td>12-phase gate system, unusually thorough</td></tr>
+            <tr><td>Web prototype (<code>src/</code>)</td><td>Mock-data demo</td><td>Confirmed — mostly</td><td>One live fetch to <code>/api/chat/respond</code> is wired but always fails silently (no auth header)</td></tr>
+            <tr><td>Process reliability under failure</td><td>Not addressed</td><td><span class="pill blocked">Gap found</span></td><td>Unwrapped routes can crash the whole process — see QA §1</td></tr>
+            <tr><td>Concurrency / idempotency testing</td><td>Not addressed</td><td><span class="pill blocked">Gap found</span></td><td>Never appears in any team QA doc</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>What's actually blocking launch</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Blocker</th><th>Type</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr><td>Domain + HTTPS + VPS hosting</td><td>Infrastructure</td><td class="mono">~$15–27 first month</td></tr>
+            <tr><td>Google Play Console</td><td>Store account</td><td class="mono">$25 one-time</td></tr>
+            <tr><td>Apple Developer Program (iOS only)</td><td>Store account</td><td class="mono">$99/year</td></tr>
+            <tr><td>Firebase + EAS project setup</td><td>Free account setup</td><td class="mono">$0</td></tr>
+            <tr><td>Unwrapped route handlers (process crashes)</td><td><b>Code fix — new finding</b></td><td class="mono">~1–2 days</td></tr>
+            <tr><td>Coin economy transaction locking</td><td><b>Code fix — new finding</b></td><td class="mono">~1–2 days</td></tr>
+            <tr><td>Message-authorization checks</td><td><b>Code fix — new finding</b></td><td class="mono">~2–3 hours</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The account/hosting/store-fee blockers match what the team's own docs describe. The three code-fix rows are this audit's addition — none currently appear in <code>docs/REMAINING-WORK-REPORT.md</code>, and all three are cheap relative to the risk they carry into a live, paying user base.</p>
+    </section>
+
+    <!-- ============ SECURITY ============ -->
+    <section id="security">
+      <div class="section-head"><span class="section-num">04</span><h2>Security audit</h2></div>
+      <p class="section-intro">Full read of auth, session/OTP handling, authorization, payments, sockets, and secrets handling. Every finding below is confirmed by reading the code at the cited line — nothing here is speculative.</p>
+
+      <div class="stat-row">
+        <div class="stat critical"><div class="num">0</div><div class="lbl">Critical</div></div>
+        <div class="stat high"><div class="num">3</div><div class="lbl">High</div></div>
+        <div class="stat medium"><div class="num">6</div><div class="lbl">Medium</div></div>
+        <div class="stat low"><div class="num">6</div><div class="lbl">Low / info</div></div>
+      </div>
+
+      <h4>High</h4>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill high">High</span><span class="fid">H1</span></div>
+        <p class="finding-title">OTP codes leak into API responses and stdout logs when SMS isn't configured — even in production</p>
+        <p>When Twilio env vars are missing, <code>deliverTwilioOtp</code> falls back to logging the raw code via <code>console.info</code> and returns it as <code>devCode</code> in the API response — gated on <code>channel === 'dev'</code>, not on <code>NODE_ENV</code>. Unlike the parallel Firebase path, there's no hard production guard.</p>
+        <span class="file">server/services/otpService.ts:106-107, 199-206, 235-242</span>
+        <div class="fix"><b>Fix:</b> throw in production when Twilio isn't configured (mirror the Firebase guard); never include <code>devCode</code> when <code>NODE_ENV === 'production'</code>.</div>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill high">High</span><span class="fid">H2</span></div>
+        <p class="finding-title">"Delete for everyone" has no sender/participant check</p>
+        <p>Any authenticated user who obtains a message UUID can permanently redact that message for everyone, whether or not they sent it or are even in that chat. IDs are UUIDs (not guessable), but the missing authorization check is real regardless.</p>
+        <span class="file">server/services/chatService.ts:227-245</span>
+        <div class="fix"><b>Fix:</b> require <code>sender_id = caller</code> (and/or chat participancy) before the update.</div>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill high">High</span><span class="fid">H3</span></div>
+        <p class="finding-title">Non-unique display name enables account lockout</p>
+        <p>Registration never checks for a duplicate <code>display_name</code>; login resolves by name and picks the newest row. An attacker can register a victim's exact display name and permanently lock them out of login from then on — a free, unauthenticated denial-of-service against any known name.</p>
+        <span class="file">server/services/authService.ts:105-172 · migrations/001_initial.sql:6</span>
+        <div class="fix"><b>Fix:</b> add a <code>UNIQUE</code> constraint on <code>display_name</code>, or require login by the already-unique Talkie ID.</div>
+      </div>
+
+      <h4>Medium</h4>
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span><span class="fid">M1</span></div>
+        <p class="finding-title"><code>Math.random()</code> used to generate OTP codes</p>
+        <p>Not a CSPRNG (CWE-338). Practical prediction is hard, but it's the wrong primitive for a security token.</p>
+        <span class="file">server/services/otpService.ts:72-74</span>
+        <div class="fix"><b>Fix:</b> use <code>crypto.randomInt(100000, 1000000)</code>.</div>
+      </div>
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span><span class="fid">M2</span></div>
+        <p class="finding-title">View-once read receipt has no participant check</p>
+        <p>Any authenticated user can pass an arbitrary message ID and prematurely destroy that message's view-once state, without being a participant in the chat.</p>
+        <span class="file">server/services/chatService.ts:247-253</span>
+      </div>
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span><span class="fid">M3</span></div>
+        <p class="finding-title">A single <code>NODE_ENV</code> flag gates four separate dev bypasses</p>
+        <p>Free coins (<code>/coins/load</code>), forged purchase tokens, OTP-less verification, and the AI echo endpoint all reactivate together if any environment fails to set <code>NODE_ENV=production</code>.</p>
+        <span class="file">routes/coins.ts:146 · services/coinService.ts:182-185 · services/otpService.ts:339</span>
+        <div class="fix"><b>Fix:</b> gate on a separate explicit flag so one misconfiguration can't cascade.</div>
+      </div>
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span><span class="fid">M4</span></div>
+        <p class="finding-title">No per-account lockout; password space is capped</p>
+        <p>Only a 60/min-per-IP limit protects login — no failed-attempt backoff per account. Passwords are capped at 8–12 alphanumeric characters, reducing brute-force cost further.</p>
+        <span class="file">middleware/rateLimit.ts:15 · utils/passwordPolicy.ts</span>
+      </div>
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span><span class="fid">M5</span></div>
+        <p class="finding-title">Apple purchase JWS is decoded without signature verification</p>
+        <p>Both the client-supplied token and Apple's own API response are base64-decoded with no cert-chain check — the crediting decision relies entirely on outbound TLS trust rather than an independent signature check.</p>
+        <span class="file">server/services/appleBillingService.ts:83-97, 172-177</span>
+      </div>
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span><span class="fid">M6</span></div>
+        <p class="finding-title">Welcome-bonus unlock can be triggered directly</p>
+        <p>Intended to unlock only after a real chat "continue," but the endpoint doesn't check server-side that this happened — any user can call it and claim the one-time 1,000-coin bonus immediately.</p>
+        <span class="file">routes/coins.ts:102-106 · services/coinService.ts:66-76</span>
+      </div>
+
+      <h4>Low / informational</h4>
+      <div class="finding">
+        <p><b>L1</b> — JWT verification doesn't pin <code>algorithms: ['HS256']</code> explicitly. Not exploitable today; cheap defense-in-depth. <span class="file">middleware/auth.ts:24-30</span></p>
+        <p><b>L2</b> — CORS reflects any origin outside production (expected in dev; production is correctly locked down). <span class="file">server/index.ts</span></p>
+        <p><b>L3</b> — Mobile briefly caches a plaintext password in SecureStore pending confirmation; low risk (OS keychain-backed) but avoidable. <span class="file">mobile/src/services/credentialsSaveStorage.ts:44-46</span></p>
+        <p><b>L4</b> — Media uploads validated by string prefix/length only, not real content sniffing; no unsafe render sink found in this pass. <span class="file">server/utils/mediaValidation.ts:16-32</span></p>
+        <p><b>L5</b> — Admin key minimum length (16) is shorter than JWT secret's (32); not practically brute-forceable given rate limiting, but worth matching. <span class="file">server/config/env.ts:83-84</span></p>
+        <p><b>L6</b> — No secrets found committed to git history; only <code>.example</code> placeholder files are tracked.</p>
+      </div>
+
+      <h4>Verified sound — no finding</h4>
+      <p style="max-width:none">scrypt password hashing with per-password salt + timing-safe compare · admin routes gated by timing-safe key comparison · all SQL parameterized, no injection found · Socket.io connection-level JWT auth plus per-event participant/block checks · Firebase ID token verification via the SDK · platform purchase receipts verified server-side with duplicate-transaction locking · startup refuses to boot on weak secrets or missing Postgres/Redis in production · logging redaction covers tokens/passwords broadly · no <code>eval</code>, no shell exec, no disabled TLS checks, no wildcard-CORS-with-credentials anywhere in <code>server/</code>.</p>
+    </section>
+
+    <!-- ============ QA ============ -->
+    <section id="qa">
+      <div class="section-head"><span class="section-num">05</span><h2>QA analysis</h2></div>
+      <p class="section-intro">Correctness, reliability, and test-coverage assessment — not security. <code>npm test</code> could not be executed in this pass (<code>node_modules</code> not installed in the checkout); findings below come from direct code reading, cross-checked against the team's own claim of "109 tests passing."</p>
+
+      <div class="stat-row">
+        <div class="stat critical"><div class="num">1</div><div class="lbl">Critical</div></div>
+        <div class="stat high"><div class="num">1</div><div class="lbl">High</div></div>
+        <div class="stat medium"><div class="num">2</div><div class="lbl">Medium</div></div>
+        <div class="stat low"><div class="num">2</div><div class="lbl">Low</div></div>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill crit">Critical</span></div>
+        <p class="finding-title">Unwrapped route handlers can crash the entire server process</p>
+        <p>9 of 11 routes in <code>coins.ts</code> and 19 of 20 in <code>admin.ts</code> are bare <code>async (req,res)</code> handlers with no <code>try/catch</code>, and there's no global <code>unhandledRejection</code> handler in <code>server/index.ts</code>. Express 4 never forwards a rejected promise to the error middleware on its own — it becomes an unhandled rejection, which terminates the Node process by default on modern Node. A single transient DB or Redis blip on, say, <code>GET /coins/balance</code> takes down every connected user, not just that request. <code>auth.ts</code>/<code>chat.ts</code>/<code>match.ts</code> mostly wrap correctly by contrast — this is an inconsistency, not a universal gap.</p>
+        <span class="file">server/routes/coins.ts, admin.ts, appConfig.ts</span>
+        <div class="fix"><b>Fix:</b> wrap every handler (or adopt <code>express-async-errors</code>) and add a top-level <code>process.on('unhandledRejection', …)</code> as a last-resort net.</div>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill high">High</span></div>
+        <p class="finding-title">Coin balance mutations are non-atomic — double-spend/double-credit races</p>
+        <p>Every balance-changing function except purchase verification is a read-balance-then-write with no transaction or row lock: <code>deductCoins</code>, <code>transferGift</code>, <code>claimDailyReward</code>, <code>claimAdReward</code>, <code>claimWelcomeBonus</code>. Two rapid-fire requests — a double-tap, or a mobile client retrying a timed-out call — can both read a sufficient balance before either writes, taking a balance negative or granting a reward twice. <code>verifyAndCreditPurchase</code> is the one function that does this right, with <code>BEGIN</code>/<code>SELECT … FOR UPDATE</code>/<code>COMMIT</code> and a DB unique constraint — the fix pattern already exists in-house.</p>
+        <span class="file">server/services/coinService.ts:283-301, 319-442, 444-469</span>
+        <div class="fix"><b>Fix:</b> apply the same transaction + row-lock pattern from <code>verifyAndCreditPurchase</code> (lines 169-281) to the other five functions.</div>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span></div>
+        <p class="finding-title">90-second timer expiry races against an in-flight message send</p>
+        <p>The room timer's <code>setInterval</code> wipes the chat the instant it hits zero, with no coordination against a <code>send_message</code> handler that already read the chat and is about to insert. No lock ties timer expiry to message writes.</p>
+        <span class="file">server/sockets/index.ts:116-139</span>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill med">Medium</span></div>
+        <p class="finding-title">Error classification by regex can hide real server bugs</p>
+        <p><code>isLikelyClientError</code> classifies status purely by matching common English words in the error <i>message</i>. A genuine server bug whose message happens to contain "invalid" or "required" gets silently downgraded to a 400 — not logged as an error, not sent to Sentry.</p>
+        <span class="file">server/middleware/errors.ts:12-13, 28-45</span>
+      </div>
+
+      <div class="finding">
+        <div class="finding-head"><span class="pill low">Low</span></div>
+        <p class="finding-title">Concurrent duplicate purchase submissions surface as a client-visible error</p>
+        <p>The one place with locking still has a narrow gap: two truly simultaneous identical purchase retries can both pass the pre-transaction existence check, and the second fails on the DB unique constraint instead of being caught and treated as "already applied." Self-heals on the client's natural retry, but is inconsistent with the function's own "duplicate: true, no error" contract.</p>
+        <span class="file">server/services/coinService.ts:196-224</span>
+      </div>
+
+      <h4>Test coverage map</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Module</th><th>Covered?</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">matchService.ts</td><td><span class="pill blocked">None</span></td><td>Queueing, cooldowns, AI fallback — entirely untested</td></tr>
+            <tr><td class="mono">sockets/index.ts</td><td><span class="pill blocked">None</span></td><td>The actual gameplay loop — timer, decision, messages, gifts — zero tests</td></tr>
+            <tr><td class="mono">chatService.ts</td><td><span class="pill pending">Partial</span></td><td>Only report/participant checks covered; decision/wipe/save logic isn't</td></tr>
+            <tr><td class="mono">coinService.ts</td><td><span class="pill pending">Partial</span></td><td>Purchase verification well tested; deduct/gift/claim paths have no tests — and no concurrency tests exist anywhere in the suite</td></tr>
+            <tr><td class="mono">appleBillingService.ts / playBillingService.ts</td><td><span class="pill done">Yes</span></td><td>Reasonable coverage</td></tr>
+            <tr><td class="mono">authService.ts, adminService.ts, pushService.ts</td><td><span class="pill done">Yes</span></td><td>Reasonable direct coverage</td></tr>
+            <tr><td class="mono">Routes: match.ts, chat.ts, admin.ts</td><td><span class="pill blocked">None</span></td><td>No dedicated route-level test files</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Every automated test in this codebase sits on auth, billing, or admin infrastructure. The two things that make TalkieNest the product it is — the match/timer/decision loop and the coin economy's everyday mutations — have essentially no automated coverage, which is exactly where this audit found its Critical and High findings.</p>
+
+      <h4>Other notes</h4>
+      <ul>
+        <li>Disconnect-mid-chat and simultaneous skip/skip are handled gracefully — re-fetch-after-write logic treats "chat already gone" as a normal outcome. No bug found there.</li>
+        <li>Socket handlers are uniformly wrapped in <code>safeSocketHandler</code> — the one place error handling is solid and consistent, unlike the HTTP routes above.</li>
+        <li>The web prototype's <code>ChatScreen.tsx:156</code> does call a real, authenticated backend endpoint (<code>/api/chat/respond</code>) — but sends no token, so it 401s and silently falls back to canned text every time. Cosmetically fine, but it's a dead wire, not a clean mock.</li>
+      </ul>
+    </section>
+
+    <!-- ============ UI/UX ============ -->
+    <section id="uiux">
+      <div class="section-head"><span class="section-num">06</span><h2>UI/UX review</h2></div>
+      <p class="section-intro">Read of every screen in both codebases — the Vite/React web prototype and the Expo mobile app, the actual primary client — with contrast ratios computed from the theme's own hex values.</p>
+
+      <h4>What's working</h4>
+      <ul>
+        <li><b>The Agree/Skip decision moment is genuinely well engineered on mobile.</b> A real mutual-consent state machine (<code>idle → waiting_peer → peer_asked</code>) with plain-language copy, and an in-theme modal at timer expiry instead of a jarring native alert.</li>
+        <li><b>Timer urgency is graduated, not flat</b> — the countdown only switches to its red "urgent" state in the final 15 seconds, foreshadowing the decision moment rather than alarming from the start.</li>
+        <li><b>Signup has real validation UX</b> — inline errors, password-strength color feedback, a properly labeled 18+ checkbox, and a login-error mapper that catches a specific known confusion (display name vs. Talkie ID) and rewrites it into an actionable message.</li>
+        <li><b>The numeric-content filter on mobile is precise</b>, flagging phone-number-shaped digit runs rather than blocking any digit — "see you at 5" goes through fine.</li>
+        <li>Empty and loading states point to a next action ("No chats yet — Find someone now") rather than sitting blank, and the searching screen shows a live online count plus tappable previews instead of a bare spinner.</li>
+        <li><code>docs/USER-FLOWS.md</code> accurately reflects what mobile actually implements — a well-maintained spec, unlike the web prototype.</li>
+      </ul>
+
+      <h4>What needs attention</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Issue</th><th>Where</th><th>Impact</th></tr></thead>
+          <tbody>
+            <tr><td>Primary brand color (<code>#ff4c62</code>) fails WCAG AA text contrast (~3.25:1 on white)</td><td>Every primary CTA, both codebases</td><td>Accessibility — affects every screen</td></tr>
+            <tr><td><code>textLight</code> (~2.54:1) used for real instructional copy, not just placeholders</td><td class="mono">AuthScreens.tsx</td><td>Signup form hints are hard to read</td></tr>
+            <tr><td>Logout modal switches to a dark theme and mixes English/Roman-Urdu mid-sentence</td><td class="mono">ExploreScreen.tsx:486-534</td><td>Reads as an unfinished, pasted-in component</td></tr>
+            <tr><td>Blanket digit filter blocks any number with alarmist "Security Alert" copy</td><td class="mono">ChatScreen.tsx:129-134 (web)</td><td>False positives on ordinary sentences ("I'm 24")</td></tr>
+            <tr><td>Native <code>alert()</code>/<code>confirm()</code> used for timer expiry and delete</td><td class="mono">ChatScreen.tsx:81, 213 (web)</td><td>Breaks the app's own "designed, ephemeral" feel</td></tr>
+            <tr><td>Web's Agree action claims mutual consent after only one tap</td><td class="mono">ChatScreen.tsx:196-205 (web)</td><td>Misrepresents the real (mobile) mechanic</td></tr>
+            <tr><td>"No screenshots allowed" shown on web, where nothing enforces it</td><td class="mono">ChatScreen.tsx:736 (web)</td><td>False privacy claim — mobile's equivalent claim is true</td></tr>
+            <tr><td>Near-zero <code>alt</code>/<code>aria-*</code> coverage on web (1 alt tag across 7 components)</td><td>Web prototype</td><td>Screen-reader users get unlabeled icon buttons throughout</td></tr>
+            <tr><td>Decision-button labels drift across surfaces: "AGREE TO CONTINUE" / "CONTINUE" / "Agree (Safe Zone)"</td><td>Web vs. mobile vs. product docs</td><td>Terminology inconsistency for the app's core action</td></tr>
+            <tr><td>"SEARCHING FOR FRIENS" — typo in large tracked-out type</td><td class="mono">SearchingScreen.tsx:37 (web)</td><td>Cosmetic, but prominent</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <blockquote>Framing note: <code>src/</code> is a documented, non-wired mock — several items above (fabricated stats, native dialogs) are lower priority than they'd be in a shipping surface. They're listed because a few of them (contrast, the false mutual-agreement copy, the false "no screenshots" claim) are copy/design decisions worth fixing even in a prototype meant to represent the product's intended feel.</blockquote>
+
+      <h4>Prioritized recommendations</h4>
+      <ol>
+        <li>Introduce a darker <code>primaryText</code> token variant (or bump CTA label weight/size past the large-text threshold) to clear WCAG AA — one token change cascades across most buttons in both apps.</li>
+        <li>Reserve <code>textLight</code> for true placeholders; switch form-guidance copy to <code>textGray</code> (~4.83:1), which already exists in the palette.</li>
+        <li>Rewrite the web logout modal to match the app's light theme and commit to one language.</li>
+        <li>Replace the web's blanket digit filter with mobile's phone-number heuristic, or soften the copy to match the actual risk.</li>
+        <li>Remove native <code>alert()</code>/<code>confirm()</code> from the web chat screen; reuse the in-theme modal pattern mobile already has.</li>
+        <li>Pick one label pair for the core decision ("Continue"/"Skip") and make it consistent everywhere, including the product docs.</li>
+        <li>Add accessible names to icon-only controls — close, menu, and password-visibility buttons on web; the chat header's menu trigger on mobile.</li>
+        <li>Fix the "FRIENS" typo and drop the unenforceable "no screenshots" line from the web modal.</li>
+      </ol>
+    </section>
+
+    <!-- ============ ROADMAP ============ -->
+    <section id="roadmap">
+      <div class="section-head"><span class="section-num">07</span><h2>Pre-launch roadmap</h2></div>
+      <p class="section-intro">The highest-leverage items across all three audits, ordered by what should happen before real users and real money touch the app.</p>
+      <ol class="roadmap">
+        <li>
+          <div class="r-title">Wrap every route handler; add a process-level safety net</div>
+          <div class="r-why">Closes the one finding that can take the whole app down for every user from a single DB hiccup. ~1–2 days.</div>
+        </li>
+        <li>
+          <div class="r-title">Apply transaction + row-lock to the five unsafe coin functions</div>
+          <div class="r-why">Reuse the pattern already working in <code>verifyAndCreditPurchase</code>. Closes the economy's double-spend exposure before any real-money IAP goes live.</div>
+        </li>
+        <li>
+          <div class="r-title">Add ownership checks to delete-for-everyone and view-once-read</div>
+          <div class="r-why">Small, contained fix — a couple of hours — for a real broken-access-control gap.</div>
+        </li>
+        <li>
+          <div class="r-title">Enforce unique display names; gate the OTP dev-fallback strictly on <code>NODE_ENV</code></div>
+          <div class="r-why">Removes an easy account-lockout griefing vector and a credential-leak path that only the Firebase branch currently guards against.</div>
+        </li>
+        <li>
+          <div class="r-title">Write tests for <code>matchService.ts</code> and the socket decision/timer path</div>
+          <div class="r-why">This is the product's core loop and currently has zero coverage — the single biggest gap between "109 tests passing" and actual confidence.</div>
+        </li>
+        <li>
+          <div class="r-title">Fix brand-color text contrast and the instructional-text color token</div>
+          <div class="r-why">Cheap, cascades everywhere, and matters before store-listing screenshots are taken.</div>
+        </li>
+        <li>
+          <div class="r-title">Then proceed with the team's existing launch checklist</div>
+          <div class="r-why">Domain, VPS, Play Console, Firebase/EAS setup — all already well-documented in <code>docs/REMAINING-WORK-REPORT.md</code> and unaffected by the above.</div>
+        </li>
+      </ol>
+    </section>
+
+    <footer>
+      Methodology: three parallel full-codebase reads (security, QA/correctness, UI/UX) plus direct review of <code>server/index.ts</code>, <code>docs/ARCHITECTURE.md</code>, <code>docs/PRODUCTION-READINESS.md</code>, and <code>docs/REMAINING-WORK-REPORT.md</code>. Every cited finding was confirmed against the source at the given file:line — nothing here is inferred from file names alone. Not performed: a live penetration test, <code>npm audit</code>, or execution of the test suite (dependencies weren't installed in this checkout). Scope: <code>server/</code>, <code>src/</code>, <code>mobile/src/</code> as of the single commit in this checkout (2026-09-05).
+    </footer>
+  </main>
+</div>
+
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+  var sections = links.map(function(a){ return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+  function onScroll(){
+    var pos = window.scrollY + 120;
+    var current = sections[0];
+    for (var i=0;i<sections.length;i++){
+      if (sections[i].offsetTop <= pos) current = sections[i];
+    }
+    links.forEach(function(a){
+      a.classList.toggle('active', a.getAttribute('href') === '#' + current.id);
+    });
+  }
+  document.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+})();
+</script>

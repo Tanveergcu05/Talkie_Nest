@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
+import { Heart, Volume2, MapPin, Gift, Eye, Play, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { colors } from '../../theme';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
@@ -67,8 +67,8 @@ function MessageMeta({
     <View style={styles.metaRow}>
       <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
       {message.status === 'seen'
-        ? <CheckCheck size={13} color={colors.primary} />
-        : <Check size={13} color={theme.mutedText} />}
+        ? <CheckCheck size={15} color="#22d3ee" strokeWidth={2.4} />
+        : <CheckCheck size={15} color="#38bdf8" strokeWidth={2.4} />}
     </View>
   );
 }

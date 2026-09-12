@@ -5,6 +5,10 @@
   --font-sans: 'Inter', sans-serif;
   --font-display: 'Space Grotesk', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+  /* Original TalkieNest rose. Text-on-white uses --color-tn-primary-text. */
+  --color-tn-primary: #ff4c62;
+  --color-tn-primary-dark: #ff4260;
+  --color-tn-primary-text: #e11d48;
 }
 
 @layer base {

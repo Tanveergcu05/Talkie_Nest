@@ -1,5 +1,5 @@
-import { query } from '../db/pool.js';
-import { pool } from '../db/pool.js';
+import { query, getPool } from '../db/pool.js';
+import type { PoolClient } from 'pg';
 import {
   WELCOME_COINS,
   DAILY_REWARD_BASE,
@@ -10,7 +10,7 @@ import {
   AD_REWARD_COOLDOWN_MINUTES,
 } from '../constants/coins.js';
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
-import { env } from '../config/env.js';
+import { allowDevPurchases } from '../config/devBypass.js';
 import {
   consumeGooglePlayPurchase,
   isDevSimulatedToken,
@@ -18,6 +18,25 @@ import {
 } from './playBillingService.js';
 import { verifyAppStorePurchase } from './appleBillingService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+
+async function withCoinTx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // connection may already be gone
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 export interface CoinTransaction {
   id: string;
@@ -75,45 +94,60 @@ export async function unlockWelcomeBonus(userId: string): Promise<boolean> {
   return (result.rowCount ?? 0) > 0;
 }
 
+export async function hasLockedP2pChat(userId: string): Promise<boolean> {
+  if (useMemoryStore) return memoryStore.hasLockedP2pChat(userId);
+  const result = await query(
+    `SELECT 1 FROM chats
+     WHERE is_locked = true AND mode = 'p2p'
+       AND (user_a_id = $1 OR user_b_id = $1)
+     LIMIT 1`,
+    [userId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function claimWelcomeBonus(userId: string): Promise<{ ok: boolean; balance: number; error?: string }> {
   if (useMemoryStore) return memoryStore.claimWelcomeBonus(userId);
 
-  const row = await query<{
-    welcome_bonus_claimed: boolean;
-    welcome_bonus_unlocked: boolean;
-    coins_balance: number;
-  }>(
-    `SELECT welcome_bonus_claimed, welcome_bonus_unlocked, coins_balance
-     FROM users WHERE id = $1`,
-    [userId],
-  );
-  const u = row.rows[0];
-  if (!u) return { ok: false, balance: 0, error: 'User not found' };
-  if (u.welcome_bonus_claimed) {
-    return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
-  }
-  if (!u.welcome_bonus_unlocked) {
-    return {
-      ok: false,
-      balance: u.coins_balance,
-      error: 'Tap Continue in a chat first to unlock your bonus',
-    };
-  }
+  return withCoinTx(async (client) => {
+    const row = await client.query<{
+      welcome_bonus_claimed: boolean;
+      welcome_bonus_unlocked: boolean;
+      coins_balance: number;
+    }>(
+      `SELECT welcome_bonus_claimed, welcome_bonus_unlocked, coins_balance
+       FROM users WHERE id = $1
+       FOR UPDATE`,
+      [userId],
+    );
+    const u = row.rows[0];
+    if (!u) return { ok: false, balance: 0, error: 'User not found' };
+    if (u.welcome_bonus_claimed) {
+      return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
+    }
+    if (!u.welcome_bonus_unlocked) {
+      return {
+        ok: false,
+        balance: u.coins_balance,
+        error: 'Tap Continue in a chat first to unlock your bonus',
+      };
+    }
 
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description)
-     VALUES ($1, $2, 'welcome', $3)`,
-    [userId, WELCOME_COINS, 'Welcome bonus — 1,000 coins'],
-  );
-  const updated = await query<{ coins_balance: number }>(
-    `UPDATE users
-     SET coins_balance = coins_balance + $2,
-         welcome_bonus_claimed = TRUE
-     WHERE id = $1
-     RETURNING coins_balance`,
-    [userId, WELCOME_COINS],
-  );
-  return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0 };
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description)
+       VALUES ($1, $2, 'welcome', $3)`,
+      [userId, WELCOME_COINS, 'Welcome bonus — 1,000 coins'],
+    );
+    const updated = await client.query<{ coins_balance: number }>(
+      `UPDATE users
+       SET coins_balance = coins_balance + $2,
+           welcome_bonus_claimed = TRUE
+       WHERE id = $1
+       RETURNING coins_balance`,
+      [userId, WELCOME_COINS],
+    );
+    return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0 };
+  });
 }
 
 export async function getWalletInfo(userId: string) {
@@ -180,8 +214,8 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
   let receiptTransactionId = token;
 
   if (isDevSimulatedToken(token)) {
-    if (env.nodeEnv === 'production') {
-      throw new Error('Simulated purchases are disabled in production');
+    if (!allowDevPurchases()) {
+      throw new Error('Simulated purchases are disabled');
     }
   } else if (input.platform === 'android') {
     await verifyGooglePlayPurchase(input.productId, token);
@@ -207,7 +241,7 @@ export async function verifyAndCreditPurchase(input: VerifyPurchaseInput): Promi
     };
   }
 
-  const client = await pool.connect();
+  const client = await getPool().connect();
   try {
     await client.query('BEGIN');
 
@@ -286,18 +320,26 @@ export async function deductCoins(
   description = 'Coins spent',
 ): Promise<{ ok: boolean; balance: number }> {
   if (useMemoryStore) return memoryStore.deductCoins(userId, amount, description);
-  const current = await getBalance(userId);
-  if (current < amount) return { ok: false, balance: current };
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description)
-     VALUES ($1, $2, 'spend', $3)`,
-    [userId, -amount, description],
-  );
-  const result = await query<{ coins_balance: number }>(
-    `UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1 RETURNING coins_balance`,
-    [userId, amount],
-  );
-  return { ok: true, balance: result.rows[0]?.coins_balance ?? 0 };
+
+  return withCoinTx(async (client) => {
+    const locked = await client.query<{ coins_balance: number }>(
+      `SELECT coins_balance FROM users WHERE id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const current = locked.rows[0]?.coins_balance ?? 0;
+    if (current < amount) return { ok: false, balance: current };
+
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description)
+       VALUES ($1, $2, 'spend', $3)`,
+      [userId, -amount, description],
+    );
+    const result = await client.query<{ coins_balance: number }>(
+      `UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1 RETURNING coins_balance`,
+      [userId, amount],
+    );
+    return { ok: true, balance: result.rows[0]?.coins_balance ?? 0 };
+  });
 }
 
 export async function grantWelcomeBonus(_userId: string): Promise<void> {
@@ -319,39 +361,41 @@ export interface DailyRewardResult {
 export async function claimDailyReward(userId: string): Promise<DailyRewardResult> {
   if (useMemoryStore) return memoryStore.claimDailyReward(userId);
 
-  const row = await query<{ last_daily_claim: string | null; daily_streak: number; coins_balance: number }>(
-    'SELECT last_daily_claim, daily_streak, coins_balance FROM users WHERE id = $1',
-    [userId],
-  );
-  const u = row.rows[0];
-  if (!u) return { ok: false, balance: 0, streak: 0, reward: 0, error: 'User not found' };
+  return withCoinTx(async (client) => {
+    const row = await client.query<{ last_daily_claim: string | null; daily_streak: number; coins_balance: number }>(
+      'SELECT last_daily_claim, daily_streak, coins_balance FROM users WHERE id = $1 FOR UPDATE',
+      [userId],
+    );
+    const u = row.rows[0];
+    if (!u) return { ok: false, balance: 0, streak: 0, reward: 0, error: 'User not found' };
 
-  const today = dateOnly(new Date());
-  const yesterday = dateOnly(new Date(Date.now() - 86400_000));
-  const lastClaim = u.last_daily_claim ? dateOnly(new Date(u.last_daily_claim)) : null;
+    const today = dateOnly(new Date());
+    const yesterday = dateOnly(new Date(Date.now() - 86400_000));
+    const lastClaim = u.last_daily_claim ? dateOnly(new Date(u.last_daily_claim)) : null;
 
-  if (lastClaim === today) {
-    return {
-      ok: false, balance: u.coins_balance, streak: u.daily_streak, reward: 0,
-      error: 'Already claimed today. Come back tomorrow!',
-    };
-  }
+    if (lastClaim === today) {
+      return {
+        ok: false, balance: u.coins_balance, streak: u.daily_streak, reward: 0,
+        error: 'Already claimed today. Come back tomorrow!',
+      };
+    }
 
-  const streak = lastClaim === yesterday ? u.daily_streak + 1 : 1;
-  const bonusDays = Math.min(streak - 1, DAILY_REWARD_MAX_BONUS_DAYS);
-  const reward = DAILY_REWARD_BASE + bonusDays * DAILY_REWARD_STREAK_BONUS;
+    const streak = lastClaim === yesterday ? u.daily_streak + 1 : 1;
+    const bonusDays = Math.min(streak - 1, DAILY_REWARD_MAX_BONUS_DAYS);
+    const reward = DAILY_REWARD_BASE + bonusDays * DAILY_REWARD_STREAK_BONUS;
 
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description)
-     VALUES ($1, $2, 'bonus', $3)`,
-    [userId, reward, `Daily reward — day ${streak} streak`],
-  );
-  const updated = await query<{ coins_balance: number }>(
-    `UPDATE users SET coins_balance = coins_balance + $2, last_daily_claim = $3, daily_streak = $4
-     WHERE id = $1 RETURNING coins_balance`,
-    [userId, reward, today, streak],
-  );
-  return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0, streak, reward };
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description)
+       VALUES ($1, $2, 'bonus', $3)`,
+      [userId, reward, `Daily reward — day ${streak} streak`],
+    );
+    const updated = await client.query<{ coins_balance: number }>(
+      `UPDATE users SET coins_balance = coins_balance + $2, last_daily_claim = $3, daily_streak = $4
+       WHERE id = $1 RETURNING coins_balance`,
+      [userId, reward, today, streak],
+    );
+    return { ok: true, balance: updated.rows[0]?.coins_balance ?? 0, streak, reward };
+  });
 }
 
 export async function getDailyRewardStatus(userId: string): Promise<{
@@ -389,56 +433,69 @@ export interface AdRewardResult {
 export async function claimAdReward(userId: string): Promise<AdRewardResult> {
   if (useMemoryStore) return memoryStore.claimAdReward(userId);
 
-  const since = new Date(Date.now() - AD_REWARD_COOLDOWN_MINUTES * 60_000).toISOString();
-  const recent = await query<{ created_at: string }>(
-    `SELECT created_at FROM coin_transactions
-     WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at > $3
-     ORDER BY created_at DESC LIMIT 1`,
-    [userId, AD_REWARD_DESC, since],
-  );
-  if (recent.rows[0]) {
-    const bal = await getBalance(userId);
-    return {
-      ok: false,
-      balance: bal,
-      reward: 0,
-      error: `Wait ${AD_REWARD_COOLDOWN_MINUTES} minutes between ads.`,
-    };
-  }
+  return withCoinTx(async (client) => {
+    await client.query(
+      `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
+      [userId],
+    );
 
-  const dayStart = `${dateOnly(new Date())}T00:00:00.000Z`;
-  const dayCount = await query<{ n: string }>(
-    `SELECT COUNT(*)::text AS n FROM coin_transactions
-     WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at >= $3`,
-    [userId, AD_REWARD_DESC, dayStart],
-  );
-  const usedToday = Number(dayCount.rows[0]?.n ?? 0);
-  if (usedToday >= AD_REWARD_MAX_PER_DAY) {
-    const bal = await getBalance(userId);
-    return {
-      ok: false,
-      balance: bal,
-      reward: 0,
-      remainingToday: 0,
-      error: 'Daily ad limit reached. Come back tomorrow.',
-    };
-  }
+    const since = new Date(Date.now() - AD_REWARD_COOLDOWN_MINUTES * 60_000).toISOString();
+    const recent = await client.query<{ created_at: string }>(
+      `SELECT created_at FROM coin_transactions
+       WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at > $3
+       ORDER BY created_at DESC LIMIT 1`,
+      [userId, AD_REWARD_DESC, since],
+    );
+    if (recent.rows[0]) {
+      const bal = await client.query<{ coins_balance: number }>(
+        'SELECT coins_balance FROM users WHERE id = $1',
+        [userId],
+      );
+      return {
+        ok: false,
+        balance: bal.rows[0]?.coins_balance ?? 0,
+        reward: 0,
+        error: `Wait ${AD_REWARD_COOLDOWN_MINUTES} minutes between ads.`,
+      };
+    }
 
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description)
-     VALUES ($1, $2, 'bonus', $3)`,
-    [userId, AD_REWARD_COINS, AD_REWARD_DESC],
-  );
-  const updated = await query<{ coins_balance: number }>(
-    `UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1 RETURNING coins_balance`,
-    [userId, AD_REWARD_COINS],
-  );
-  return {
-    ok: true,
-    balance: updated.rows[0]?.coins_balance ?? 0,
-    reward: AD_REWARD_COINS,
-    remainingToday: Math.max(0, AD_REWARD_MAX_PER_DAY - usedToday - 1),
-  };
+    const dayStart = `${dateOnly(new Date())}T00:00:00.000Z`;
+    const dayCount = await client.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM coin_transactions
+       WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at >= $3`,
+      [userId, AD_REWARD_DESC, dayStart],
+    );
+    const usedToday = Number(dayCount.rows[0]?.n ?? 0);
+    if (usedToday >= AD_REWARD_MAX_PER_DAY) {
+      const bal = await client.query<{ coins_balance: number }>(
+        'SELECT coins_balance FROM users WHERE id = $1',
+        [userId],
+      );
+      return {
+        ok: false,
+        balance: bal.rows[0]?.coins_balance ?? 0,
+        reward: 0,
+        remainingToday: 0,
+        error: 'Daily ad limit reached. Come back tomorrow.',
+      };
+    }
+
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description)
+       VALUES ($1, $2, 'bonus', $3)`,
+      [userId, AD_REWARD_COINS, AD_REWARD_DESC],
+    );
+    const updated = await client.query<{ coins_balance: number }>(
+      `UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1 RETURNING coins_balance`,
+      [userId, AD_REWARD_COINS],
+    );
+    return {
+      ok: true,
+      balance: updated.rows[0]?.coins_balance ?? 0,
+      reward: AD_REWARD_COINS,
+      remainingToday: Math.max(0, AD_REWARD_MAX_PER_DAY - usedToday - 1),
+    };
+  });
 }
 
 export async function transferGift(
@@ -449,21 +506,50 @@ export async function transferGift(
   if (useMemoryStore) return memoryStore.transferGift(senderId, receiverId, amount);
   const MIN = 50;
   if (amount < MIN) return { ok: false, balance: await getBalance(senderId), error: `Minimum gift is ${MIN} coins` };
-  const current = await getBalance(senderId);
-  if (current < amount) return { ok: false, balance: current, error: 'Insufficient coins' };
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'spend', $3)`,
-    [senderId, -amount, `Gift sent`],
-  );
-  await query(`UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1`, [senderId, amount]);
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'bonus', $3)`,
-    [receiverId, amount, `Gift received`],
-  );
-  await query(`UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1`, [receiverId, amount]);
-  return {
-    ok: true,
-    balance: await getBalance(senderId),
-    receiverBalance: await getBalance(receiverId),
-  };
+
+  return withCoinTx(async (client) => {
+    const lockOrder = [senderId, receiverId].sort();
+    for (const id of new Set(lockOrder)) {
+      await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [id]);
+    }
+
+    const sender = await client.query<{ coins_balance: number }>(
+      'SELECT coins_balance FROM users WHERE id = $1',
+      [senderId],
+    );
+    const receiver = await client.query<{ coins_balance: number }>(
+      'SELECT coins_balance FROM users WHERE id = $1',
+      [receiverId],
+    );
+    if (!sender.rows[0] || !receiver.rows[0]) {
+      return { ok: false, balance: sender.rows[0]?.coins_balance ?? 0, error: 'User not found' };
+    }
+    const current = sender.rows[0].coins_balance;
+    if (current < amount) return { ok: false, balance: current, error: 'Insufficient coins' };
+
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'spend', $3)`,
+      [senderId, -amount, `Gift sent`],
+    );
+    await client.query(`UPDATE users SET coins_balance = coins_balance - $2 WHERE id = $1`, [senderId, amount]);
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'bonus', $3)`,
+      [receiverId, amount, `Gift received`],
+    );
+    await client.query(`UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1`, [receiverId, amount]);
+
+    const senderBal = await client.query<{ coins_balance: number }>(
+      'SELECT coins_balance FROM users WHERE id = $1',
+      [senderId],
+    );
+    const receiverBal = await client.query<{ coins_balance: number }>(
+      'SELECT coins_balance FROM users WHERE id = $1',
+      [receiverId],
+    );
+    return {
+      ok: true,
+      balance: senderBal.rows[0]?.coins_balance ?? 0,
+      receiverBalance: receiverBal.rows[0]?.coins_balance ?? 0,
+    };
+  });
 }

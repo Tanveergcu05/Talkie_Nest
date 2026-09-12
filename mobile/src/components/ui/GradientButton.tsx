@@ -46,7 +46,7 @@ export default function GradientButton({
           style,
         ]}
       >
-        <Text style={[styles.outlineText, { color: theme.primary }, textStyle]}>{label}</Text>
+        <Text style={[styles.outlineText, { color: theme.primaryText }, textStyle]}>{label}</Text>
       </TouchableOpacity>
     );
   }

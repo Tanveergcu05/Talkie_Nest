@@ -76,9 +76,10 @@ export function e164Phone(phone: string): string {
     let digits = cleaned.replace(/[^\d+]/g, '');
     if (digits.startsWith('+')) digits = digits.slice(1);
     digits = digits.replace(/\D/g, '');
-    if (/^03\d{9}$/.test(digits)) return `+92${digits.slice(1)}`;
-    if (/^3\d{9}$/.test(digits)) return `+92${digits}`;
-    if (/^923\d{9}$/.test(digits)) return `+${digits}`;
+    if (digits.startsWith('00923') && digits.length >= 14) return `+92${digits.slice(4, 14)}`;
+    if (/^03\d{9}/.test(digits)) return `+92${digits.slice(1, 11)}`;
+    if (/^923\d{9}/.test(digits)) return `+${digits.slice(0, 12)}`;
+    if (/^3\d{9}/.test(digits)) return `+92${digits.slice(0, 10)}`;
   } catch {
     // fall through
   }
@@ -125,9 +126,7 @@ export function formatFirebaseAuthError(err: unknown): string {
       : 'Network problem talking to Firebase. Check internet and try again.';
   }
   if (/operation-not-allowed|OPERATION_NOT_ALLOWED/i.test(combined)) {
-    return __DEV__
-      ? `Firebase rejected Phone Auth (${code || 'operation-not-allowed'}). Using test-number fallback when available.`
-      : 'Phone verification is temporarily unavailable. Please try again later.';
+    return 'Phone Auth is not turned on in Firebase. Restart the API, then Send OTP again — the code will show on this screen.';
   }
   if (/is not a function|cannot read propert/i.test(combined)) {
     return 'Firebase Phone Auth failed to start. Reload the app and try again.';

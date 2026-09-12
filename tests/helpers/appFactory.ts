@@ -8,6 +8,7 @@ import healthRoutes from '../../server/routes/health.js';
 import legalRoutes from '../../server/routes/legal.js';
 import { setUseMemoryStoreForTests } from '../../server/store/memory.js';
 import { markServerReady } from '../../server/logging/startup.js';
+import { globalErrorHandler } from '../../server/middleware/errors.js';
 import { requestApp, type HttpResponse } from './http.js';
 
 /** Valid password for TalkieNest policy (8–12 alphanumeric with letters + digits). */
@@ -26,6 +27,7 @@ export function createAppChecker(): Express {
   app.use('/api/coins', coinRoutes);
   app.use('/api/chat', chatRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use(globalErrorHandler);
   return app;
 }
 

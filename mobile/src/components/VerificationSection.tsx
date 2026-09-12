@@ -20,6 +20,7 @@ import { FIREBASE_TEST_PHONES, e164Phone } from '../services/firebasePhoneAuth';
 import { saveLocalProfile } from '../services/profileStorage';
 import { toUserMessage } from '../utils/userFacingError';
 import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
+import { compressVerificationImage } from '../utils/compressVerificationImage';
 import {
   isValidPakistanPhone,
   normalizePakistanPhone,
@@ -27,8 +28,12 @@ import {
   formatPakistanNationalDisplay,
   formatPakistanLocalDisplay,
   pakistanE164FromNational,
+  pakistanPhoneRejectReason,
   PAKISTAN_PHONE_HINT,
 } from '../utils/pakistanPhone';
+
+/** Paste "+92 300…" / "03XX XXXXXXX" / "0092…" needs more than 11–12 chars. */
+const PHONE_INPUT_MAX_LEN = 22;
 
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | null;
 
@@ -150,24 +155,28 @@ export default function VerificationSection({
     return () => { cancelled = true; };
   }, []);
 
-  const uploadUriFromAsset = (asset: ImagePickerAsset): string => {
+  const sourceUriFromAsset = (asset: ImagePickerAsset): string => {
+    if (asset.uri) return asset.uri;
     if (asset.base64) {
       const mime = asset.mimeType || 'image/jpeg';
       return `data:${mime};base64,${asset.base64}`;
     }
-    return asset.uri;
+    throw new Error('Could not read this photo. Try another image.');
   };
 
-  const applyPickedAsset = (kind: 'idFront' | 'idBack' | 'selfie', asset: ImagePickerAsset) => {
-    const uploadUri = uploadUriFromAsset(asset);
+  const applyPickedAsset = (
+    kind: 'idFront' | 'idBack' | 'selfie',
+    previewUri: string,
+    uploadUri: string,
+  ) => {
     if (kind === 'idFront') {
-      setIdCardFrontPreviewUri(asset.uri);
+      setIdCardFrontPreviewUri(previewUri);
       setIdCardFrontUri(uploadUri);
     } else if (kind === 'idBack') {
-      setIdCardBackPreviewUri(asset.uri);
+      setIdCardBackPreviewUri(previewUri);
       setIdCardBackUri(uploadUri);
     } else {
-      setSelfiePreviewUri(asset.uri);
+      setSelfiePreviewUri(previewUri);
       setSelfieUploadUri(uploadUri);
     }
   };
@@ -188,18 +197,23 @@ export default function VerificationSection({
         ? await launchCameraSafely({
             allowsEditing: isSelfie,
             aspect: isSelfie ? [1, 1] : idAspect,
-            quality: 0.75,
-            base64: true,
+            quality: 0.8,
+            base64: false,
           })
         : await launchGallerySafely({
             allowsEditing: false,
             aspect: isSelfie ? [1, 1] : idAspect,
-            quality: 0.75,
-            base64: true,
+            quality: 0.8,
+            base64: false,
           });
 
       if (result.canceled || !result.assets?.[0]) return;
-      applyPickedAsset(kind, result.assets[0]);
+      const asset = result.assets[0];
+      const uploadUri = await compressVerificationImage(sourceUriFromAsset(asset), {
+        width: asset.width,
+        height: asset.height,
+      });
+      applyPickedAsset(kind, asset.uri || uploadUri, uploadUri);
     } catch (err) {
       setNotice(toUserMessage(
         err,
@@ -239,7 +253,7 @@ export default function VerificationSection({
     const okPk = isValidPakistanPhone(e164) || !!pakistanE164FromNational(phone);
     const okTest = __DEV__ && /^\+1\d{10}$/.test(e164);
     if (!okPk && !okTest) {
-      setNotice(PAKISTAN_PHONE_HINT);
+      setNotice(pakistanPhoneRejectReason(phone) || PAKISTAN_PHONE_HINT);
       return;
     }
     setNotice('');
@@ -252,13 +266,15 @@ export default function VerificationSection({
       setOtpSent(true);
       const phoneKey = e164Phone(resolvedPhone);
       const knownTest = FIREBASE_TEST_PHONES[phoneKey];
-      if (__DEV__ && res.devCode) {
+      // Show server/local OTP even when __DEV__ is false (preview / some EAS clients).
+      // Production SMS path never returns devCode.
+      if (res.devCode) {
         setDevCode(res.devCode);
         setOtp(res.devCode);
         setNotice(res.provider === 'dev'
-          ? 'Dev code ready (Firebase not connected yet).'
-          : 'Code sent.');
-      } else if (__DEV__ && knownTest) {
+          ? `Local OTP (no SMS): ${res.devCode}`
+          : `Code sent. Local code: ${res.devCode}`);
+      } else if (knownTest && (__DEV__ || res.provider === 'dev')) {
         setDevCode(knownTest);
         setOtp(knownTest);
         setNotice('Test number ready. Use code 123456.');
@@ -486,7 +502,7 @@ export default function VerificationSection({
 
       <AppNotice
         message={notice}
-        variant={/code sent/i.test(notice) ? 'success' : 'error'}
+        variant={/code sent|local otp|test number/i.test(notice) ? 'success' : 'error'}
         visible={!!notice}
         onHide={() => setNotice('')}
         autoHideMs={5000}
@@ -517,21 +533,27 @@ export default function VerificationSection({
                 setOtp('');
                 setDevCode(undefined);
 
-                // Pasted / typed +92… or 92…
-                if (digits.startsWith('92')) {
+                if (!digits) {
+                  setPhone('');
                   setPhoneLocalMode(false);
-                  setPhone(digits.slice(2).slice(0, 10));
+                  return;
+                }
+
+                // Pasted +92 / 92 / 0092 — keep +92 prefix mode
+                if (digits.startsWith('0092') || digits.startsWith('92') || t.trim().startsWith('+')) {
+                  setPhoneLocalMode(false);
+                  setPhone(toPakistanNationalDigits(t));
                   return;
                 }
                 // User wants 03… local format
                 if (digits.startsWith('0')) {
                   setPhoneLocalMode(true);
-                  setPhone(digits.slice(1).slice(0, 10));
+                  setPhone(toPakistanNationalDigits(t));
                   return;
                 }
                 // Digits starting with 3… under +92 prefix
                 setPhoneLocalMode(false);
-                setPhone(digits.slice(0, 10));
+                setPhone(toPakistanNationalDigits(t));
               }}
               placeholder={phoneLocalMode ? '0300 1234567' : '300 1234567'}
               placeholderTextColor={colors.textLight}
@@ -539,7 +561,8 @@ export default function VerificationSection({
               style={styles.input}
               autoComplete="tel"
               textContentType="telephoneNumber"
-              maxLength={phoneLocalMode ? 12 : 11}
+              autoCorrect={false}
+              maxLength={PHONE_INPUT_MAX_LEN}
             />
             {(phone.length > 0 || phoneLocalMode) ? (
               <TouchableOpacity
@@ -581,8 +604,8 @@ export default function VerificationSection({
                   style={styles.input}
                 />
               </View>
-              {__DEV__ && !!devCode && (
-                <Text style={styles.devHint}>Dev code: {devCode}</Text>
+              {!!devCode && (
+                <Text style={styles.devHint}>Local OTP: {devCode}</Text>
               )}
             </>
           )}
@@ -950,7 +973,7 @@ const styles = StyleSheet.create({
   stepperLabelActive: { color: colors.primary },
   stepperLabelDone: { color: colors.emerald600 },
   privacyNoteText: { fontSize: 12, color: colors.textGray, lineHeight: 17, marginBottom: spacing.sm },
-  phoneHint: { fontSize: 11, color: colors.textLight, marginTop: 6, lineHeight: 15 },
+  phoneHint: { fontSize: 11, color: colors.textGray, marginTop: 6, lineHeight: 15 },
   phoneVerifiedHint: {
     fontSize: 11, color: colors.emerald600, fontWeight: '600', marginTop: 6, lineHeight: 15,
   },
@@ -979,7 +1002,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   idPreview: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
@@ -1009,7 +1032,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   uploadHint: { fontSize: 12, color: colors.textGray, marginTop: 6, fontWeight: '600' },
-  uploadHintSub: { fontSize: 10, color: colors.textLight, marginTop: 2 },
+  uploadHintSub: { fontSize: 10, color: colors.textGray, marginTop: 2 },
   verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   verifiedTextWrap: { flex: 1 },
   verifiedTitle: { fontSize: 15, fontWeight: '800', color: colors.textDark },

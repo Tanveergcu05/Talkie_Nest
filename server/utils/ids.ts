@@ -1,4 +1,4 @@
-import { pickPersonaForUser, type BotPersona, type PersonaStyle } from '../data/personas.js';
+import { pickPersonaForUser, recentPersonaIds, rememberPersona, type BotPersona, type PersonaStyle } from '../data/personas.js';
 
 const GENDERS = ['Male', 'Female', 'Non-binary'];
 
@@ -89,11 +89,17 @@ export function getGenderSuffix(gender: string): string {
 }
 
 /**
- * Silent partner for when no real peer is available.
- * Uses personas: boy → girl bot, girl → boy bot. Never labeled "AI" in UI.
+ * Silent partner when no real peer is waiting.
+ * Match mode stays `ai_test`. The product UI labels these as TalkieNest companions.
+ * Personas are never added to the online set.
  */
-export function generateAiPeer(interests: string[], userGender?: string) {
-  const persona: BotPersona = pickPersonaForUser(userGender, interests);
+export function generateAiPeer(interests: string[], userGender?: string, userId?: string) {
+  const persona: BotPersona = pickPersonaForUser(
+    userGender,
+    interests,
+    recentPersonaIds(userId),
+  );
+  rememberPersona(userId, persona.id);
   // Blend persona interests with a bit of the user's so chat feels matched
   const blended = [
     ...persona.interests,

@@ -10,7 +10,7 @@ export function safeErrorMessage(err: unknown, fallback = 'Request failed'): str
 }
 
 export function isLikelyClientError(message: string): boolean {
-  return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted/i.test(message);
+  return /required|invalid|must be|too large|already|not found|password|talkie id|phone|upload|amount|characters|restricted|cannot/i.test(message);
 }
 
 function routeLog(req: Request | undefined) {
@@ -45,6 +45,27 @@ export function sendRouteError(
   }
 
   res.status(status).json({ error: message });
+}
+
+/** Express 4 does not catch rejected async handlers — wrap so `next(err)` reaches globalErrorHandler. */
+export function asyncHandler(
+  fn: (req: Request, res: Response, next: NextFunction) => unknown,
+): (req: Request, res: Response, next: NextFunction) => void {
+  return (req, res, next) => {
+    void Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+let processSafetyInstalled = false;
+
+/** Last-resort net: log rejected promises instead of letting Node terminate the process. */
+export function installProcessSafetyNets(): void {
+  if (processSafetyInstalled) return;
+  processSafetyInstalled = true;
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ err: sanitizeError(reason) }, 'Unhandled promise rejection');
+    captureException(reason);
+  });
 }
 
 export function globalErrorHandler(

@@ -7,6 +7,8 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.ts'],
+    pool: 'forks',
+    isolate: true,
   },
   resolve: {
     alias: {

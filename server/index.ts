@@ -30,11 +30,13 @@ import healthRoutes from './routes/health.js';
 import legalRoutes from './routes/legal.js';
 import appConfigRoutes from './routes/appConfig.js';
 
-import { globalErrorHandler } from './middleware/errors.js';
+import { globalErrorHandler, installProcessSafetyNets } from './middleware/errors.js';
+import { applyHttpSecurity } from './middleware/httpSecurity.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { httpLogger } from './middleware/httpLogger.js';
 import { logger } from './logging/logger.js';
 import { markServerReady } from './logging/startup.js';
+import { SOCKET_MAX_HTTP_BUFFER_SIZE } from './constants/chatLimits.js';
 
 import { setupSockets } from './sockets/index.js';
 
@@ -44,6 +46,7 @@ import { attachSocketRedisAdapter, disconnectSocketRedisAdapter } from './socket
 
 
 export async function createAppServer() {
+  installProcessSafetyNets();
 
   await initStorage();
 
@@ -68,6 +71,7 @@ export async function createAppServer() {
 
 
   const app = express();
+  applyHttpSecurity(app);
 
   const httpServer = createServer(app);
 
@@ -109,6 +113,7 @@ export async function createAppServer() {
     },
 
     transports: ['websocket', 'polling'],
+    maxHttpBufferSize: SOCKET_MAX_HTTP_BUFFER_SIZE,
 
   });
 
@@ -122,7 +127,7 @@ export async function createAppServer() {
   app.use(httpLogger);
   app.use(cors(corsOptions));
 
-  app.use(express.json({ limit: '20mb' }));
+  app.use(express.json({ limit: '25mb' }));
 
 
 

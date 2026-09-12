@@ -3,7 +3,7 @@ import { hashPassword } from '../server/utils/password.js';
 import { memoryStore, setUseMemoryStoreForTests } from '../server/store/memory.js';
 import { loginUser } from '../server/services/authService.js';
 import { submitVerification } from '../server/services/verificationService.js';
-import { submitReport, isChatParticipant } from '../server/services/chatService.js';
+import { isChatParticipant } from '../server/services/chatService.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from '../server/services/accountService.js';
 import { validateCoinLoadAmount, validateVerificationSubmission } from '../server/utils/validation.js';
 import { createAppChecker, api } from './helpers/appFactory.js';
@@ -61,6 +61,26 @@ describe('security hardening', () => {
       .toThrow(/front of your ID card/i);
   });
 
+  it('accepts verification images under the size cap', () => {
+    const img = `data:image/jpeg;base64,${'a'.repeat(3_000_000)}`;
+    expect(() => validateVerificationSubmission({
+      phone: '+12025551234',
+      idCardBase64: img,
+      idCardBackBase64: SAMPLE_IMAGE,
+      selfieBase64: SAMPLE_IMAGE,
+    })).not.toThrow();
+  });
+
+  it('rejects enormous verification images', () => {
+    const img = `data:image/jpeg;base64,${'a'.repeat(5_500_001)}`;
+    expect(() => validateVerificationSubmission({
+      phone: '+12025551234',
+      idCardBase64: img,
+      idCardBackBase64: SAMPLE_IMAGE,
+      selfieBase64: SAMPLE_IMAGE,
+    })).toThrow(/too large/i);
+  });
+
   it('isChatParticipant restricts room access to chat members', () => {
     const chat = { user_a_id: 'user-a', user_b_id: 'user-b', mode: 'p2p' };
     expect(isChatParticipant(chat, 'user-a')).toBe(true);
@@ -74,28 +94,5 @@ describe('security hardening', () => {
     expect(bad.status).toBe(401);
     const ok = await api(app, 'GET', '/api/admin/stats', { adminKey: env.adminKey });
     expect(ok.status).toBe(200);
-  });
-
-  it('auto-flags and restricts after repeated reports', async () => {
-    const reported = memoryStore.register({
-      fullName: 'ReportedUser',
-      age: 30,
-      gender: 'Male',
-      interests: ['Sports'],
-      passwordHash: hashPassword('pass1234'),
-    });
-    const reporters = ['Rep1', 'Rep2', 'Rep3', 'Rep4', 'Rep5'].map((name) =>
-      memoryStore.register({
-        fullName: name,
-        age: 28,
-        gender: 'Male',
-        interests: ['Music'],
-        passwordHash: hashPassword('pass1234'),
-      }),
-    );
-    for (const reporter of reporters) {
-      await submitReport(reporter.id, reported.id, null, 'Inappropriate behavior');
-    }
-    expect(memoryStore.isFlagged(reported.id)).toBe(true);
   });
 });

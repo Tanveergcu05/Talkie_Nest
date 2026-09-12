@@ -88,40 +88,6 @@ router.post('/lookup', authMiddleware, async (req, res) => {
   }
 });
 
-/** @deprecated Prefer POST /lookup (paid). Kept for older clients. */
-router.get('/lookup/:talkieId', authMiddleware, async (req, res) => {
-  try {
-    const raw = decodeURIComponent(req.params.talkieId || '').trim();
-    if (!raw || raw.length < 3) {
-      return res.status(400).json({ error: 'Enter a User ID (at least 3 characters)' });
-    }
-    const row = await getUserRowByTalkieId(raw);
-    if (!row) return res.status(404).json({ error: 'No user found with that User ID' });
-    if (row.id === req.user!.id) {
-      return res.status(400).json({ error: 'That is your own User ID' });
-    }
-    if (await chatService.isBlockedEitherWay(req.user!.id, row.id)) {
-      return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
-    }
-    const online = await matchService.isUserOnline(row.id);
-    res.json({
-      user: {
-        id: row.id,
-        userId: row.user_id,
-        displayName: row.display_name,
-        age: row.age || 18,
-        gender: row.gender || 'Non-binary',
-        interests: Array.isArray(row.interests) ? row.interests : [],
-        isVerified: !!(row as { is_verified?: boolean }).is_verified,
-        avatarUri: (row as { avatar_uri?: string | null }).avatar_uri || undefined,
-        online,
-      },
-    });
-  } catch (err) {
-    sendRouteError(res, err, 'Lookup failed', 500, req);
-  }
-});
-
 router.post('/join', authMiddleware, async (req, res) => {
   try {
     const userId = req.user!.id;
@@ -163,8 +129,17 @@ router.post('/ai-fallback', authMiddleware, async (req, res) => {
 });
 
 router.get('/user-status/:userId', authMiddleware, async (req, res) => {
-  const online = await matchService.isUserOnline(req.params.userId);
-  res.json({ online });
+  try {
+    const targetId = String(req.params.userId || '').trim();
+    if (!targetId) return res.status(400).json({ error: 'userId required' });
+    if (!(await chatService.canSeePresence(req.user!.id, targetId))) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    const online = await matchService.isUserOnline(targetId);
+    res.json({ online });
+  } catch (err) {
+    sendRouteError(res, err, 'Status lookup failed', 500, req);
+  }
 });
 
 router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {

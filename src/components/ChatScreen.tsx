@@ -292,7 +292,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
           <div>
             {/* Friend ID and Active Tags */}
             <div className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 bg-[#ff4c62] rounded-full animate-ping"></span>
+              <span className="w-1.5 h-1.5 bg-[#e11d48] rounded-full animate-ping"></span>
               <h4 className="text-xs font-bold tracking-wider text-gray-200 font-mono">
                 {friendDisplayId}
               </h4>
@@ -348,7 +348,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
                 }}
                 className="w-full text-left px-2.5 py-2 hover:bg-rose-950/20 hover:text-rose-400 rounded-xl flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <Eye className="w-3.5 h-3.5 text-[#ff4c62]" />
+                <Eye className="w-3.5 h-3.5 text-[#e11d48]" />
                 <span>Trigger View Once Media</span>
               </button>
 
@@ -425,7 +425,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
                   }`}
                 >
                   <div className="flex-1 flex items-center justify-center">
-                    <Heart className={`w-12 h-12 text-[#ff4c62] ${viewOnceStatus === "unread" ? "fill-[#ff4c62] animate-bounce" : "opacity-30"}`} />
+                    <Heart className={`w-12 h-12 text-[#e11d48] ${viewOnceStatus === "unread" ? "fill-[#e11d48] animate-bounce" : "opacity-30"}`} />
                   </div>
                   <div className="text-[10px] font-bold tracking-wider uppercase font-mono text-gray-400">
                     {viewOnceStatus === "unread" ? "VIEW ONCE" : "OPENED ✓"}
@@ -496,7 +496,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
                 <div 
                   className={`px-4 py-3 rounded-2xl text-sm leading-relaxed transition-transform ${
                     isUser 
-                      ? "bg-gradient-to-r from-[#ff6050] to-[#ff4260] text-white rounded-tr-none shadow-sm shadow-rose-500/10 hover:scale-101" 
+                      ? "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white rounded-tr-none shadow-sm shadow-rose-500/10 hover:scale-101" 
                       : "bg-[#18202d] text-gray-200 rounded-tl-none border border-[#212b3c] hover:scale-101"
                   }`}
                 >
@@ -549,7 +549,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
             className={`flex-1 h-11 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer ${
               isSafeZone 
                 ? "bg-emerald-950/50 border border-emerald-800/40 text-emerald-400 cursor-not-allowed"
-                : "bg-gradient-to-r from-[#ff6a50] to-[#ff4260] text-white hover:opacity-95 shadow-rose-500/10"
+                : "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white hover:opacity-95 shadow-rose-500/10"
             }`}
           >
             <Heart className={`w-4 h-4 ${isSafeZone ? 'fill-emerald-400' : 'fill-white animate-pulse'}`} />
@@ -691,7 +691,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
                 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-rose-400 hover:text-rose-300 p-1 cursor-pointer animate-pulse"
                 title="Camera features (Premium)"
               >
-                <Camera className="w-4.5 h-4.5 text-[#ff4c62]" />
+                <Camera className="w-4.5 h-4.5 text-[#e11d48]" />
               </button>
             </div>
 
@@ -701,7 +701,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
               disabled={!inputText.trim()}
               className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md transition-all shrink-0 cursor-pointer ${
                 inputText.trim() 
-                  ? "bg-gradient-to-tr from-[#ff6050] to-[#ff4260] shadow-rose-500/15 active:scale-95" 
+                  ? "bg-gradient-to-tr from-[#e11d48] to-[#be123c] shadow-rose-500/15 active:scale-95" 
                   : "bg-gray-800 text-gray-500 cursor-not-allowed"
               }`}
             >
@@ -743,7 +743,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
       {showPremiumCameraModal && (
         <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6 z-55 animate-fade-in">
           <div className="bg-[#121926] border border-rose-500/20 rounded-[32px] p-6 max-w-sm w-full text-center space-y-5 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-20 h-20 bg-gradient-to-bl from-[#ff4c62]/10 to-transparent rounded-bl-full pointer-events-none"></div>
+            <div className="absolute top-0 right-0 w-20 h-20 bg-gradient-to-bl from-[#e11d48]/10 to-transparent rounded-bl-full pointer-events-none"></div>
             
             {/* Camera locked gold beacon */}
             <div className="w-16 h-16 bg-gradient-to-tr from-rose-500 to-orange-400 rounded-2xl flex items-center justify-center text-white mx-auto shadow-lg shadow-rose-500/20 relative animate-pulse">
@@ -769,7 +769,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
                 <Coins className="w-5 h-5 text-yellow-400 animate-spin-slow" />
                 <span className="text-xs font-bold text-gray-300">Your Coin Balance</span>
               </div>
-              <span className="text-sm font-bold text-[#ff4c62] font-mono">{coinBalance} Coins</span>
+              <span className="text-sm font-bold text-[#e11d48] font-mono">{coinBalance} Coins</span>
             </div>
 
             {/* Actions for coin balance loading */}

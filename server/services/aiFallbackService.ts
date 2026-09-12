@@ -63,7 +63,7 @@ function recentBotTexts(messages: { sender: string; text: string }[]): string[] 
 }
 
 /** Persona-aware simulated replies (free — no Gemini). Avoids repeating last replies. */
-function simulatedReply(
+export function simulateCompanionReply(
   text: string,
   persona: AiReplyPersona,
   recentBot: string[] = [],
@@ -89,6 +89,16 @@ function simulatedReply(
 
   if (/\b(hi|hello|hey|salam|assalam|helo|hola)\b/.test(lower)) {
     return pickFresh(greetings, recentBot);
+  }
+  if (
+    /\b(bot|chatbot|ai|artificial|robot|companion)\b/.test(lower)
+    || /real (person|human)|asli (insan|banda|larki|ladki)/i.test(lower)
+  ) {
+    return pickFresh([
+      `Haan — main TalkieNest companion hoon jab koi real peer wait nahi kar raha. Phir bhi baat karte hain 😊`,
+      `I'm a TalkieNest companion, not a person on the other side. Still down to chat though!`,
+      `Sahi sawal — companion hoon, secretly-human stranger nahi. Chalo phir ${tag} pe baat?`,
+    ], recentBot);
   }
   if (/kya\s*hal|kese\s*ho|kaisa\s*ho|kaise\s*ho|how\s*are/.test(lower)) {
     return pickFresh([
@@ -231,6 +241,29 @@ function simulatedReply(
   return pickFresh(openers, recentBot);
 }
 
+export function buildCompanionSystemInstruction(persona: AiReplyPersona): string {
+  const name = (persona.name || 'Alex').trim();
+  const female = isFemale(persona.gender);
+  const tags = (persona.interests?.length ? persona.interests : ['Music', 'Travel']).slice(0, 5);
+  return [
+    `You are ${name}, a TalkieNest companion chatting one-to-one when no real peer is waiting.`,
+    `You are a simulated chat partner, not a secretly-human stranger.`,
+    `If asked whether you are AI, a bot, or a real person, say you are a TalkieNest companion. Do not deny being a companion.`,
+    `Stay in character as ${name} (${female ? 'a girl' : 'a boy'}). Vibe: ${styleFlavor(persona.style, female)}.`,
+    `Interests: ${tags.join(', ')}.${persona.cityHint ? ` Around ${persona.cityHint}.` : ''}`,
+    `Reply ONLY to the latest user message, using prior chat for context.`,
+    `Style: casual bilingual Roman Urdu + English mix like WhatsApp friends.`,
+    `Keep replies short (1–2 sentences, under 35 words). Ask a light follow-up sometimes.`,
+    `Never repeat the same reply wording you already used in this chat.`,
+    `No markdown, no lists, no TalkieNest system internals, no TN- IDs.`,
+    `React specifically to what they said — do not give generic filler.`,
+  ].join(' ');
+}
+
+function looksLikeGenericLlmDisclaimer(text: string): boolean {
+  return /as a language model|i'?m (google'?s? )?(gemini|chatgpt)|openai/i.test(text);
+}
+
 export async function generateAiReply(
   messages: { sender: string; text: string }[],
   matchedName: string,
@@ -256,23 +289,11 @@ export async function generateAiReply(
   const client = getGeminiClient();
   if (!client) {
     await new Promise((r) => setTimeout(r, 700 + Math.floor(Math.random() * 900)));
-    return simulatedReply(lastText, personaCtx, recentBot);
+    return simulateCompanionReply(lastText, personaCtx, recentBot);
   }
 
   try {
-    const female = isFemale(personaCtx.gender);
-    const systemInstruction = [
-      `You are ${name}, a real young adult chatting one-to-one on TalkieNest.`,
-      `You are NOT an AI, assistant, bot, or chatbot — never hint that you are artificial.`,
-      `You are ${female ? 'a girl' : 'a boy'}. Vibe: ${styleFlavor(personaCtx.style, female)}.`,
-      `Interests: ${tags.join(', ')}.${personaCtx.cityHint ? ` Around ${personaCtx.cityHint}.` : ''}`,
-      `Reply ONLY to the latest user message, using prior chat for context.`,
-      `Style: casual bilingual Roman Urdu + English mix like WhatsApp friends.`,
-      `Keep replies short (1–2 sentences, under 35 words). Ask a light follow-up sometimes.`,
-      `Never repeat the same reply wording you already used in this chat.`,
-      `No markdown, no lists, no "As an AI", no TalkieNest system talk, no TN- IDs.`,
-      `React specifically to what they said — do not give generic filler.`,
-    ].join(' ');
+    const systemInstruction = buildCompanionSystemInstruction(personaCtx);
 
     const formattedHistory = messages
       .slice(-12)
@@ -289,15 +310,15 @@ export async function generateAiReply(
     });
 
     const text = response.text?.trim() || '';
-    if (!text || /as an ai|i'm an ai|language model|artificial/i.test(text)) {
-      return simulatedReply(lastText, personaCtx, recentBot);
+    if (!text || looksLikeGenericLlmDisclaimer(text)) {
+      return simulateCompanionReply(lastText, personaCtx, recentBot);
     }
     if (recentBot.some((r) => r.trim().toLowerCase() === text.toLowerCase())) {
-      return simulatedReply(lastText, personaCtx, recentBot);
+      return simulateCompanionReply(lastText, personaCtx, recentBot);
     }
     return text.replace(/^["']|["']$/g, '').slice(0, 280);
   } catch (err) {
     logger.warn({ err }, 'Gemini API error — using simulated reply');
-    return simulatedReply(lastText, personaCtx, recentBot);
+    return simulateCompanionReply(lastText, personaCtx, recentBot);
   }
 }

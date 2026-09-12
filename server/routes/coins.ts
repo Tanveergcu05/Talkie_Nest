@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { coinsRateLimiter } from '../middleware/rateLimit.js';
-import { env } from '../config/env.js';
+import { asyncHandler } from '../middleware/errors.js';
+import { allowDevCoinLoad } from '../config/devBypass.js';
 import { validateCoinLoadAmount } from '../utils/validation.js';
 import { validateMediaRef } from '../utils/mediaValidation.js';
 import * as coinService from '../services/coinService.js';
@@ -91,21 +92,22 @@ async function handleSendMedia(req: Request, res: Response) {
   res.json({ message: payload, balance });
 }
 
-router.get('/balance', authMiddleware, async (req, res) => {
+router.get('/balance', authMiddleware, asyncHandler(async (req, res) => {
   res.json(await coinService.getWalletInfo(req.user!.id));
-});
+}));
 
-router.get('/history', authMiddleware, async (req, res) => {
+router.get('/history', authMiddleware, asyncHandler(async (req, res) => {
   res.json({ history: await coinService.getCoinHistory(req.user!.id) });
-});
+}));
 
-router.post('/unlock-welcome', authMiddleware, async (req, res) => {
-  const unlocked = await coinService.unlockWelcomeBonus(req.user!.id);
+router.post('/unlock-welcome', authMiddleware, asyncHandler(async (req, res) => {
+  // Grant happens server-side when both users Continue (recordDecision).
+  // This endpoint only refreshes wallet state for the client.
   const wallet = await coinService.getWalletInfo(req.user!.id);
-  res.json({ unlocked, ...wallet });
-});
+  res.json({ unlocked: wallet.welcomeBonusUnlocked, ...wallet });
+}));
 
-router.post('/claim-welcome', authMiddleware, async (req, res) => {
+router.post('/claim-welcome', authMiddleware, asyncHandler(async (req, res) => {
   const result = await coinService.claimWelcomeBonus(req.user!.id);
   if (!result.ok) {
     return res.status(result.error?.includes('Continue') ? 403 : 400).json({
@@ -115,22 +117,22 @@ router.post('/claim-welcome', authMiddleware, async (req, res) => {
   }
   const wallet = await coinService.getWalletInfo(req.user!.id);
   res.json({ balance: result.balance, ...wallet });
-});
+}));
 
-router.get('/daily-reward', authMiddleware, async (req, res) => {
+router.get('/daily-reward', authMiddleware, asyncHandler(async (req, res) => {
   res.json(await coinService.getDailyRewardStatus(req.user!.id));
-});
+}));
 
-router.post('/daily-reward', authMiddleware, async (req, res) => {
+router.post('/daily-reward', authMiddleware, asyncHandler(async (req, res) => {
   const result = await coinService.claimDailyReward(req.user!.id);
   if (!result.ok) {
     return res.status(400).json({ error: result.error, balance: result.balance, streak: result.streak });
   }
   res.json(result);
-});
+}));
 
 /** Client calls this only after a rewarded ad earns (AdMob EARNED_REWARD). Rate-limited server-side. */
-router.post('/ad-reward', authMiddleware, async (req, res) => {
+router.post('/ad-reward', authMiddleware, asyncHandler(async (req, res) => {
   const result = await coinService.claimAdReward(req.user!.id);
   if (!result.ok) {
     return res.status(400).json({
@@ -140,10 +142,10 @@ router.post('/ad-reward', authMiddleware, async (req, res) => {
     });
   }
   res.json(result);
-});
+}));
 
-router.post('/load', authMiddleware, async (req, res) => {
-  if (env.nodeEnv === 'production') {
+router.post('/load', authMiddleware, asyncHandler(async (req, res) => {
+  if (!allowDevCoinLoad()) {
     return res.status(403).json({
       error: 'Coin purchases are not available on this server. Use the in-app store with verified payment.',
     });
@@ -152,9 +154,9 @@ router.post('/load', authMiddleware, async (req, res) => {
   if (parsed.ok === false) return res.status(400).json({ error: parsed.error });
   const balance = await coinService.loadCoins(req.user!.id, parsed.amount);
   res.json({ balance, hasPurchased: true });
-});
+}));
 
-router.post('/verify-purchase', authMiddleware, async (req, res) => {
+router.post('/verify-purchase', authMiddleware, asyncHandler(async (req, res) => {
   const productId = String(req.body?.productId ?? '').trim();
   const purchaseToken = String(req.body?.purchaseToken ?? '').trim();
   const platform = req.body?.platform === 'ios' ? 'ios' : 'android';
@@ -177,9 +179,9 @@ router.post('/verify-purchase', authMiddleware, async (req, res) => {
     const status = message.includes('Unknown product') || message.includes('required') ? 400 : 402;
     res.status(status).json({ error: message });
   }
-});
+}));
 
-router.post('/send-image', authMiddleware, handleSendMedia);
-router.post('/send-media', authMiddleware, handleSendMedia);
+router.post('/send-image', authMiddleware, asyncHandler(handleSendMedia));
+router.post('/send-media', authMiddleware, asyncHandler(handleSendMedia));
 
 export default router;

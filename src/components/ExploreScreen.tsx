@@ -43,7 +43,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
       <header className="h-14 bg-white border-b border-gray-100 px-4 flex items-center justify-between shadow-sm shrink-0 z-25">
         <button 
           onClick={() => setIsSidebarOpen(true)}
-          className="p-1.5 text-gray-600 hover:text-[#ff4c62] hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
+          className="p-1.5 text-gray-600 hover:text-[#e11d48] hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
           title="Open Menu"
         >
           <Menu className="w-5 h-5" />
@@ -51,7 +51,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
         {/* Logo block */}
         <div className="flex items-center gap-1.5">
-          <div className="w-7 h-7 bg-[#ff4c62] rounded-full flex items-center justify-center text-white">
+          <div className="w-7 h-7 bg-[#e11d48] rounded-full flex items-center justify-center text-white">
             <Heart className="w-4 h-4 fill-white animate-pulse" />
           </div>
           <span className="text-lg font-bold tracking-tight text-gray-900 font-display">
@@ -65,7 +65,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
           className="flex items-center gap-1.5 bg-[#ffeceb] hover:bg-[#ffd5d2]/50 px-3.5 py-1.5 rounded-full border border-[#ffd5d2] cursor-pointer transition-all"
         >
           <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping"></span>
-          <span className="text-xs font-bold text-[#ff4c62] font-mono">{coins}</span>
+          <span className="text-xs font-bold text-[#e11d48] font-mono">{coins}</span>
         </button>
       </header>
 
@@ -91,10 +91,10 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
               {/* Central Compass Icon with Pulse Green Dot */}
               <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
                 {/* Echo Pings */}
-                <div className="absolute inset-0 bg-[#ff4c62]/10 rounded-full animate-ping-slow"></div>
+                <div className="absolute inset-0 bg-[#e11d48]/10 rounded-full animate-ping-slow"></div>
                 
                 {/* Main Circle */}
-                <div className="w-20 h-20 bg-gradient-to-tr from-[#ff6050] to-[#ff4c62] rounded-full flex items-center justify-center text-white shadow-lg shadow-rose-500/20 relative">
+                <div className="w-20 h-20 bg-gradient-to-tr from-[#e11d48] to-[#be123c] rounded-full flex items-center justify-center text-white shadow-lg shadow-rose-500/20 relative">
                   <Compass className="w-10 h-10 animate-spin-slow" />
                   
                   {/* Status indicator pulse green dot */}
@@ -141,8 +141,8 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
               {/* Bento Card 2: Interests active */}
               <div className="bg-white rounded-[24px] p-4.5 border border-orange-50/20 shadow-sm flex flex-col justify-between h-28">
-                <div className="w-9 h-9 bg-rose-50 rounded-xl flex items-center justify-center text-[#ff4c62]">
-                  <Users className="w-5 h-5 text-[#ff4c62]" />
+                <div className="w-9 h-9 bg-rose-50 rounded-xl flex items-center justify-center text-[#e11d48]">
+                  <Users className="w-5 h-5 text-[#e11d48]" />
                 </div>
                 <div>
                   <p className="text-[10px] text-gray-400 font-bold uppercase font-mono">Interests</p>
@@ -154,7 +154,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             {/* Large Rocket action button */}
             <button
               onClick={onStartSearching}
-              className="w-full h-14 rounded-2xl bg-gradient-to-r from-[#ff704a] to-[#ff4260] text-white font-bold tracking-wide flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/15 hover:shadow-rose-500/25 active:scale-[0.98] transition-all cursor-pointer text-sm animate-pulse"
+              className="w-full h-14 rounded-2xl bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white font-bold tracking-wide flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/15 hover:shadow-rose-500/25 active:scale-[0.98] transition-all cursor-pointer text-sm animate-pulse"
             >
               <Rocket className="w-5 h-5 animate-bounce" />
               <span>START SEARCHING</span>
@@ -176,7 +176,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
             <form onSubmit={handleSaveProfile} className="bg-white rounded-3xl p-5 border border-orange-50/50 shadow-sm space-y-4">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-[#ff4c62] font-mono">FULL USERNAME</label>
+                <label className="text-[10px] font-bold text-[#e11d48] font-mono">FULL USERNAME</label>
                 <input
                   type="text"
                   value={editName}
@@ -202,7 +202,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
                   {userProfile.interests.map((interest) => (
                     <span
                       key={interest}
-                      className="px-3 py-1 bg-rose-50 border border-rose-100 text-[#ff4c62] rounded-full text-xs font-semibold"
+                      className="px-3 py-1 bg-rose-50 border border-rose-100 text-[#e11d48] rounded-full text-xs font-semibold"
                     >
                       {interest}
                     </span>
@@ -212,7 +212,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
 
               <button
                 type="submit"
-                className="w-full h-11 bg-[#ff4c62] text-white font-bold rounded-xl text-xs hover:bg-[#e63e54] transition-colors"
+                className="w-full h-11 bg-[#e11d48] text-white font-bold rounded-xl text-xs hover:bg-[#be123c] transition-colors"
               >
                 Save Identity Details
               </button>
@@ -239,7 +239,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             </div>
 
             <div className="bg-white rounded-3xl p-6 text-center border border-gray-100 shadow-sm space-y-3">
-              <div className="w-12 h-12 bg-[#ffeceb] text-[#ff4c62] rounded-full flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 bg-[#ffeceb] text-[#e11d48] rounded-full flex items-center justify-center mx-auto">
                 <MessageSquare className="w-6 h-6" />
               </div>
               <p className="text-sm font-bold text-gray-800">No active static threads</p>
@@ -264,7 +264,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
         <button
           onClick={() => setActiveTab("profile")}
           className={`flex flex-col items-center gap-1 cursor-pointer transition-all ${
-            activeTab === "profile" ? "text-[#ff4c62]" : "text-gray-400 hover:text-gray-600"
+            activeTab === "profile" ? "text-[#e11d48]" : "text-gray-400 hover:text-gray-600"
           }`}
         >
           <User className="w-5.5 h-5.5" />
@@ -277,7 +277,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             onClick={() => setActiveTab("explore")}
             className={`w-14 h-14 rounded-full flex items-center justify-center shadow-md transition-all cursor-pointer ${
               activeTab === "explore"
-                ? "bg-gradient-to-tr from-[#ff6050] to-[#ff4c62] text-white ring-4 ring-white shadow-rose-500/20"
+                ? "bg-gradient-to-tr from-[#e11d48] to-[#be123c] text-white ring-4 ring-white shadow-rose-500/20"
                 : "bg-white text-gray-400 border border-gray-150 hover:text-gray-600"
             }`}
           >
@@ -289,7 +289,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
         <button
           onClick={() => setActiveTab("chats")}
           className={`flex flex-col items-center gap-1 cursor-pointer transition-all ${
-            activeTab === "chats" ? "text-[#ff4c62]" : "text-gray-400 hover:text-gray-600"
+            activeTab === "chats" ? "text-[#e11d48]" : "text-gray-400 hover:text-gray-600"
           }`}
         >
           <div className="relative">
@@ -317,7 +317,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
               {/* Header inside drawer */}
               <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-gradient-to-tr from-[#ff6050] to-[#ff4c62] rounded-full flex items-center justify-center text-white">
+                  <div className="w-8 h-8 bg-gradient-to-tr from-[#e11d48] to-[#be123c] rounded-full flex items-center justify-center text-white">
                     <Heart className="w-4.5 h-4.5 fill-white" />
                   </div>
                   <span className="font-bold text-gray-900 text-sm">TalkieNest Suite</span>
@@ -333,7 +333,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
               {/* User Identity Info Card */}
               <div className="bg-rose-50/40 border border-rose-100/60 rounded-2xl p-4 space-y-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-10 h-10 rounded-full bg-[#ffeceb] flex items-center justify-center text-[#ff4c62]">
+                  <div className="w-10 h-10 rounded-full bg-[#ffeceb] flex items-center justify-center text-[#e11d48]">
                     <User className="w-5 h-5" />
                   </div>
                   <div>
@@ -355,7 +355,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
                     <Wallet className="w-4 h-4" />
                     <span className="text-xs font-bold tracking-wider uppercase font-mono">Coin Wallet</span>
                   </div>
-                  <span className="text-xs font-black text-[#ff4c62] font-mono">{coins} Coins</span>
+                  <span className="text-xs font-black text-[#e11d48] font-mono">{coins} Coins</span>
                 </div>
 
                 <div className="space-y-1">
@@ -436,7 +436,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             {/* Current Balance */}
             <div className="bg-gray-50 rounded-2xl p-3.5 flex items-center justify-between border border-gray-100 font-mono text-xs">
               <span className="text-gray-400 font-bold uppercase">WALLET BALANCE</span>
-              <span className="text-sm font-bold text-[#ff4c62]">{coins} Coins</span>
+              <span className="text-sm font-bold text-[#e11d48]">{coins} Coins</span>
             </div>
 
             {/* Packages */}
@@ -494,7 +494,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
             </button>
 
             {/* Glowing red logo badge */}
-            <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center justify-center text-[#ff4c62] mx-auto shadow-lg shadow-rose-500/5 animate-pulse">
+            <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center justify-center text-[#e11d48] mx-auto shadow-lg shadow-rose-500/5 animate-pulse">
               <LogOut className="w-8 h-8" />
             </div>
 
@@ -517,7 +517,7 @@ export default function ExploreScreen({ userProfile, onStartSearching, onNavigat
                   setShowLogoutModal(false);
                   onNavigate(AppScreen.LOGIN);
                 }}
-                className="w-full h-11 bg-gradient-to-r from-[#ff704a] to-[#ff4260] text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 hover:opacity-95 transition-all cursor-pointer shadow-lg shadow-rose-500/10"
+                className="w-full h-11 bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 hover:opacity-95 transition-all cursor-pointer shadow-lg shadow-rose-500/10"
               >
                 <span>Haan, Safely Log Out (Login Screen)</span>
               </button>

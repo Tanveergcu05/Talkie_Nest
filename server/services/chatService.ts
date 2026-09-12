@@ -4,12 +4,8 @@ import { generateAiReply } from './aiFallbackService.js';
 import { getUserRowById } from './authService.js';
 import { getGenderSuffix } from '../utils/ids.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
-import {
-  REPORT_AUTO_FLAG_THRESHOLD,
-  REPORT_BAN_DURATION_HOURS,
-  restrictUser,
-  isUserFlagged as accountIsUserFlagged,
-} from './accountService.js';
+import { isUserFlagged as accountIsUserFlagged } from './accountService.js';
+import * as coinService from './coinService.js';
 
 export interface MessageReplySnippet {
   id: string;
@@ -60,6 +56,38 @@ export async function getChatByRoom(roomId: string) {
     user_b_agreed: boolean;
   }>('SELECT * FROM chats WHERE room_id = $1', [roomId]);
   return result.rows[0] || null;
+}
+
+export async function getChatById(chatId: string) {
+  if (!chatId) return null;
+  if (useMemoryStore) return memoryStore.getChatById(chatId);
+  const result = await query<{
+    id: string;
+    room_id: string;
+    user_a_id: string;
+    user_b_id: string | null;
+    is_locked: boolean;
+    mode: string;
+    expires_at: string;
+    user_a_agreed: boolean;
+    user_b_agreed: boolean;
+  }>('SELECT * FROM chats WHERE id = $1', [chatId]);
+  return result.rows[0] || null;
+}
+
+/** Room that owns a message — never trust a client-supplied roomId for broadcasts. */
+export async function getRoomIdForMessage(messageId: string): Promise<string | null> {
+  if (!messageId) return null;
+  if (useMemoryStore) {
+    const msg = memoryStore.getMessage(messageId);
+    if (!msg) return null;
+    return memoryStore.getChatById(msg.chat_id)?.room_id ?? null;
+  }
+  const result = await query<{ room_id: string }>(
+    `SELECT c.room_id FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = $1`,
+    [messageId],
+  );
+  return result.rows[0]?.room_id ?? null;
 }
 
 export async function saveMessage(
@@ -211,6 +239,10 @@ export async function recordDecision(
       meta.locked = true;
       await redis.set(KEYS.room(roomId), JSON.stringify(meta), 'EX', 86400);
     }
+    if (updated.mode === 'p2p') {
+      await coinService.unlockWelcomeBonus(updated.user_a_id);
+      if (updated.user_b_id) await coinService.unlockWelcomeBonus(updated.user_b_id);
+    }
     return { locked: true, wiped: false };
   }
   return { locked: false, wiped: false };
@@ -229,27 +261,71 @@ export async function deleteMessage(
   userId: string,
   scope: 'me' | 'everyone',
 ): Promise<boolean> {
-  if (useMemoryStore) { memoryStore.deleteMessage(messageId, scope); return true; }
-  if (scope === 'everyone') {
-    await query(
-      `UPDATE messages SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted' WHERE id = $1`,
-      [messageId],
-    );
-  } else {
-    await query(
-      `UPDATE messages SET deleted_for = 'me' WHERE id = $1 AND sender_id != $2`,
-      [messageId, userId],
-    );
-  }
-  return true;
-}
+  if (useMemoryStore) return memoryStore.deleteMessage(messageId, userId, scope);
 
-export async function markViewOnceRead(messageId: string): Promise<void> {
-  if (useMemoryStore) { memoryStore.markViewOnceRead(messageId); return; }
-  await query(
-    `UPDATE messages SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed' WHERE id = $1`,
+  const row = await query<{
+    sender_id: string | null;
+    user_a_id: string;
+    user_b_id: string | null;
+  }>(
+    `SELECT m.sender_id, c.user_a_id, c.user_b_id
+     FROM messages m
+     JOIN chats c ON c.id = m.chat_id
+     WHERE m.id = $1`,
     [messageId],
   );
+  const msg = row.rows[0];
+  if (!msg) return false;
+  if (!isChatParticipant({ user_a_id: msg.user_a_id, user_b_id: msg.user_b_id }, userId)) {
+    return false;
+  }
+
+  if (scope === 'everyone') {
+    if (msg.sender_id !== userId) return false;
+    const updated = await query(
+      `UPDATE messages SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted'
+       WHERE id = $1 AND sender_id = $2`,
+      [messageId, userId],
+    );
+    return (updated.rowCount ?? 0) > 0;
+  }
+
+  if (msg.sender_id === userId) return false;
+  const updated = await query(
+    `UPDATE messages SET deleted_for = 'me' WHERE id = $1 AND sender_id != $2`,
+    [messageId, userId],
+  );
+  return (updated.rowCount ?? 0) > 0;
+}
+
+export async function markViewOnceRead(messageId: string, userId: string): Promise<boolean> {
+  if (useMemoryStore) return memoryStore.markViewOnceRead(messageId, userId);
+
+  const row = await query<{
+    sender_id: string | null;
+    is_view_once: boolean;
+    user_a_id: string;
+    user_b_id: string | null;
+  }>(
+    `SELECT m.sender_id, m.is_view_once, c.user_a_id, c.user_b_id
+     FROM messages m
+     JOIN chats c ON c.id = m.chat_id
+     WHERE m.id = $1`,
+    [messageId],
+  );
+  const msg = row.rows[0];
+  if (!msg || !msg.is_view_once) return false;
+  if (!isChatParticipant({ user_a_id: msg.user_a_id, user_b_id: msg.user_b_id }, userId)) {
+    return false;
+  }
+  if (msg.sender_id && msg.sender_id === userId) return false;
+
+  const updated = await query(
+    `UPDATE messages SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed'
+     WHERE id = $1 AND is_view_once = TRUE`,
+    [messageId],
+  );
+  return (updated.rowCount ?? 0) > 0;
 }
 
 export async function generateAiResponse(
@@ -334,42 +410,46 @@ export async function generateAiResponse(
   return { id: result.rows[0].id, sender: 'matched', text: replyText, timestamp: time };
 }
 
+export const REPORT_REQUIRES_CHAT = 'chatId required';
+export const REPORT_NOT_ALLOWED = 'You cannot report this user';
+export const REPORT_ALREADY_FILED = 'You already reported this user recently';
+const REPORT_DEDUP_MS = 24 * 60 * 60 * 1000;
+
 export async function submitReport(
   reporterId: string,
   reportedUserId: string,
   chatId: string | null,
   reason: string,
 ): Promise<void> {
+  if (!chatId) throw new Error(REPORT_REQUIRES_CHAT);
+  if (reporterId === reportedUserId) throw new Error(REPORT_NOT_ALLOWED);
+
+  const chat = await getChatById(chatId);
+  if (!chat || chat.mode !== 'p2p') throw new Error(REPORT_NOT_ALLOWED);
+  if (!isChatParticipant(chat, reporterId)) throw new Error(REPORT_NOT_ALLOWED);
+  if (peerIdFromChat(chat, reporterId) !== reportedUserId) throw new Error(REPORT_NOT_ALLOWED);
+
   if (useMemoryStore) {
-    const wasFlagged = memoryStore.isFlagged(reportedUserId);
-    memoryStore.addReport(reporterId, reportedUserId, reason, chatId);
-    if (!wasFlagged && memoryStore.isFlagged(reportedUserId)) {
-      await restrictUser(reportedUserId, {
-        durationHours: REPORT_BAN_DURATION_HOURS,
-        source: 'reports',
-      });
+    if (memoryStore.hasRecentReport(reporterId, reportedUserId, REPORT_DEDUP_MS)) {
+      throw new Error(REPORT_ALREADY_FILED);
     }
+    memoryStore.addReport(reporterId, reportedUserId, reason, chatId);
     return;
   }
+
+  const recent = await query<{ id: string }>(
+    `SELECT id FROM reports
+     WHERE reporter_id = $1 AND reported_user_id = $2
+       AND created_at > NOW() - INTERVAL '24 hours'
+     LIMIT 1`,
+    [reporterId, reportedUserId],
+  );
+  if (recent.rows[0]) throw new Error(REPORT_ALREADY_FILED);
+
   await query(
     `INSERT INTO reports (reporter_id, reported_user_id, chat_id, reason) VALUES ($1, $2, $3, $4)`,
     [reporterId, reportedUserId, chatId, reason],
   );
-
-  const count = await query<{ cnt: string }>(
-    `SELECT COUNT(DISTINCT reporter_id) as cnt FROM reports
-     WHERE reported_user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
-    [reportedUserId],
-  );
-  if (parseInt(count.rows[0]?.cnt || '0', 10) >= REPORT_AUTO_FLAG_THRESHOLD) {
-    const already = await accountIsUserFlagged(reportedUserId);
-    if (!already) {
-      await restrictUser(reportedUserId, {
-        durationHours: REPORT_BAN_DURATION_HOURS,
-        source: 'reports',
-      });
-    }
-  }
 }
 
 export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
@@ -440,6 +520,29 @@ export function isChatParticipant(
   userId: string,
 ): boolean {
   return chat.user_a_id === userId || chat.user_b_id === userId;
+}
+
+export async function hasSharedP2pChat(userA: string, userB: string): Promise<boolean> {
+  if (!userA || !userB || userA === userB) return false;
+  if (useMemoryStore) return memoryStore.hasSharedP2pChat(userA, userB);
+  const result = await query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM chats
+     WHERE mode = 'p2p'
+       AND (
+         (user_a_id = $1 AND user_b_id = $2)
+         OR (user_a_id = $2 AND user_b_id = $1)
+       )`,
+    [userA, userB],
+  );
+  return (result.rows[0]?.n ?? 0) > 0;
+}
+
+/** Presence is not a public oracle — only self, a shared p2p chat, or a block. */
+export async function canSeePresence(viewerId: string, targetId: string): Promise<boolean> {
+  if (!viewerId || !targetId) return false;
+  if (viewerId === targetId) return true;
+  if (await isBlockedEitherWay(viewerId, targetId)) return true;
+  return hasSharedP2pChat(viewerId, targetId);
 }
 
 export async function buildPeerProfile(peerId: string) {

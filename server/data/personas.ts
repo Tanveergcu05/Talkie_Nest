@@ -72,6 +72,42 @@ const PERSONAS: BotPersona[] = [
     style: 'funny',
     cityHint: 'Faisalabad',
   },
+  {
+    id: 'p-fatima',
+    name: 'Fatima',
+    gender: 'Female',
+    age: 23,
+    interests: ['Books', 'Travel', 'Coffee'],
+    style: 'soft',
+    cityHint: 'Karachi',
+  },
+  {
+    id: 'p-iqra',
+    name: 'Iqra',
+    gender: 'Female',
+    age: 22,
+    interests: ['Study', 'Music', 'Art'],
+    style: 'curious',
+    cityHint: 'Lahore',
+  },
+  {
+    id: 'p-maham',
+    name: 'Maham',
+    gender: 'Female',
+    age: 24,
+    interests: ['Fashion', 'Food', 'Movies'],
+    style: 'funny',
+    cityHint: 'Islamabad',
+  },
+  {
+    id: 'p-anaya',
+    name: 'Anaya',
+    gender: 'Female',
+    age: 21,
+    interests: ['Photography', 'Coffee', 'Travel'],
+    style: 'chill',
+    cityHint: 'Multan',
+  },
   // Boys — used when the real user is Female
   {
     id: 'p-hamza',
@@ -127,6 +163,24 @@ const PERSONAS: BotPersona[] = [
     style: 'soft',
     cityHint: 'Peshawar',
   },
+  {
+    id: 'p-rayyan',
+    name: 'Rayyan',
+    gender: 'Male',
+    age: 23,
+    interests: ['Gym', 'Music', 'Travel'],
+    style: 'sporty',
+    cityHint: 'Lahore',
+  },
+  {
+    id: 'p-hassan',
+    name: 'Hassan',
+    gender: 'Male',
+    age: 24,
+    interests: ['Tech', 'Coffee', 'Movies'],
+    style: 'curious',
+    cityHint: 'Islamabad',
+  },
 ];
 
 export function oppositePersonaGender(userGender?: string | null): 'Male' | 'Female' {
@@ -146,25 +200,50 @@ function interestScore(persona: BotPersona, userInterests: string[]): number {
   return score;
 }
 
-/** Pick a stable human-like persona (always opposite gender when user is M/F). */
+/** Last few persona ids per real user so a new search is not the same name. */
+const recentPersonaByUser = new Map<string, string[]>();
+const RECENT_KEEP = 4;
+
+export function recentPersonaIds(userId?: string | null): string[] {
+  if (!userId) return [];
+  return recentPersonaByUser.get(userId) || [];
+}
+
+export function rememberPersona(userId: string | undefined | null, personaId: string): void {
+  if (!userId || !personaId) return;
+  const prev = recentPersonaByUser.get(userId) || [];
+  recentPersonaByUser.set(
+    userId,
+    [personaId, ...prev.filter((id) => id !== personaId)].slice(0, RECENT_KEEP),
+  );
+}
+
+/** Test helper */
+export function resetRecentPersonasForTests(): void {
+  recentPersonaByUser.clear();
+}
+
+/** Pick a human-like persona (always opposite gender when user is M/F). Rotates names. */
 export function pickPersonaForUser(
   userGender?: string | null,
   userInterests: string[] = [],
+  excludeIds: string[] = [],
 ): BotPersona {
   const want = oppositePersonaGender(userGender);
   const pool = PERSONAS.filter((p) => p.gender === want);
   const list = pool.length ? pool : PERSONAS;
+  const fresh = list.filter((p) => !excludeIds.includes(p.id));
+  const candidates = fresh.length ? fresh : list;
 
-  const ranked = [...list].sort((a, b) => {
+  const ranked = [...candidates].sort((a, b) => {
     const diff = interestScore(b, userInterests) - interestScore(a, userInterests);
     if (diff !== 0) return diff;
     return Math.random() - 0.5;
   });
 
-  // Among top interest matches, pick randomly so chats don't feel identical
-  const topScore = interestScore(ranked[0], userInterests);
-  const top = ranked.filter((p) => interestScore(p, userInterests) === topScore);
-  return top[Math.floor(Math.random() * top.length)] || ranked[0];
+  // Rotate among the top few so back-to-back searches are not the same person
+  const slice = ranked.slice(0, Math.min(4, ranked.length));
+  return slice[Math.floor(Math.random() * slice.length)] || ranked[0];
 }
 
 export function getPersonaById(id?: string | null): BotPersona | null {
