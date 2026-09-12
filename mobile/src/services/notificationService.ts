@@ -56,7 +56,7 @@ async function ensureAndroidChannels(): Promise<void> {
       name: ch.name,
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#e11d48',
+      lightColor: '#ff4c62',
       sound: 'default',
     });
   }

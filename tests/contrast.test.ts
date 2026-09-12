@@ -12,10 +12,12 @@ describe('Phase 7 contrast tokens', () => {
     expect(contrastRatio(lightColors.primaryText, WHITE)).toBeGreaterThanOrEqual(AA_NORMAL);
   });
 
-  it('white vs both BUTTON_GRADIENT stops meets WCAG AA', () => {
-    for (const stop of BUTTON_GRADIENT) {
-      expect(contrastRatio(WHITE, stop)).toBeGreaterThanOrEqual(AA_NORMAL);
-    }
+  it('filled CTAs use the original brand rose gradient', () => {
+    expect(lightColors.primary).toBe('#ff4c62');
+    expect(lightColors.primaryDark).toBe('#ff4260');
+    expect(lightColors.primaryLight).toBe('#ff6050');
+    expect(BUTTON_GRADIENT[0]).toBe(lightColors.primaryLight);
+    expect(BUTTON_GRADIENT[1]).toBe(lightColors.primary);
   });
 
   it('light textGray vs white meets WCAG AA (instructional copy)', () => {
@@ -26,8 +28,9 @@ describe('Phase 7 contrast tokens', () => {
     expect(contrastRatio(lightColors.textLight, WHITE)).toBeLessThan(AA_NORMAL);
   });
 
-  it('legacy brand rose still fails AA so we do not use it for text/CTAs', () => {
+  it('brand rose fill fails AA vs white so links use darker primaryText', () => {
     expect(contrastRatio('#ff4c62', WHITE)).toBeLessThan(AA_NORMAL);
+    expect(lightColors.primaryText).not.toBe(lightColors.primary);
   });
 
   it('AuthScreens instructional copy uses textGray, not textLight', () => {

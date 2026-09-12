@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
-import { AD_UNIT_BANNER } from '../../constants/admob';
+import { AD_UNIT_BANNER, USE_TEST_ADS } from '../../constants/admob';
 import { ensureAdMobReady } from '../../services/admobService';
 
 /** Bottom Explore banner — fails soft if native AdMob module is missing. */
@@ -44,7 +44,12 @@ export default function ExploreBannerAd() {
         unitId={AD_UNIT_BANNER}
         size={size}
         requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-        onAdFailedToLoad={() => setHidden(true)}
+        onAdFailedToLoad={(err: unknown) => {
+          if (USE_TEST_ADS) {
+            console.warn('[AdMob] banner failed', err);
+          }
+          setHidden(true);
+        }}
       />
     </View>
   );

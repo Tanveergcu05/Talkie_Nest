@@ -43,13 +43,13 @@
 };
 
 export const lightColors: AppColorPalette = {
-  // #ff4c62 is ~3.25:1 on white — too light for labels or white-on-fill CTAs.
-  primary: '#e11d48',
-  primaryDark: '#be123c',
-  primaryLight: '#fb7185',
+  primary: '#ff4c62',
+  primaryDark: '#ff4260',
+  primaryLight: '#ff6050',
+  /** Darker rose for links/labels only — original fill is too light on white. */
   primaryText: '#e11d48',
   /** Same as primary so outline/accent CTAs match filled capsules. */
-  accent: '#e11d48',
+  accent: '#ff4c62',
   textDark: '#111827',
   /** Instructional copy — WCAG AA vs white (~4.8:1). */
   textGray: '#6b7280',
@@ -86,12 +86,12 @@ export const lightColors: AppColorPalette = {
 };
 
 export const darkColors: AppColorPalette = {
-  primary: '#fb7185',
-  primaryDark: '#e11d48',
-  primaryLight: '#fda4af',
+  primary: '#ff4c62',
+  primaryDark: '#ff4260',
+  primaryLight: '#ff6050',
   primaryText: '#fb7185',
   /** Same as primary so outline/accent CTAs match filled capsules. */
-  accent: '#fb7185',
+  accent: '#ff4c62',
   textDark: '#f3f4f6',
   /** Instructional copy on dark surfaces (~7.8:1). */
   textGray: '#9ca3af',
@@ -165,7 +165,7 @@ export const shadows = {
     elevation: 4,
   },
   button: {
-    shadowColor: '#e11d48',
+    shadowColor: '#ff4c62',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,

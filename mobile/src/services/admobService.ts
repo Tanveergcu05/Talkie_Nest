@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { AD_UNIT_REWARDED } from '../constants/admob';
+import { AD_UNIT_REWARDED, USE_TEST_ADS } from '../constants/admob';
 
 let initialized = false;
 let initPromise: Promise<boolean> | null = null;
@@ -38,6 +38,15 @@ export async function initAdMob(): Promise<boolean> {
     const mobileAds = typeof ads.default === 'function' ? ads.default : ads.MobileAds;
     if (typeof mobileAds !== 'function') return false;
     await mobileAds().initialize();
+    if (USE_TEST_ADS) {
+      try {
+        await mobileAds().setRequestConfiguration({
+          testDeviceIdentifiers: ['EMULATOR'],
+        });
+      } catch (e) {
+        console.warn('[AdMob] test device config skipped', e);
+      }
+    }
     initialized = true;
     return true;
   } catch (e) {

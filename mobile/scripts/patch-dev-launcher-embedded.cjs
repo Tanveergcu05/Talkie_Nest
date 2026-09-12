@@ -21,6 +21,7 @@ const target = path.join(
 );
 
 const MARKER = 'TalkieNest: auto-load embedded bundle';
+const METRO_MARKER = 'TalkieNest: skip metro deep-link';
 
 function patch() {
   if (!fs.existsSync(target)) {
@@ -29,18 +30,15 @@ function patch() {
   }
 
   let src = fs.readFileSync(target, 'utf8');
-  if (src.includes(MARKER)) {
-    console.log('[patch-dev-launcher] already applied');
-    return;
-  }
+  let changed = false;
 
-  const redirectOld = `  private fun redirectFromStartActivity(intent: Intent?) {
+  const redirectStock = `  private fun redirectFromStartActivity(intent: Intent?) {
     if (!handleIntent(intent, null)) {
       navigateToLauncher()
     }
   }`;
 
-  const redirectNew = `  private fun redirectFromStartActivity(intent: Intent?) {
+  const redirectEmbedded = `  private fun redirectFromStartActivity(intent: Intent?) {
     // ${MARKER}
     if (!handleIntent(intent, null)) {
       if (hasEmbeddedBundle()) {
@@ -57,10 +55,55 @@ function patch() {
     }
   }`;
 
-  if (!src.includes(redirectOld)) {
-    console.warn('[patch-dev-launcher] redirectFromStartActivity pattern changed — skip redirect patch');
+  const redirectSkipMetro = `  private fun redirectFromStartActivity(intent: Intent?) {
+    // ${MARKER}
+    // ${METRO_MARKER}
+    val launchUri = intent?.data?.toString() ?: ""
+    val isMetroDeepLink =
+      launchUri.contains(":8081") || launchUri.contains("expo-development-client")
+    if (hasEmbeddedBundle() && isMetroDeepLink) {
+      coroutineScope.launch {
+        try {
+          loadEmbeddedBundle()
+        } catch (_: Throwable) {
+          navigateToLauncher()
+        }
+      }
+      return
+    }
+    if (!handleIntent(intent, null)) {
+      if (hasEmbeddedBundle()) {
+        coroutineScope.launch {
+          try {
+            loadEmbeddedBundle()
+          } catch (_: Throwable) {
+            navigateToLauncher()
+          }
+        }
+      } else {
+        navigateToLauncher()
+      }
+    }
+  }`;
+
+  const redirectOld = `  private fun redirectFromStartActivity(intent: Intent?) {
+    if (!handleIntent(intent, null)) {
+      navigateToLauncher()
+    }
+  }`;
+
+  const redirectNew = redirectSkipMetro;
+
+  if (src.includes(METRO_MARKER)) {
+    // already skips Metro deep links
+  } else if (src.includes(redirectEmbedded)) {
+    src = src.replace(redirectEmbedded, redirectSkipMetro);
+    changed = true;
+  } else if (src.includes(redirectStock) || src.includes(redirectOld)) {
+    src = src.replace(src.includes(redirectStock) ? redirectStock : redirectOld, redirectNew);
+    changed = true;
   } else {
-    src = src.replace(redirectOld, redirectNew);
+    console.warn('[patch-dev-launcher] redirectFromStartActivity pattern changed — skip redirect patch');
   }
 
   const failOld = `          } catch (_: Throwable) {
@@ -119,15 +162,45 @@ function patch() {
       }
       return handleExternalIntent(it)`;
 
-  if (!src.includes(failOld)) {
-    console.warn('[patch-dev-launcher] last-opened fail path pattern changed — skip fallback patch');
-  } else {
+  if (src.includes(failNew)) {
+    // last-opened fallback already patched
+  } else if (src.includes(failOld)) {
     src = src.replace(failOld, failNew);
+    changed = true;
+  } else {
+    console.warn('[patch-dev-launcher] last-opened fail path pattern changed — skip fallback patch');
   }
 
-  if (!src.includes(MARKER)) {
+  const fatalOld = `          } catch (e: Throwable) {
+            DevLauncherErrorActivity.showFatalError(context, DevLauncherAppError(e.message, e))
+          }`;
+  const fatalNew = `          } catch (e: Throwable) {
+            // ${METRO_MARKER}
+            if (hasEmbeddedBundle()) {
+              try {
+                loadEmbeddedBundle(activityToBeInvalidated)
+              } catch (_: Throwable) {
+                DevLauncherErrorActivity.showFatalError(context, DevLauncherAppError(e.message, e))
+              }
+            } else {
+              DevLauncherErrorActivity.showFatalError(context, DevLauncherAppError(e.message, e))
+            }
+          }`;
+  if (!src.includes(METRO_MARKER) || src.includes(fatalOld)) {
+    if (src.includes(fatalOld)) {
+      src = src.replace(fatalOld, fatalNew);
+      changed = true;
+    }
+  }
+
+  if (!src.includes(MARKER) && !src.includes(METRO_MARKER)) {
     console.error('[patch-dev-launcher] FAILED — no patches applied');
     process.exitCode = 1;
+    return;
+  }
+
+  if (!changed) {
+    console.log('[patch-dev-launcher] already applied');
     return;
   }
 

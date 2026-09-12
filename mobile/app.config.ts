@@ -116,7 +116,7 @@ export default ({ config }: ConfigContext) => ({
       'expo-notifications',
       {
         icon: './assets/android-icon-monochrome.png',
-        color: '#e11d48',
+        color: '#ff4c62',
         defaultChannel: 'default',
       },
     ],
