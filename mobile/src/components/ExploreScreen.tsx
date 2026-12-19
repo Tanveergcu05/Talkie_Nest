@@ -25,7 +25,7 @@ import {
 
   Settings, Star, Info, Share2, Trash2, ChevronRight, Edit3, FileText, Mail, UserCheck,
 
-  Sun, Moon,
+  Sun, Moon, Lock, EyeOff, VenetianMask,
 
 } from 'lucide-react-native';
 
@@ -43,6 +43,7 @@ import ExploreBannerAd from './ui/ExploreBannerAd';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestScrollBox from './ui/InterestScrollBox';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
+import SwipeToDeleteRow from './ui/SwipeToDeleteRow';
 import AppNotice from './ui/AppNotice';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 
@@ -1002,11 +1003,11 @@ export default function ExploreScreen({
 
   const tabs: { key: Tab; label: string; icon: typeof Compass }[] = [
 
-    { key: 'profile', label: 'Profile', icon: User },
-
     { key: 'explore', label: 'Nest', icon: Compass },
 
     { key: 'chats', label: 'Chats', icon: MessageSquare },
+
+    { key: 'profile', label: 'Profile', icon: User },
 
   ];
 
@@ -1079,12 +1080,16 @@ export default function ExploreScreen({
             onPress={() => setShowCoinsScreen(true)}
             style={styles.coinPill}
             accessibilityRole="button"
-            accessibilityLabel={`Coins balance ${coins.toLocaleString()}`}
+            accessibilityLabel={
+              welcomeBonusClaimed
+                ? `Coins balance ${coins.toLocaleString()}`
+                : `Coins balance ${coins.toLocaleString()}. Claim your welcome bonus`
+            }
           >
             <View style={styles.coinDot} />
             <Text style={styles.coinText}>{coins.toLocaleString()}</Text>
             {!welcomeBonusClaimed ? (
-              <Text style={styles.upgradeHint}>Upgrade</Text>
+              <Text style={styles.upgradeHint}>Claim bonus</Text>
             ) : null}
           </TouchableOpacity>
         )}
@@ -1102,13 +1107,10 @@ export default function ExploreScreen({
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={(
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Recent Chats</Text>
-              {chatHistory.length > 0 ? (
-                <Text style={[styles.emptySub, { textAlign: 'left', marginTop: 4, marginBottom: spacing.sm }]}>
-                  Press & hold a chat to delete
-                </Text>
-              ) : null}
+              <Text style={styles.sectionTitle}>Find by User ID</Text>
+              <Text style={styles.sectionSub}>Type a User ID to open a chat.</Text>
               {userIdSearchCard}
+              <Text style={[styles.sectionTitle, { marginTop: spacing.sm }]}>Recent Chats</Text>
             </View>
           )}
           ListEmptyComponent={(
@@ -1132,38 +1134,43 @@ export default function ExploreScreen({
               session.lastMessageAt,
               lastMessageAtFromMessages(session.messages),
             );
+            const rowOpen = deleteReadyId === session.id;
+            const deleteLabel = `Delete chat with ${session.friendName}`;
             return (
-              <View
-                style={[
-                  styles.chatRow,
-                  cardShadowStyle,
-                  deleteReadyId === session.id && styles.chatRowDeleteReady,
-                ]}
+              <SwipeToDeleteRow
+                isOpen={rowOpen}
+                onOpenChange={(open) => setDeleteReadyId(open ? session.id : null)}
+                onDelete={() => confirmDeleteChat(session)}
+                deleteLabel={deleteLabel}
+                actionColor={colors.red500}
+                borderRadius={radius.lg}
+                containerStyle={[styles.chatRowWrap, cardShadowStyle]}
+                style={styles.chatRow}
               >
                 <TouchableOpacity
                   style={styles.chatRowMain}
                   onPress={() => {
-                    if (deleteReadyId === session.id) {
+                    if (rowOpen) {
                       setDeleteReadyId(null);
                       return;
                     }
                     setDeleteReadyId(null);
                     onResumeChat(session);
                   }}
-                  onLongPress={() => setDeleteReadyId(session.id)}
-                  delayLongPress={450}
                   activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Chat with ${session.friendName}${unread > 0 ? `, ${unread} unread` : ''}`}
+                  accessibilityHint="Swipe left to delete"
+                  accessibilityActions={[{ name: 'delete', label: deleteLabel }]}
+                  onAccessibilityAction={(e) => {
+                    if (e.nativeEvent.actionName === 'delete') confirmDeleteChat(session);
+                  }}
                 >
                   <View style={styles.chatAvatarWrap}>
                     <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.chatAvatar}>
                       <Text style={styles.chatAvatarText}>{(session.friendName.trim().charAt(0) || '?').toUpperCase()}</Text>
                     </LinearGradient>
                     {isOnline ? <View style={styles.chatPresenceDot} /> : null}
-                    {unread > 0 && (
-                      <View style={styles.chatUnreadDot}>
-                        <Text style={styles.chatUnreadDotText}>{unread > 99 ? '99+' : unread}</Text>
-                      </View>
-                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <View style={styles.chatRowTop}>
@@ -1181,7 +1188,7 @@ export default function ExploreScreen({
                       <Text style={styles.chatDate}>{dateLabel}</Text>
                     )}
                   </View>
-                  {deleteReadyId === session.id ? null : unread > 0 && !isBlocked ? (
+                  {unread > 0 && !isBlocked ? (
                     <View style={styles.chatRowUnreadBadge}>
                       <Text style={styles.chatRowUnreadText}>{unread > 99 ? '99+' : unread}</Text>
                     </View>
@@ -1189,19 +1196,7 @@ export default function ExploreScreen({
                     <ChevronRight size={16} color={colors.textLight} />
                   ) : null}
                 </TouchableOpacity>
-                {deleteReadyId === session.id ? (
-                  <TouchableOpacity
-                    style={styles.chatDeleteBtn}
-                    onPress={() => {
-                      setDeleteReadyId(null);
-                      confirmDeleteChat(session);
-                    }}
-                    hitSlop={10}
-                    accessibilityLabel={`Delete chat with ${session.friendName}`}
-                  >
-                    <Trash2 size={18} color={colors.red500} />
-                  </TouchableOpacity>
-                ) : isBlocked ? (
+                {isBlocked ? (
                   <TouchableOpacity
                     style={styles.chatUnblockBtn}
                     onPress={() => {
@@ -1213,7 +1208,7 @@ export default function ExploreScreen({
                     <Text style={styles.chatUnblockText}>Unblock</Text>
                   </TouchableOpacity>
                 ) : null}
-              </View>
+              </SwipeToDeleteRow>
             );
           }}
         />
@@ -1278,43 +1273,13 @@ export default function ExploreScreen({
 
                 <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.compassCircle}>
 
-                  <Compass size={40} color="#fff" />
+                  <Compass size={32} color="#fff" />
 
                 </LinearGradient>
 
               </View>
 
               <Text style={styles.cardTitle}>Enter the Nest</Text>
-
-
-
-              <View style={styles.privacyCard}>
-
-                <ShieldCheck size={16} color={colors.emerald400} />
-
-                <View style={{ flex: 1 }}>
-
-                  <Text style={styles.privacyTitle}>Safe and private</Text>
-
-                  <Text style={styles.privacyItem}>- Chats stay private</Text>
-
-                  <Text style={styles.privacyItem}>- Your name stays protected</Text>
-
-                  <Text style={styles.privacyItem}>- Chat with anonymous people</Text>
-
-                </View>
-
-              </View>
-
-
-
-              <Text style={styles.interestBoxLabel}>Your interests</Text>
-              <InterestScrollBox
-                interests={editInterests}
-                variant="chips"
-                emptyLabel="No interests selected"
-                style={styles.matchInterestBox}
-              />
 
               <GradientButton
                 label="Start Searching"
@@ -1323,11 +1288,43 @@ export default function ExploreScreen({
                 accessibilityLabel="Start Searching"
               />
 
+              <View
+                style={styles.privacyChipRow}
+                accessible
+                accessibilityLabel="Safe and private: chats stay private, your name stays protected, chat anonymously"
+              >
+                <View style={styles.privacyChip}>
+                  <Lock size={14} color={colors.emerald600} />
+                  <Text style={styles.privacyChipText} numberOfLines={2}>Private chats</Text>
+                </View>
+                <View style={styles.privacyChip}>
+                  <EyeOff size={14} color={colors.emerald600} />
+                  <Text style={styles.privacyChipText} numberOfLines={2}>Name hidden</Text>
+                </View>
+                <View style={styles.privacyChip}>
+                  <VenetianMask size={14} color={colors.emerald600} />
+                  <Text style={styles.privacyChipText} numberOfLines={2}>Anonymous</Text>
+                </View>
+              </View>
+
+              <View style={styles.nestInterestRow}>
+                <Text style={styles.nestInterestText} numberOfLines={1}>
+                  {editInterests.length > 0
+                    ? `Interests: ${editInterests.slice(0, 2).join(', ')}${editInterests.length > 2 ? ` +${editInterests.length - 2}` : ''}`
+                    : 'No interests selected'}
+                </Text>
+                <TouchableOpacity
+                  onPress={openEditProfile}
+                  hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit interests"
+                >
+                  <Text style={styles.nestInterestEdit}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+
             </View>
 
-            <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>Find by User ID</Text>
-            <Text style={styles.sectionSub}>Type a User ID to open a chat.</Text>
-            {userIdSearchCard}
 
           </View>
 
@@ -1500,7 +1497,7 @@ export default function ExploreScreen({
 
       <ExploreBannerAd />
 
-      <View style={styles.tabBar}>
+      <View style={styles.tabBar} accessibilityRole="tablist">
 
         {tabs.map(({ key, label, icon: Icon }) => {
           const chatsUnread = key === 'chats'
@@ -1509,7 +1506,14 @@ export default function ExploreScreen({
 
           return (
 
-          <TouchableOpacity key={key} onPress={() => setActiveTab(key)} style={styles.tabItem}>
+          <TouchableOpacity
+            key={key}
+            onPress={() => setActiveTab(key)}
+            style={styles.tabItem}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === key }}
+            accessibilityLabel={chatsUnread > 0 ? `${label}, ${chatsUnread} unread` : label}
+          >
 
             <View style={styles.tabIconWrap}>
               <Icon size={20} color={activeTab === key ? colors.primary : colors.textLight} />
@@ -2245,33 +2249,37 @@ function createStyles(colors: AppColorPalette) {
 
   cardGlow: { position: 'absolute', top: 0, right: 0, width: 96, height: 96, backgroundColor: 'rgba(255,237,213,0.4)', borderBottomLeftRadius: 96 },
 
-  compassWrap: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
+  compassWrap: { width: 92, height: 92, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
 
-  pulseRing: { position: 'absolute', width: 110, height: 110, borderRadius: 55, backgroundColor: 'rgba(255,76,98,0.1)' },
+  pulseRing: { position: 'absolute', width: 88, height: 88, borderRadius: 44, backgroundColor: 'rgba(255,76,98,0.1)' },
 
-  compassCircle: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
+  compassCircle: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
 
-  cardTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, marginBottom: spacing.md },
+  cardTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs },
 
-  privacyCard: {
+  privacyChipRow: { flexDirection: 'row', gap: spacing.xs, width: '100%', marginTop: spacing.lg },
 
-    flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start',
-
-    backgroundColor: colors.mutedBg, padding: spacing.lg, borderRadius: radius.lg,
-
-    borderWidth: 1, borderColor: colors.emerald400, width: '100%', marginBottom: spacing.md,
-
+  privacyChip: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+    backgroundColor: colors.mutedBg, borderWidth: 1, borderColor: colors.emerald400,
+    borderRadius: radius.full, paddingVertical: 6, paddingHorizontal: 6, minHeight: 32,
   },
 
-  privacyTitle: { fontSize: 13, fontWeight: '700', color: colors.textDark, marginBottom: 6 },
+  privacyChipText: { flexShrink: 1, fontSize: 10, fontWeight: '700', color: colors.emerald600, textAlign: 'center' },
 
-  privacyItem: { fontSize: 11, color: colors.textGray, lineHeight: 18 },
+  nestInterestRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
+    width: '100%', marginTop: spacing.md,
+  },
+
+  nestInterestText: { flexShrink: 1, fontSize: 12, color: colors.textGray },
+
+  nestInterestEdit: { fontSize: 12, fontWeight: '800', color: colors.primary },
 
   interestBoxLabel: {
     fontSize: 11, fontWeight: '600', color: colors.textLight,
     alignSelf: 'center', marginBottom: 4, letterSpacing: 0.4, textTransform: 'uppercase',
   },
-  matchInterestBox: { width: '100%', marginBottom: spacing.md },
   profileInterestSection: {
     width: '100%',
     paddingHorizontal: spacing.lg,
@@ -2587,20 +2595,16 @@ function createStyles(colors: AppColorPalette) {
   },
   userSearchChatBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
 
+  chatRowWrap: { marginBottom: spacing.sm, backgroundColor: colors.card },
+
   chatRow: {
 
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
 
     backgroundColor: colors.card, paddingVertical: spacing.md, paddingLeft: spacing.md, paddingRight: spacing.sm,
-    borderRadius: radius.lg, marginBottom: spacing.sm,
 
   },
 
-  chatRowDeleteReady: {
-    borderWidth: 1.5,
-    borderColor: colors.rose200,
-    backgroundColor: colors.rose50,
-  },
 
   chatRowMain: {
     flex: 1,
@@ -2610,14 +2614,6 @@ function createStyles(colors: AppColorPalette) {
     minWidth: 0,
   },
 
-  chatDeleteBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.rose50,
-  },
 
   chatAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 
@@ -2635,22 +2631,7 @@ function createStyles(colors: AppColorPalette) {
     zIndex: 2,
   },
 
-  chatUnreadDot: {
-    position: 'absolute',
-    top: -2,
-    right: -4,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#fff',
-  },
 
-  chatUnreadDotText: { color: '#fff', fontSize: 9, fontWeight: '800' },
 
   chatAvatarText: { fontSize: 16, fontWeight: '800', color: '#fff' },
 
