@@ -31,7 +31,7 @@ import {
 
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
 
-import { spacing, radius, typography, shadows, type AppColorPalette } from '../theme';
+import { spacing, radius, typography, shadows, cardShadow, type AppColorPalette } from '../theme';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 
 import { useAppTheme } from '../context/ThemeContext';
@@ -132,7 +132,8 @@ export default function ExploreScreen({
 }: Props) {
 
   const insets = useSafeAreaInsets();
-  const { colors, mode, setMode } = useAppTheme();
+  const { colors, mode, setMode, isDark } = useAppTheme();
+  const cardShadowStyle = cardShadow(isDark);
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [activeTab, setActiveTab] = useState<Tab>('explore');
@@ -1135,7 +1136,7 @@ export default function ExploreScreen({
               <View
                 style={[
                   styles.chatRow,
-                  shadows.card,
+                  cardShadowStyle,
                   deleteReadyId === session.id && styles.chatRowDeleteReady,
                 ]}
               >
@@ -1267,7 +1268,7 @@ export default function ExploreScreen({
 
 
 
-            <View style={[styles.matchCard, shadows.card]}>
+            <View style={[styles.matchCard, cardShadowStyle]}>
 
               <View style={styles.cardGlow} />
 
@@ -1346,7 +1347,7 @@ export default function ExploreScreen({
               autoHideMs={3200}
             />
 
-            <View style={[styles.profileHero, shadows.card]}>
+            <View style={[styles.profileHero, cardShadowStyle]}>
 
               <LinearGradient
                 colors={[colors.primaryLight, colors.primary, colors.primaryDark]}

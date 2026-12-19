@@ -1564,7 +1564,6 @@ export default function ChatScreen({
 
       <TopDropdownMenu
         visible={showMenu}
-        theme={chatTheme}
         onClose={() => setShowMenu(false)}
         onReport={openReportModal}
         onBlock={handleBlock}
@@ -1576,7 +1575,6 @@ export default function ChatScreen({
         visible={showReportModal}
         friendName={friendName}
         submitting={reportSubmitting}
-        theme={chatTheme}
         onCancel={() => {
           if (!reportSubmitting) setShowReportModal(false);
         }}
@@ -1695,7 +1693,6 @@ export default function ChatScreen({
         coinBalance={coinBalance}
         welcomeBonusClaimed={welcomeBonusClaimed}
         welcomeBonusUnlocked={welcomeBonusUnlocked}
-        theme={chatTheme}
         onClose={() => setShowCameraModal(false)}
         onSendPhoto={() => { setShowCameraModal(false); void pickMedia(); }}
         onClaimWelcome={handleClaimWelcomeFromChat}
@@ -1718,14 +1715,12 @@ export default function ChatScreen({
         visible={showGiftModal}
         coinBalance={coinBalance}
         receiverLabel={friendName}
-        theme={chatTheme}
         onClose={() => setShowGiftModal(false)}
         onSend={handleSendGift}
       />
       <DeleteModal
         visible={showDeleteOverlay}
         canDeleteForEveryone={canDeleteSelectedForEveryone}
-        theme={chatTheme}
         onClose={() => setShowDeleteOverlay(false)}
         onDeleteForMe={() => runDelete('me')}
         onDeleteForEveryone={() => runDelete('everyone')}
@@ -1750,7 +1745,6 @@ export default function ChatScreen({
       <ExtensionPromptModal
         visible={showExtensionPrompt}
         round={extensionCount}
-        theme={chatTheme}
         onYes={handleExtensionYes}
         onNo={handleExtensionNo}
       />

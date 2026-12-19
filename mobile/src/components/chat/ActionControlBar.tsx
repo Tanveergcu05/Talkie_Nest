@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Heart, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors } from '../../theme';
+import { themedStyles, type AppColorPalette } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 import { ChatTheme } from '../../theme/chatThemes';
 
@@ -21,6 +22,8 @@ interface Props {
 export default function ActionControlBar({
   isSafeZone, continueState, theme, compact, onSkip, onAgree,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   if (isSafeZone) return null;
 
   return (
@@ -56,7 +59,7 @@ export default function ActionControlBar({
               end={{ x: 1, y: 0 }}
               style={[styles.agreeBtn, compact && styles.btnCompact]}
             >
-              <Heart size={compact ? 14 : 16} color="#fff" fill="#fff" />
+              <Heart size={compact ? 14 : 16} color={colors.white} fill={colors.white} />
               <Text style={styles.agreeText}>CONTINUE</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -66,7 +69,7 @@ export default function ActionControlBar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   bar: {
     paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4,
   },
@@ -94,5 +97,5 @@ const styles = StyleSheet.create({
     height: 44, borderRadius: 999,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
-  agreeText: { fontSize: 11, fontWeight: '700', color: '#fff' },
-});
+  agreeText: { fontSize: 11, fontWeight: '700', color: colors.white },
+}));

@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
 import { X } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
-import { colors, spacing, radius } from '../../theme';
+import { spacing, radius, themedStyles, type AppColorPalette } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 
 interface Props {
   visible: boolean;
@@ -11,6 +12,8 @@ interface Props {
 }
 
 export default function MessageInfoModal({ visible, message, onClose }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   if (!message) return null;
 
   const previewText = message.type === 'image' || message.type === 'view-once'
@@ -56,21 +59,21 @@ export default function MessageInfoModal({ visible, message, onClose }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   overlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end',
+    flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end',
   },
   card: {
-    backgroundColor: colors.white, borderTopLeftRadius: radius.xl,
+    backgroundColor: colors.modalBg, borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl, padding: spacing.xl, paddingBottom: spacing.xxl,
   },
   close: { alignSelf: 'flex-end' },
-  title: { fontSize: 18, fontWeight: '800', color: colors.textDark, marginBottom: spacing.md },
+  title: { fontSize: 18, fontWeight: '800', color: colors.modalText, marginBottom: spacing.md },
   bubble: {
     backgroundColor: colors.rose50, padding: spacing.md, borderRadius: radius.lg, marginBottom: spacing.lg,
   },
-  msgText: { fontSize: 14, color: colors.textDark, lineHeight: 20 },
+  msgText: { fontSize: 14, color: colors.modalText, lineHeight: 20 },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
   label: { fontSize: 14, color: colors.textGray, fontWeight: '600' },
-  value: { fontSize: 14, color: colors.textDark, fontWeight: '700' },
-});
+  value: { fontSize: 14, color: colors.modalText, fontWeight: '700' },
+}));

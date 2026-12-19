@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Trash2, Info, Reply } from 'lucide-react-native';
-import { colors } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme } from '../../theme/chatThemes';
 
 interface Props {
@@ -16,6 +16,7 @@ interface Props {
 
 export default function ChatSelectionBar({ count, theme, onCancel, onInfo, onReply, onDelete }: Props) {
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
   const iconColor = theme.titleText;
   const mutedIcon = theme.mutedText;
 

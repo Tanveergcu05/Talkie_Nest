@@ -3,7 +3,8 @@ import {
   View, Text, TouchableOpacity, TextInput, StyleSheet, Platform,
 } from 'react-native';
 import { Plus, Camera, Send, Sparkles, Gift, Gamepad2, Reply, X } from 'lucide-react-native';
-import { colors } from '../../theme';
+import { themedStyles, type AppColorPalette } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import { ChatMessage } from '../../types';
 import { ChatTheme } from '../../theme/chatThemes';
 import { TRUTH_DARES } from '../../utils/chatConstants';
@@ -42,6 +43,8 @@ export default function ChatInputBar({
   onOpenGift,
   onSendSpecial,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   return (
     <View style={[styles.bar, { backgroundColor: theme.header, borderTopColor: theme.border }]}>
       {showPlusMenu && (
@@ -63,7 +66,7 @@ export default function ChatInputBar({
               style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={() => onSendSpecial('[GAME]', TRUTH_DARES[Math.floor(Math.random() * TRUTH_DARES.length)])}
             >
-              <Gamepad2 size={20} color="#a78bfa" />
+              <Gamepad2 size={20} color={colors.violet600} />
               <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Game</Text>
             </TouchableOpacity>
           </View>
@@ -125,14 +128,14 @@ export default function ChatInputBar({
           onPress={onSend}
           disabled={!canSend}
         >
-          <Send size={18} color="#fff" />
+          <Send size={18} color={colors.white} />
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   bar: {
     borderTopWidth: 1,
     padding: 12,
@@ -179,4 +182,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
   },
   sendBtnDisabled: { opacity: 0.4 },
-});
+}));

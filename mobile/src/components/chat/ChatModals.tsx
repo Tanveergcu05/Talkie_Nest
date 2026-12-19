@@ -5,8 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, Coins, Trash2, Gift, Palette, Eye, X, RotateCcw } from 'lucide-react-native';
 import AvVideo from './AvVideo';
 import ProtectedChatImage from './ProtectedChatImage';
-import { colors } from '../../theme';
-import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
+import { themedStyles, lightColors, darkColors, type AppColorPalette } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import GradientButton from '../ui/GradientButton';
 
 const PHOTO_COST = 50;
@@ -32,6 +32,8 @@ export function PhotoPreviewModal({
   onSend: () => void;
   onClose: () => void;
 }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.photoPreviewOverlay}>
@@ -65,7 +67,7 @@ export function PhotoPreviewModal({
             onPress={() => onViewOnceChange(!viewOnce)}
             activeOpacity={0.88}
           >
-            <Eye size={18} color={viewOnce ? '#fff' : colors.primary} />
+            <Eye size={18} color={viewOnce ? colors.white : colors.primary} />
             <Text style={[styles.viewOnceToggleText, viewOnce && styles.viewOnceToggleTextOn]}>
               View once
             </Text>
@@ -126,6 +128,8 @@ export function MediaFullscreenModal({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const { width, height } = Dimensions.get('window');
   const mediaHeight = Math.max(height - insets.top - insets.bottom - 56, 280);
 
@@ -137,7 +141,7 @@ export function MediaFullscreenModal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <StatusBar barStyle="light-content" backgroundColor={colors.mediaBackdrop} />
       <View style={styles.fullscreenRoot}>
         <TouchableOpacity
           style={[styles.fullscreenClose, { top: Math.max(insets.top, 12) + 4 }]}
@@ -145,7 +149,7 @@ export function MediaFullscreenModal({
           hitSlop={12}
           accessibilityLabel="Close"
         >
-          <X size={24} color="#fff" />
+          <X size={24} color={colors.white} />
         </TouchableOpacity>
 
         {mediaUri ? (
@@ -193,7 +197,6 @@ export function CameraModal({
   coinBalance,
   welcomeBonusClaimed,
   welcomeBonusUnlocked,
-  theme = DEFAULT_CHAT_THEME,
   onClose,
   onSendPhoto,
   onClaimWelcome,
@@ -203,27 +206,21 @@ export function CameraModal({
   coinBalance: number;
   welcomeBonusClaimed: boolean;
   welcomeBonusUnlocked: boolean;
-  theme?: ChatTheme;
   onClose: () => void;
   onSendPhoto: () => void;
   onClaimWelcome: () => void;
   onOpenCoins: () => void;
 }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const canAfford = coinBalance >= PHOTO_COST;
-  const isDark = theme.mode === 'dark';
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
-        <View style={[
-          styles.modalCard,
-          {
-            backgroundColor: isDark ? theme.peerBubble : colors.darkCard,
-            borderColor: isDark ? theme.border : 'rgba(244,63,94,0.2)',
-          },
-        ]}>
+        <View style={styles.modalCard}>
           <LinearGradient colors={[colors.primary, colors.orange400]} style={styles.modalIcon}>
-            <Camera size={32} color="#fff" />
+            <Camera size={32} color={colors.white} />
           </LinearGradient>
           <Text style={styles.modalTitle}>Send photo or video</Text>
           <Text style={styles.modalSub}>
@@ -268,22 +265,21 @@ export function GiftModal({
   visible,
   coinBalance,
   receiverLabel,
-  theme = DEFAULT_CHAT_THEME,
   onClose,
   onSend,
 }: {
   visible: boolean;
   coinBalance: number;
   receiverLabel: string;
-  theme?: ChatTheme;
   onClose: () => void;
   onSend: (amount: number) => void;
 }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [amount, setAmount] = React.useState('50');
   const [sending, setSending] = React.useState(false);
   const num = Math.floor(Number(amount) || 0);
   const canSend = num >= GIFT_MIN && num <= coinBalance && !sending;
-  const isDark = theme.mode === 'dark';
 
   React.useEffect(() => {
     if (visible) {
@@ -301,15 +297,9 @@ export function GiftModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
-        <View style={[
-          styles.modalCard,
-          {
-            backgroundColor: isDark ? theme.peerBubble : colors.darkCard,
-            borderColor: isDark ? theme.border : 'rgba(244,63,94,0.2)',
-          },
-        ]}>
+        <View style={styles.modalCard}>
           <LinearGradient colors={[colors.primary, colors.orange400]} style={styles.modalIcon}>
-            <Gift size={32} color="#fff" />
+            <Gift size={32} color={colors.white} />
           </LinearGradient>
           <Text style={styles.modalTitle}>Send Gift</Text>
           <Text style={styles.modalSub}>
@@ -365,9 +355,12 @@ export function ThemePickerModal({
   onClose: () => void;
   onSelectTheme: (themeId: string | null) => void;
 }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
+  // Swatches preview each mode, so they use that mode's palette regardless of the current one.
   const options = [
-    { id: 'light', label: 'Light', hint: 'Bright chat background', swatch: '#fcf9f9', border: '#e5e7eb' },
-    { id: 'dark', label: 'Dark', hint: 'Easy on the eyes at night', swatch: '#0b0f17', border: '#334155' },
+    { id: 'light', label: 'Light', hint: 'Bright chat background', swatch: lightColors.chatBg, border: lightColors.inputBorder },
+    { id: 'dark', label: 'Dark', hint: 'Easy on the eyes at night', swatch: darkColors.chatBg, border: darkColors.inputBorder },
   ] as const;
 
   return (
@@ -411,30 +404,23 @@ export function ThemePickerModal({
 export function DeleteModal({
   visible,
   canDeleteForEveryone = true,
-  theme = DEFAULT_CHAT_THEME,
   onClose,
   onDeleteForMe,
   onDeleteForEveryone,
 }: {
   visible: boolean;
   canDeleteForEveryone?: boolean;
-  theme?: ChatTheme;
   onClose: () => void;
   onDeleteForMe: () => void;
   onDeleteForEveryone: () => void;
 }) {
-  const isDark = theme.mode === 'dark';
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
-        <View style={[
-          styles.deleteCard,
-          {
-            backgroundColor: isDark ? theme.peerBubble : colors.darkCard,
-            borderColor: isDark ? theme.border : '#374151',
-          },
-        ]}>
+        <View style={styles.deleteCard}>
           <Trash2 size={28} color={colors.red400} />
           <Text style={styles.modalTitle}>Delete message?</Text>
           <TouchableOpacity style={styles.deleteOption} onPress={onDeleteForMe}>
@@ -458,10 +444,11 @@ export function DeleteModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
+  // Full-screen media viewer stays black in both modes (photo/video focus).
   fullscreenRoot: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: colors.mediaBackdrop,
     justifyContent: 'center',
   },
   fullscreenClose: {
@@ -482,99 +469,83 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fullscreenEmpty: {
-    color: '#94a3b8',
+    color: darkColors.textGray,
     fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
   },
-  viewOnceOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.95)',
-    alignItems: 'center', justifyContent: 'center', padding: 24,
-  },
-  viewOnceClose: {
-    position: 'absolute', top: 48, right: 24, zIndex: 10,
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center',
-  },
-  viewOnceImage: {
-    width: '100%', maxWidth: 340, height: 480, borderRadius: 24,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
-    backgroundColor: '#0f172a',
-  },
-  viewOnceQuote: { fontSize: 11, color: colors.textGray },
   modalCenter: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.8)',
+    flex: 1, backgroundColor: colors.overlay,
     alignItems: 'center', justifyContent: 'center', padding: 24,
   },
   modalCard: {
-    backgroundColor: colors.darkCard, borderRadius: 32, padding: 24,
+    backgroundColor: colors.modalBg, borderRadius: 32, padding: 24,
     width: '100%', maxWidth: 360, alignItems: 'center', gap: 12,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
+    borderWidth: 1, borderColor: colors.modalBorder,
   },
   modalIcon: { width: 64, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: '#f3f4f6', textAlign: 'center' },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
   modalSub: { fontSize: 13, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
   coinRow: {
-    flexDirection: 'row', gap: 8, backgroundColor: '#1a2333',
+    flexDirection: 'row', gap: 8, backgroundColor: colors.inputBg,
     padding: 14, borderRadius: 16, width: '100%', justifyContent: 'center',
   },
   coinRowText: { fontSize: 14, fontWeight: '700', color: colors.primary },
   claimRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: 'rgba(6,78,59,0.25)', padding: 12, borderRadius: 12, width: '100%',
+    backgroundColor: colors.successBg, padding: 12, borderRadius: 12, width: '100%',
   },
-  claimText: { fontSize: 13, fontWeight: '700', color: colors.emerald400, flex: 1 },
+  claimText: { fontSize: 13, fontWeight: '700', color: colors.successText, flex: 1 },
   hintText: { fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18 },
   giftPresets: { flexDirection: 'row', gap: 8, width: '100%', flexWrap: 'wrap', justifyContent: 'center' },
   presetBtn: {
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
-    backgroundColor: '#1a2333', borderWidth: 1, borderColor: '#374151',
+    backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder,
   },
-  presetActive: { borderColor: colors.primary, backgroundColor: 'rgba(244,63,94,0.15)' },
+  presetActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   presetText: { fontSize: 12, fontWeight: '700', color: colors.textGray },
   presetTextActive: { color: colors.primary },
   giftInput: {
-    width: '100%', backgroundColor: '#1a2333', borderRadius: 12, padding: 14,
-    color: '#f3f4f6', fontSize: 16, fontWeight: '700', textAlign: 'center',
-    borderWidth: 1, borderColor: '#374151',
+    width: '100%', backgroundColor: colors.inputBg, borderRadius: 12, padding: 14,
+    color: colors.modalText, fontSize: 16, fontWeight: '700', textAlign: 'center',
+    borderWidth: 1, borderColor: colors.inputBorder,
   },
   themePickerCard: {
-    backgroundColor: colors.darkCard, borderRadius: 24, padding: 20,
+    backgroundColor: colors.modalBg, borderRadius: 24, padding: 20,
     width: '100%', maxWidth: 340, alignItems: 'stretch', gap: 12,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
+    borderWidth: 1, borderColor: colors.modalBorder,
   },
   themePickerHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
-  themePickerTitle: { fontSize: 16, fontWeight: '800', color: '#f3f4f6' },
+  themePickerTitle: { fontSize: 16, fontWeight: '800', color: colors.modalText },
   themePickerSub: {
     fontSize: 12, color: colors.textGray, textAlign: 'center', marginTop: -4,
   },
   themeModeRow: { flexDirection: 'row', gap: 10 },
   themeModeCard: {
     flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 8,
-    borderRadius: 16, borderWidth: 1.5, borderColor: '#374151', backgroundColor: '#1a2333',
+    borderRadius: 16, borderWidth: 1.5, borderColor: colors.inputBorder, backgroundColor: colors.inputBg,
   },
   themeModeCardActive: {
-    borderColor: colors.primary, backgroundColor: 'rgba(244,63,94,0.12)',
+    borderColor: colors.primary, backgroundColor: colors.primarySoft,
   },
   themeModeSwatch: {
     width: 48, height: 48, borderRadius: 14, borderWidth: 2, marginBottom: 2,
   },
-  themeModeLabel: { fontSize: 14, fontWeight: '800', color: '#f3f4f6' },
+  themeModeLabel: { fontSize: 14, fontWeight: '800', color: colors.modalText },
   themeModeHint: { fontSize: 10, fontWeight: '600', color: colors.textGray, textAlign: 'center' },
   themeModeCheck: { fontSize: 10, fontWeight: '800', color: colors.primary, marginTop: 2 },
-  closeBtn: { marginTop: 4, alignItems: 'center' },
-  closeText: { color: colors.textGray, fontSize: 12 },
+  closeBtn: { marginTop: 4, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16 },
+  closeText: { color: colors.textGray, fontSize: 13, fontWeight: '600' },
   deleteCard: {
-    backgroundColor: colors.darkCard, borderRadius: 24, padding: 24,
+    backgroundColor: colors.modalBg, borderRadius: 24, padding: 24,
     width: '100%', maxWidth: 360, alignItems: 'center', gap: 16,
-    borderWidth: 1, borderColor: '#374151',
+    borderWidth: 1, borderColor: colors.modalBorder,
   },
-  deleteActions: { flexDirection: 'row', gap: 12, width: '100%' },
   deleteOption: {
     width: '100%', paddingVertical: 14, alignItems: 'center',
-    borderBottomWidth: 1, borderBottomColor: '#374151',
+    borderBottomWidth: 1, borderBottomColor: colors.inputBorder,
   },
-  deleteOptionText: { color: '#e5e7eb', fontWeight: '700', fontSize: 14 },
+  deleteOptionText: { color: colors.modalText, fontWeight: '700', fontSize: 14 },
   deleteEveryoneHint: {
     fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8,
   },
@@ -584,39 +555,36 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: colors.primary,
   },
   deleteCancelText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
-  deleteConfirm: {
-    height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-  },
-  deleteConfirmText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   photoPreviewOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.92)',
+    flex: 1, backgroundColor: colors.overlay,
     justifyContent: 'center', padding: 20,
   },
   photoPreviewCard: {
-    backgroundColor: colors.darkCard, borderRadius: 24, padding: 20,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)', gap: 12,
+    backgroundColor: colors.modalBg, borderRadius: 24, padding: 20,
+    borderWidth: 1, borderColor: colors.modalBorder, gap: 12,
   },
   previewClose: { position: 'absolute', top: 14, right: 14, zIndex: 2 },
-  photoPreviewTitle: { fontSize: 18, fontWeight: '800', color: '#f3f4f6', textAlign: 'center' },
+  photoPreviewTitle: { fontSize: 18, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
   photoPreviewSub: { fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18 },
   viewOnceToggle: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.35)', backgroundColor: '#1a2333',
+    borderWidth: 1, borderColor: colors.modalBorder, backgroundColor: colors.inputBg,
   },
   viewOnceToggleOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  viewOnceToggleText: { flex: 1, fontSize: 14, fontWeight: '700', color: '#e5e7eb' },
-  viewOnceToggleTextOn: { color: '#fff' },
+  viewOnceToggleText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.modalText },
+  viewOnceToggleTextOn: { color: colors.white },
   viewOnceHint: { fontSize: 11, fontWeight: '800', color: colors.textGray },
   photoPreviewImage: {
     width: '100%', height: 320, borderRadius: 16,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
+    borderWidth: 1, borderColor: colors.modalBorder,
+    backgroundColor: colors.mediaBackdrop,
   },
   photoPreviewActions: { flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' },
   photoPreviewRetake: {
-    flexDirection: 'row', gap: 6, justifyContent: 'center',
+    flexDirection: 'row', gap: 6,
     height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#1a2333', borderWidth: 1.5, borderColor: '#374151', flex: 1,
+    backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.inputBorder, flex: 1,
   },
   photoPreviewRetakeText: { color: colors.textGray, fontWeight: '700', fontSize: 13 },
-});
+}));

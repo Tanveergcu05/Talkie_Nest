@@ -3,7 +3,8 @@ import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-nativ
 import { LinearGradient } from 'expo-linear-gradient';
 import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
-import { colors } from '../../theme';
+import { themedStyles, type AppColorPalette } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 import AvVideo from './AvVideo';
 import ProtectedChatImage from './ProtectedChatImage';
@@ -31,6 +32,8 @@ function MessageMeta({
   theme: ChatTheme;
   onRetry?: (message: ChatMessage) => void;
 }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const isUser = message.sender === 'user';
   if (!isUser) {
     return (
@@ -74,6 +77,8 @@ function MessageMeta({
 }
 
 function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['replyTo']>; isUser: boolean }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   return (
     <View style={[styles.replyQuote, isUser ? styles.replyQuoteUser : styles.replyQuotePeer]}>
       <Text style={[styles.replyQuoteName, isUser ? styles.replyQuoteNameUser : styles.replyQuoteNamePeer]}>
@@ -85,6 +90,8 @@ function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['rep
 }
 
 function ChatMedia({ uri, isVideo, onOpen }: { uri: string; isVideo: boolean; onOpen?: () => void }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   if (isVideo) {
     return (
       <Pressable onPress={onOpen} disabled={!onOpen} style={styles.mediaTap}>
@@ -96,7 +103,7 @@ function ChatMedia({ uri, isVideo, onOpen }: { uri: string; isVideo: boolean; on
         />
         <View style={styles.playOverlay} pointerEvents="none">
           <View style={styles.playCircle}>
-            <Play size={28} color="#fff" fill="#fff" />
+            <Play size={28} color={colors.white} fill={colors.white} />
           </View>
         </View>
       </Pressable>
@@ -116,16 +123,12 @@ export default function MessageBubble({
   message, theme = DEFAULT_CHAT_THEME, isSelected,
   selectionMode, onOpenViewOnce, onOpenMedia, onLongPress, onPress, onRetry,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   if (message.sender === 'system') {
-    const isDark = theme.mode === 'dark';
     return (
       <View style={styles.systemWrap}>
-        <Text style={[
-          styles.systemText,
-          isDark
-            ? { color: '#6ee7b7', backgroundColor: 'rgba(6,78,59,0.35)', borderColor: 'rgba(52,211,153,0.35)' }
-            : { color: colors.emerald600, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
-        ]}>
+        <Text style={styles.systemText}>
           {message.text}
         </Text>
       </View>
@@ -152,7 +155,7 @@ export default function MessageBubble({
             isUser ? (
               <LinearGradient colors={theme.userBubble} style={styles.audioBubble}>
                 <View style={styles.audioFallback}>
-                  <Volume2 size={16} color="#fff" />
+                  <Volume2 size={16} color={colors.white} />
                   <Text style={styles.audioFallbackTextUser}>Audio message</Text>
                 </View>
               </LinearGradient>
@@ -184,7 +187,7 @@ export default function MessageBubble({
             <View style={styles.viewOncePreviewWrap}>
               <ChatMedia uri={message.text} isVideo={isVideo} onOpen={openMedia} />
               <View style={styles.viewOnceBadge} pointerEvents="none">
-                <Eye size={14} color="#fff" />
+                <Eye size={14} color={colors.white} />
                 <Text style={styles.viewOnceBadgeText}>1</Text>
               </View>
             </View>
@@ -224,7 +227,7 @@ export default function MessageBubble({
   if (text.startsWith('[AUDIO]')) {
     content = (
       <View style={styles.specialRow}>
-        <Volume2 size={16} color={specialOnLightPeer ? colors.primary : '#fde68a'} />
+        <Volume2 size={16} color={specialOnLightPeer ? colors.primary : colors.onGradientAccent} />
         <View>
           <Text style={[styles.specialLabel, specialOnLightPeer && styles.specialLabelLight]}>AUDIO</Text>
           <Text style={[styles.specialBody, specialOnLightPeer && styles.specialBodyLight]}>
@@ -253,7 +256,7 @@ export default function MessageBubble({
   } else if (text.startsWith('[GIFT]')) {
     content = (
       <View style={styles.specialRow}>
-        <Gift size={24} color={specialOnLightPeer ? '#ca8a04' : '#fef08a'} />
+        <Gift size={24} color={specialOnLightPeer ? colors.goldText : colors.onGradientGold} />
         <View>
           <Text style={[styles.giftLabel, specialOnLightPeer && styles.giftLabelLight]}>COIN TRANSFER</Text>
           <Text style={[styles.giftBody, specialOnLightPeer && styles.giftBodyLight]}>
@@ -293,7 +296,7 @@ export default function MessageBubble({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   col: { maxWidth: '80%', marginBottom: 12 },
   right: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   left: { alignSelf: 'flex-start', alignItems: 'flex-start' },
@@ -303,13 +306,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999,
     borderWidth: 1, fontWeight: '700',
+    color: colors.successText, backgroundColor: colors.successBg, borderColor: colors.successBorder,
   },
   userBubble: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopRightRadius: 4 },
   peerBubble: {
     paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopLeftRadius: 4,
     borderWidth: 1,
   },
-  userText: { color: '#fff', fontSize: 14, lineHeight: 20 },
+  userText: { color: colors.white, fontSize: 14, lineHeight: 20 },
   peerText: { fontSize: 14, lineHeight: 20 },
   timestamp: { fontSize: 9, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
@@ -327,14 +331,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.rose50,
   },
   replyQuoteName: { fontSize: 10, fontWeight: '800' },
-  replyQuoteNameUser: { color: '#fde68a' },
+  replyQuoteNameUser: { color: colors.onGradientAccent },
   replyQuoteNamePeer: { color: colors.primary },
   replyQuoteText: { fontSize: 12, marginTop: 1 },
   replyQuoteTextUser: { color: 'rgba(255,255,255,0.9)' },
   replyQuoteTextPeer: { color: colors.textGray },
   chatImage: {
     width: 200, height: 200, borderRadius: 16,
-    borderWidth: 1, borderColor: 'rgba(244,63,94,0.2)',
+    borderWidth: 1, borderColor: colors.modalBorder,
   },
   mediaTap: { position: 'relative' },
   playOverlay: {
@@ -361,7 +365,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 16, borderTopLeftRadius: 4, borderWidth: 1,
   },
   audioFallback: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  audioFallbackTextUser: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  audioFallbackTextUser: { color: colors.white, fontSize: 13, fontWeight: '700' },
   audioFallbackTextPeer: { color: colors.textDark, fontSize: 13, fontWeight: '700' },
   viewOncePreviewWrap: { position: 'relative' },
   viewOnceBadge: {
@@ -369,7 +373,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12,
   },
-  viewOnceBadgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  viewOnceBadgeText: { color: colors.white, fontSize: 11, fontWeight: '700' },
   viewOnceCard: {
     width: 160, height: 160, borderRadius: 24,
     borderWidth: 1,
@@ -378,16 +382,16 @@ const styles = StyleSheet.create({
   viewOnceOpened: { opacity: 0.55 },
   viewOnceLabel: { fontSize: 10, fontWeight: '700', color: colors.textGray, letterSpacing: 1 },
   specialRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  specialLabel: { fontSize: 9, fontWeight: '700', color: '#fde68a' },
+  specialLabel: { fontSize: 9, fontWeight: '700', color: colors.onGradientAccent },
   specialLabelLight: { color: colors.primary },
-  specialBody: { fontSize: 11, color: '#fff' },
+  specialBody: { fontSize: 11, color: colors.white },
   specialBodyLight: { color: colors.textDark },
-  giftLabel: { fontSize: 9, fontWeight: '700', color: '#fef08a' },
-  giftLabelLight: { color: '#a16207' },
-  giftBody: { fontSize: 13, fontWeight: '800', color: '#fff' },
+  giftLabel: { fontSize: 9, fontWeight: '700', color: colors.onGradientGold },
+  giftLabelLight: { color: colors.goldText },
+  giftBody: { fontSize: 13, fontWeight: '800', color: colors.white },
   giftBodyLight: { color: colors.textDark },
-  gameLabel: { fontSize: 9, fontWeight: '700', color: '#c4b5fd' },
-  gameLabelLight: { color: '#7c3aed' },
-  gameBody: { fontSize: 12, color: '#e5e7eb', fontStyle: 'italic' },
+  gameLabel: { fontSize: 9, fontWeight: '700', color: colors.purple300 },
+  gameLabelLight: { color: colors.violet600 },
+  gameBody: { fontSize: 12, color: colors.white, fontStyle: 'italic' },
   gameBodyLight: { color: colors.textDark },
-});
+}));

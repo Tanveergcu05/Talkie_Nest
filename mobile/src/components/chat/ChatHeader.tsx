@@ -3,8 +3,9 @@ import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, MoreVertical, ShieldCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../../theme';
-import { ChatTheme, isLightChatTheme } from '../../theme/chatThemes';
+import { themedStyles, type AppColorPalette } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
+import { ChatTheme } from '../../theme/chatThemes';
 import { formatTimer } from '../../utils/matchUtils';
 
 interface Props {
@@ -45,6 +46,8 @@ export default function ChatHeader({
   onPressUnread,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const urgent = !isSafeZone && secondsLeft <= 15;
   const initial = friendName.trim().charAt(0).toUpperCase() || '?';
   const unreadLabel = otherUnreadCount > 99 ? '99+' : String(otherUnreadCount);
@@ -96,7 +99,7 @@ export default function ChatHeader({
             )}
             {isVerified && !isAi && (
               <View style={styles.verifiedBadge}>
-                <ShieldCheck size={12} color="#fff" />
+                <ShieldCheck size={12} color={colors.white} />
                 <Text style={styles.verifiedBadgeText}>Verified</Text>
               </View>
             )}
@@ -115,7 +118,7 @@ export default function ChatHeader({
       </TouchableOpacity>
 
       {!isSafeZone && (
-        <View style={[styles.timerBadge, urgent && styles.timerUrgent, isLightChatTheme(theme) && styles.timerBadgeLight]}>
+        <View style={[styles.timerBadge, urgent && styles.timerUrgent]}>
           <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
           <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
             {formatTimer(secondsLeft)}
@@ -130,7 +133,7 @@ export default function ChatHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   header: {
     minHeight: 56,
     borderBottomWidth: 1,
@@ -158,10 +161,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#fff',
+    borderColor: colors.chatHeader,
   },
   unreadBadgeText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 10,
     fontWeight: '800',
     lineHeight: 12,
@@ -185,7 +188,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  avatarText: { fontSize: 16, fontWeight: '800', color: colors.white },
   onlineBadge: {
     position: 'absolute',
     right: -1,
@@ -195,7 +198,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: colors.emerald400,
     borderWidth: 2,
-    borderColor: '#fff',
+    borderColor: colors.chatHeader,
   },
   nameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -221,12 +224,12 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   verifiedBadgeText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 10,
     fontWeight: '800',
   },
   aiBadge: {
-    backgroundColor: '#7c3aed',
+    backgroundColor: colors.violet600,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 999,
@@ -234,25 +237,21 @@ const styles = StyleSheet.create({
   },
   statusText: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   onlineText: { color: colors.emerald400 },
-  offlineText: { color: '#9ca3af' },
+  offlineText: { color: colors.textLight },
   timerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: colors.rose50,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(244,63,94,0.35)',
-  },
-  timerBadgeLight: {
-    backgroundColor: colors.rose50,
     borderColor: colors.rose200,
   },
   timerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
-  timerUrgent: { borderColor: 'rgba(239,68,68,0.7)' },
-  timerDotUrgent: { backgroundColor: '#ef4444' },
+  timerUrgent: { borderColor: colors.red500 },
+  timerDotUrgent: { backgroundColor: colors.red500 },
   timerText: { fontSize: 11, fontWeight: '700', color: colors.primary, fontVariant: ['tabular-nums'] },
-  timerTextUrgent: { color: '#ef4444' },
-});
+  timerTextUrgent: { color: colors.red500 },
+}));

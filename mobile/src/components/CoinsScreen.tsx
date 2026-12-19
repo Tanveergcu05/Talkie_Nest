@@ -5,7 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star, Play } from 'lucide-react-native';
-import { spacing, radius, shadows, type AppColorPalette } from '../theme';
+import { spacing, radius, cardShadow, type AppColorPalette } from '../theme';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 import { AD_REWARD_COINS } from '../constants/admob';
 import { useAppTheme } from '../context/ThemeContext';
@@ -52,7 +52,8 @@ function HistoryIcon({ type, colors }: { type: CoinTransaction['type']; colors: 
 
 export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
   const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
+  const cardShadowStyle = cardShadow(isDark);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const cancelledRef = useRef(false);
 
@@ -281,7 +282,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
         />
 
         {showWelcomeOffer && wallet && (
-          <View style={[styles.welcomeBanner, shadows.card]}>
+          <View style={[styles.welcomeBanner, cardShadowStyle]}>
             <Gift size={22} color={colors.primary} />
             <View style={{ flex: 1 }}>
               {wallet.welcomeBonusUnlocked ? (
@@ -317,7 +318,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
         )}
 
         {dailyStatus && (
-          <View style={[styles.welcomeBanner, shadows.card]}>
+          <View style={[styles.welcomeBanner, cardShadowStyle]}>
             <Star size={22} color={colors.orange400} />
             <View style={{ flex: 1 }}>
               {dailyStatus.claimedToday ? (
@@ -356,7 +357,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
           </View>
         )}
 
-        <View style={[styles.welcomeBanner, shadows.card]}>
+        <View style={[styles.welcomeBanner, cardShadowStyle]}>
           <Play size={22} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <Text style={styles.welcomeTitle}>Watch ad for free coins</Text>
@@ -389,7 +390,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
         </Text>
 
         {iapChecked && !iapStatus.productsReady && !__DEV__ && (
-          <View style={[styles.billingBanner, shadows.card]}>
+          <View style={[styles.billingBanner, cardShadowStyle]}>
             <Text style={styles.billingTitle}>{STORE_NAME} products not connected yet</Text>
             <Text style={styles.billingSub}>
               Create consumables coins_500, coins_1200, coins_3000 in the store console
@@ -399,7 +400,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
         )}
 
         {__DEV__ && iapChecked && !iapStatus.productsReady && (
-          <View style={[styles.billingBanner, shadows.card]}>
+          <View style={[styles.billingBanner, cardShadowStyle]}>
             <Text style={styles.billingTitle}>Dev mode</Text>
             <Text style={styles.billingSub}>
               Store products not loaded — purchases simulate credit for local testing.
@@ -417,7 +418,7 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
                   styles.packageCard,
                   pkg.popular && styles.packagePopular,
                   packsLocked && styles.packageLocked,
-                  shadows.card,
+                  cardShadowStyle,
                 ]}
                 onPress={() => { void handlePurchase(pkg.productId); }}
                 disabled={buying !== null || packsLocked}

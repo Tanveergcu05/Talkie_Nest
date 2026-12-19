@@ -38,6 +38,31 @@
   red500: string;
   purple300: string;
   cyan300: string;
+  /** Modal / sheet / popover surface */
+  modalBg: string;
+  modalBorder: string;
+  /** Primary text on modal surfaces */
+  modalText: string;
+  /** Inputs, chips and wells inside modals */
+  inputBg: string;
+  inputBorder: string;
+  /** Dimmed backdrop behind modals */
+  overlay: string;
+  /** Translucent primary tint (selected chips, icon wells) */
+  primarySoft: string;
+  /** Success / system-notice pill */
+  successBg: string;
+  successBorder: string;
+  successText: string;
+  /** Always-dark backdrop for full-screen media */
+  mediaBackdrop: string;
+  /** AI badge / game accent */
+  violet600: string;
+  /** Gift label on light peer bubble */
+  goldText: string;
+  /** Accents drawn on top of the rose gradient bubble (same in both modes) */
+  onGradientAccent: string;
+  onGradientGold: string;
 };
 
 export const lightColors: AppColorPalette = {
@@ -77,6 +102,21 @@ export const lightColors: AppColorPalette = {
   red500: '#ef4444',
   purple300: '#c4b5fd',
   cyan300: '#67e8f9',
+  modalBg: '#ffffff',
+  modalBorder: '#ffd5d2',
+  modalText: '#111827',
+  inputBg: '#f9fafb',
+  inputBorder: '#e5e7eb',
+  overlay: 'rgba(15,23,42,0.55)',
+  primarySoft: 'rgba(255,76,98,0.10)',
+  successBg: '#f0fdf4',
+  successBorder: '#bbf7d0',
+  successText: '#059669',
+  mediaBackdrop: '#000000',
+  violet600: '#7c3aed',
+  goldText: '#a16207',
+  onGradientAccent: '#fde68a',
+  onGradientGold: '#fef08a',
 };
 
 export const darkColors: AppColorPalette = {
@@ -116,6 +156,21 @@ export const darkColors: AppColorPalette = {
   red500: '#ef4444',
   purple300: '#c4b5fd',
   cyan300: '#67e8f9',
+  modalBg: '#18202d',
+  modalBorder: '#26344d',
+  modalText: '#f3f4f6',
+  inputBg: '#1a2333',
+  inputBorder: '#374151',
+  overlay: 'rgba(0,0,0,0.75)',
+  primarySoft: 'rgba(244,63,94,0.15)',
+  successBg: 'rgba(6,78,59,0.35)',
+  successBorder: 'rgba(52,211,153,0.35)',
+  successText: '#6ee7b7',
+  mediaBackdrop: '#000000',
+  violet600: '#8b5cf6',
+  goldText: '#fde047',
+  onGradientAccent: '#fde68a',
+  onGradientGold: '#fef08a',
 };
 
 /** Default light palette for modules that still import statically */
@@ -163,3 +218,33 @@ export const shadows = {
     elevation: 3,
   },
 };
+
+/** No shadow — used for cards in dark mode, where the rose glow looks muddy (report P2-16). */
+const noShadow = {
+  shadowColor: 'transparent',
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 0,
+  shadowRadius: 0,
+  elevation: 0,
+};
+
+/** Rose card shadow in light mode, none in dark mode. */
+export function cardShadow(isDark: boolean) {
+  return isDark ? noShadow : shadows.card;
+}
+
+/**
+ * Wrap a `(colors) => StyleSheet.create(...)` factory so each palette is built once.
+ * Cheap to call on every render (e.g. per chat bubble) — important on 2-3 GB phones.
+ */
+export function themedStyles<T>(factory: (colors: AppColorPalette) => T): (colors: AppColorPalette) => T {
+  const cache = new Map<AppColorPalette, T>();
+  return (colors) => {
+    let styles = cache.get(colors);
+    if (!styles) {
+      styles = factory(colors);
+      cache.set(colors, styles);
+    }
+    return styles;
+  };
+}
