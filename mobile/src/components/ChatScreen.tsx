@@ -1525,6 +1525,7 @@ export default function ChatScreen({
           theme={chatTheme}
           isVerified={peerVerified}
           peerOnline={isAiChat ? true : peerOnline}
+          isAi={isAiChat}
           otherUnreadCount={otherUnreadCount}
           onExit={handleExit}
           onPressUnread={onPressUnread}

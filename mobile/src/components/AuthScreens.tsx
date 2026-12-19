@@ -23,9 +23,9 @@ interface NavProps {
 }
 
 function mapLoginError(err: unknown): string {
-  const msg = toUserMessage(err, 'Wrong display name or password. Please try again.');
-  if (/talkie\s*id|user\s*id|tn-/i.test(msg) || /not found|invalid credentials|unauthorized|wrong/i.test(msg)) {
-    return 'Login uses your display name + password — not your Talkie ID (TN-…). Check the name and try again.';
+  const msg = toUserMessage(err, 'Wrong Talkie ID, name or password. Please try again.');
+  if (/not found|invalid|unauthorized|wrong/i.test(msg)) {
+    return 'Wrong Talkie ID, name or password. Please check and try again.';
   }
   return msg;
 }
@@ -38,7 +38,7 @@ function PasswordInput({
   onSubmitEditing,
   onFocus,
   returnKeyType,
-  maxLength = 12,
+  maxLength = 64,
   borderColor,
   theme,
 }: {
@@ -269,7 +269,7 @@ export function LoginScreen({
     if (busy) return;
     let ok = true;
     if (!name.trim()) {
-      setNameError('Please enter your display name.');
+      setNameError('Please enter your Talkie ID or display name.');
       ok = false;
     } else {
       setNameError('');
@@ -317,9 +317,9 @@ export function LoginScreen({
         ) : null}
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display name</Text>
+          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Talkie ID or display name</Text>
           <Text style={[styles.idHint, { color: theme.textLight, marginTop: 0, marginBottom: 6 }]}>
-            Not your Talkie ID (TN-…)
+            Talkie ID is the safest option because it is unique to you.
           </Text>
           <TextInput
             value={name}
@@ -328,7 +328,7 @@ export function LoginScreen({
               if (t.trim()) setNameError('');
               if (authError) setAuthError('');
             }}
-            placeholder="Your display name"
+            placeholder="Talkie ID or display name"
             placeholderTextColor={theme.textLight}
             style={[
               styles.input,
@@ -539,7 +539,7 @@ export function SignupScreen({
             <TextInput
               value={fullName}
               onChangeText={(t) => { setFullName(t); if (t.trim()) setFullNameError(''); }}
-              placeholder="Your display name"
+              placeholder="Talkie ID or display name"
               placeholderTextColor={theme.textLight}
               style={[
                 styles.input,
@@ -649,7 +649,7 @@ export function SignupScreen({
           </View>
 
           <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.password = e.nativeEvent.layout.y; }}>
-            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password (8–12 characters)</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password (min 8 characters)</Text>
             <PasswordInput
               inputRef={passwordRef}
               value={password}

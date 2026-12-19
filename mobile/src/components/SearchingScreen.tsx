@@ -1,11 +1,11 @@
-﻿import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+﻿import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
-  View, Text, StyleSheet, Animated, Easing, ScrollView, TouchableOpacity,
+  View, Text, StyleSheet, Animated, Easing, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Compass, Radio, Users, Zap } from 'lucide-react-native';
-import { spacing, typography, radius, type AppColorPalette } from '../theme';
+import { spacing, typography, type AppColorPalette } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
@@ -14,7 +14,7 @@ import {
 } from '../services/socketService';
 import {
   MatchResult, joinMatchQueue, cancelMatchQueue, isMatchResult,
-  requestAiFallback, getOnlinePreview, OnlinePreviewUser, reconnectToPeerDetailed,
+  requestAiFallback,
 } from '../services/matchApi';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 
@@ -31,7 +31,6 @@ function isValidMatch(result: MatchResult): boolean {
 }
 
 const AI_FALLBACK_MS = 7_000;
-const PREVIEW_POLL_MS = 4_000;
 
 export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }: Props) {
   const insets = useSafeAreaInsets();
@@ -50,24 +49,12 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   const [statusText, setStatusText] = useState('Looking for someone online...');
   const [liveCount, setLiveCount] = useState(onlineCount);
   const [restrictedMessage, setRestrictedMessage] = useState<string | null>(null);
-  const [previewUsers, setPreviewUsers] = useState<OnlinePreviewUser[]>([]);
-  const [openingPeerId, setOpeningPeerId] = useState<string | null>(null);
   const [showAiFallback, setShowAiFallback] = useState(false);
   const [connectingAi, setConnectingAi] = useState(false);
 
   useEffect(() => {
     if (typeof onlineCount === 'number') setLiveCount(onlineCount);
   }, [onlineCount]);
-
-  const refreshPreview = useCallback(async () => {
-    if (matchedRef.current || cancelledRef.current) return;
-    try {
-      const users = await getOnlinePreview(20);
-      if (!cancelledRef.current) setPreviewUsers(users);
-    } catch {
-      /* keep previous list */
-    }
-  }, []);
 
   useEffect(() => {
     const makePulse = (anim: Animated.Value, delay: number) =>
@@ -110,7 +97,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     };
 
     let pollTimer: ReturnType<typeof setInterval> | null = null;
-    let previewTimer: ReturnType<typeof setInterval> | null = null;
     let aiTimer: ReturnType<typeof setTimeout> | null = null;
 
     const run = async () => {
@@ -123,12 +109,11 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
         onSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
         setStatusText('Looking for someone...');
         joinQueue();
-        void refreshPreview();
         // After 7s offer AI opt-in — do not auto-match
         aiTimer = setTimeout(() => {
           if (matchedRef.current || cancelledRef.current) return;
           setShowAiFallback(true);
-          setStatusText('Still waiting — try connecting now');
+          setStatusText('Still searching — you can chat with AI meanwhile');
         }, AI_FALLBACK_MS);
       } catch {
         setStatusText('Connecting...');
@@ -148,7 +133,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           if (isMatchResult(res) && isValidMatch(res)) finish(res);
           else {
             setStatusText((prev) => (
-              prev.startsWith('Still waiting') || prev.startsWith('Connecting')
+              prev.startsWith('Still searching') || prev.startsWith('Connecting')
                 ? prev
                 : 'Looking for someone...'
             ));
@@ -167,8 +152,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
             : 'Reconnecting...');
         }
       }, 2000);
-
-      previewTimer = setInterval(() => { void refreshPreview(); }, PREVIEW_POLL_MS);
     };
 
     run();
@@ -182,7 +165,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       spin.stopAnimation();
       fadeIn.stopAnimation();
       if (pollTimer) clearInterval(pollTimer);
-      if (previewTimer) clearInterval(previewTimer);
       if (aiTimer) clearTimeout(aiTimer);
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
@@ -190,7 +172,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       leaveQueue();
       cancelMatchQueue().catch(() => {});
     };
-  }, [onMatched, pulse1, pulse2, pulse3, spin, fadeIn, refreshPreview]);
+  }, [onMatched, pulse1, pulse2, pulse3, spin, fadeIn]);
 
   const spinInterpolate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
@@ -250,45 +232,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     }
   };
 
-  const handleOpenPreviewUser = async (user: OnlinePreviewUser) => {
-    if (matchedRef.current || cancelledRef.current || openingPeerId) return;
-    setOpeningPeerId(user.id);
-    setStatusText(`Opening chat with ${user.displayName}...`);
-    try {
-      leaveQueue();
-      await cancelMatchQueue().catch(() => {});
-      if (cancelledRef.current) return;
-      const outcome = await reconnectToPeerDetailed(user.id);
-      if (cancelledRef.current) return;
-      if (!outcome.ok) {
-        setStatusText(outcome.blocked ? 'Messaging is blocked with this user' : 'Could not open chat — still searching');
-        joinQueue();
-        return;
-      }
-      if (cancelledRef.current) return;
-      matchedRef.current = true;
-      const r = outcome.result;
-      onMatched({
-        roomId: r.roomId,
-        chatId: r.chatId,
-        mode: 'p2p',
-        peer: r.peer,
-        expiresAt: new Date(Date.now() + 90_000).toISOString(),
-      });
-    } catch {
-      if (!cancelledRef.current) {
-        setStatusText('Could not open chat — still searching');
-        joinQueue();
-      }
-    } finally {
-      setOpeningPeerId(null);
-    }
-  };
-
-  const girls = previewUsers.filter((u) => u.label === 'girl');
-  const boys = previewUsers.filter((u) => u.label === 'boy');
-  const others = previewUsers.filter((u) => u.label === 'other');
-
   if (restrictedMessage) {
     return (
       <LinearGradient colors={[colors.welcomeBgTop, colors.welcomeBgBottom]} style={styles.root}>
@@ -303,34 +246,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       </LinearGradient>
     );
   }
-
-  const renderPreviewChip = (user: OnlinePreviewUser) => {
-    const labelColor =
-      user.label === 'girl' ? '#db2777' : user.label === 'boy' ? '#2563eb' : colors.textGray;
-    const labelBg =
-      user.label === 'girl' ? '#fce7f3' : user.label === 'boy' ? '#dbeafe' : colors.rose50;
-    const labelText = user.label === 'girl' ? 'Girl' : user.label === 'boy' ? 'Boy' : 'Other';
-    return (
-      <TouchableOpacity
-        key={user.id}
-        style={styles.previewChip}
-        onPress={() => { void handleOpenPreviewUser(user); }}
-        disabled={!!openingPeerId}
-        activeOpacity={0.85}
-      >
-        <View style={styles.previewAvatar}>
-          <Text style={styles.previewAvatarText}>{(user.displayName.trim().charAt(0) || '?').toUpperCase()}</Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.previewName} numberOfLines={1}>{user.displayName}</Text>
-          <Text style={styles.previewId} numberOfLines={1}>{user.userId}</Text>
-        </View>
-        <View style={[styles.genderPill, { backgroundColor: labelBg }]}>
-          <Text style={[styles.genderPillText, { color: labelColor }]}>{labelText}</Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
 
   return (
     <LinearGradient colors={[colors.welcomeBgTop, colors.welcomeBgBottom]} style={styles.root}>
@@ -377,38 +292,15 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
             <Text style={styles.statusText}>{statusText}</Text>
           </View>
 
-          {previewUsers.length > 0 && (
-            <View style={styles.previewSection}>
-              <Text style={styles.previewTitle}>Online now (tap to chat)</Text>
-              {girls.length > 0 && (
-                <>
-                  <Text style={styles.previewGroup}>Girls · {girls.length}</Text>
-                  {girls.map(renderPreviewChip)}
-                </>
-              )}
-              {boys.length > 0 && (
-                <>
-                  <Text style={styles.previewGroup}>Boys · {boys.length}</Text>
-                  {boys.map(renderPreviewChip)}
-                </>
-              )}
-              {others.length > 0 && (
-                <>
-                  <Text style={styles.previewGroup}>Others · {others.length}</Text>
-                  {others.map(renderPreviewChip)}
-                </>
-              )}
-            </View>
-          )}
         </Animated.View>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         {showAiFallback ? (
           <GradientButton
-            label={connectingAi ? 'Connecting…' : 'Still waiting — connect now'}
+            label={connectingAi ? 'Connecting…' : 'No one free yet — chat with AI'}
             onPress={() => { void handleChatWithAi(); }}
-            disabled={connectingAi || !!openingPeerId}
+            disabled={connectingAi}
             style={styles.footerBtn}
           />
         ) : null}
@@ -480,36 +372,6 @@ function createStyles(colors: AppColorPalette) {
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: spacing.lg },
     statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
     statusText: { fontSize: 12, color: colors.textGray, fontWeight: '600', flexShrink: 1 },
-    previewSection: {
-      width: '100%',
-      marginTop: spacing.xl,
-      backgroundColor: colors.card,
-      borderRadius: radius.xl,
-      padding: spacing.md,
-      borderWidth: 1,
-      borderColor: colors.rose200,
-      gap: 6,
-    },
-    previewTitle: { fontSize: 13, fontWeight: '800', color: colors.textDark, marginBottom: 4 },
-    previewGroup: { fontSize: 11, fontWeight: '700', color: colors.textGray, marginTop: 8, marginBottom: 2 },
-    previewChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingVertical: 8,
-      paddingHorizontal: 8,
-      borderRadius: radius.lg,
-      backgroundColor: colors.rose50,
-    },
-    previewAvatar: {
-      width: 36, height: 36, borderRadius: 18,
-      backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
-    },
-    previewAvatarText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-    previewName: { fontSize: 13, fontWeight: '700', color: colors.textDark },
-    previewId: { fontSize: 11, color: colors.textLight, marginTop: 1 },
-    genderPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
-    genderPillText: { fontSize: 10, fontWeight: '800' },
     cancelBtn: { marginTop: spacing.xl, width: '100%' },
     footer: {
       paddingHorizontal: spacing.xl,

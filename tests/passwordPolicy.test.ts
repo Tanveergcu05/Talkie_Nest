@@ -11,11 +11,20 @@ describe('validatePassword', () => {
   });
 
   it('returns error when password is too long', () => {
-    expect(validatePassword('abcdefghijklm1')).toBe('Password can be at most 12 characters');
+    expect(validatePassword('a1'.repeat(33))).toBe('Password can be at most 64 characters');
   });
 
-  it('returns error when password has special characters', () => {
-    expect(validatePassword('pass@word1')).toBe('Password may only contain English letters and numbers');
+  it('accepts symbols', () => {
+    expect(validatePassword('pass@word1!')).toBeNull();
+  });
+
+  it('returns error when password has spaces or emoji', () => {
+    expect(validatePassword('pass word1')).toBe('Password may only contain English letters, numbers and symbols (no spaces)');
+    expect(validatePassword('password1😀')).toBe('Password may only contain English letters, numbers and symbols (no spaces)');
+  });
+
+  it('accepts a long passphrase-style password', () => {
+    expect(validatePassword('MyTalkieNest-Password-2026')).toBeNull();
   });
 
   it('returns error when password has only letters', () => {
@@ -39,6 +48,6 @@ describe('validatePassword', () => {
   });
 
   it('exports PASSWORD_POLICY_HINT constant', () => {
-    expect(PASSWORD_POLICY_HINT).toContain('8–12 characters');
+    expect(PASSWORD_POLICY_HINT).toContain('at least 8 characters');
   });
 });

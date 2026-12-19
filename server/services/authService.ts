@@ -142,8 +142,15 @@ export async function registerUser(data: {
   return { token, user: publicUser };
 }
 
-export async function loginUser(displayName: string, password: string) {
+/**
+ * Login accepts a Talkie ID or a display name. Display names are not unique,
+ * so every candidate is checked and the one whose password matches wins.
+ * Talkie ID matches are tried first.
+ */
+export async function loginUser(identifier: string, password: string) {
   if (!password) throw new Error('Password required');
+  const displayName = identifier.trim();
+  const idKeys = talkieIdLookupKeys(displayName);
 
   if (useMemoryStore) {
     const user = memoryStore.login(displayName, password);
@@ -155,16 +162,19 @@ export async function loginUser(displayName: string, password: string) {
 
   const result = await query<UserRow & { is_flagged?: boolean }>(
     `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
-     FROM users WHERE display_name = $1 ORDER BY created_at DESC LIMIT 1`,
-    [displayName],
+     FROM users
+     WHERE UPPER(user_id) = ANY($2::text[]) OR display_name = $1
+     ORDER BY (UPPER(user_id) = ANY($2::text[])) DESC, created_at DESC
+     LIMIT 25`,
+    [displayName, idKeys],
   );
 
-  const user = result.rows[0];
-  if (!user) throw new Error('User not found');
+  if (!result.rows.length) throw new Error('User not found');
+  const user = result.rows.find(
+    (row) => !!row.password_hash && verifyPassword(password, row.password_hash),
+  );
+  if (!user) throw new Error('Invalid password');
   if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
-  if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
-    throw new Error('Invalid password');
-  }
 
   const publicUser = toPublicUser(user);
   const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });

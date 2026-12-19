@@ -180,18 +180,23 @@ export const memoryStore = {
     return user;
   },
 
-  login(displayName: string, password?: string) {
-    for (const u of users.values()) {
-      if (u.display_name === displayName) {
-        if (u.password_hash && password) {
-          if (!verifyPassword(password, u.password_hash)) throw new Error('Invalid password');
-        } else if (u.password_hash && !password) {
-          throw new Error('Password required');
-        }
-        return u;
-      }
+  /** Accepts a Talkie ID or a (non-unique) display name; the password picks the account. */
+  login(identifier: string, password?: string) {
+    const idKeys = new Set(talkieIdLookupKeys(identifier));
+    const all = [...users.values()];
+    const candidates = [
+      ...all.filter((u) => idKeys.has((u.user_id || '').toUpperCase())),
+      ...all.filter((u) => u.display_name === identifier),
+    ];
+    if (!candidates.length) throw new Error('User not found');
+    if (!password) {
+      if (candidates.some((u) => u.password_hash)) throw new Error('Password required');
+      return candidates[0];
     }
-    throw new Error('User not found');
+    const match = candidates.find((u) => !!u.password_hash && verifyPassword(password, u.password_hash))
+      ?? candidates.find((u) => !u.password_hash);
+    if (!match) throw new Error('Invalid password');
+    return match;
   },
 
   getUser(id: string) { return users.get(id) || null; },

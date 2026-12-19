@@ -18,6 +18,8 @@ interface Props {
   theme: ChatTheme;
   isVerified?: boolean;
   peerOnline?: boolean;
+  /** Chat partner is the AI fallback, not a real person. Always disclosed. */
+  isAi?: boolean;
   /** Unread messages from other chats (WhatsApp / Telegram style). */
   otherUnreadCount?: number;
   onExit: () => void;
@@ -35,6 +37,7 @@ export default function ChatHeader({
   theme,
   isVerified,
   peerOnline,
+  isAi = false,
   otherUnreadCount = 0,
   onExit,
   onToggleMenu,
@@ -86,7 +89,12 @@ export default function ChatHeader({
         <View style={styles.nameCol}>
           <View style={styles.nameRow}>
             <Text style={[styles.friendName, { color: theme.titleText }]} numberOfLines={1}>{friendName}</Text>
-            {isVerified && (
+            {isAi && (
+              <View style={styles.aiBadge} accessibilityLabel="AI chat partner">
+                <Text style={styles.verifiedBadgeText}>AI</Text>
+              </View>
+            )}
+            {isVerified && !isAi && (
               <View style={styles.verifiedBadge}>
                 <ShieldCheck size={12} color="#fff" />
                 <Text style={styles.verifiedBadgeText}>Verified</Text>
@@ -96,7 +104,9 @@ export default function ChatHeader({
           {showTalkieId ? (
             <Text style={styles.talkieId} numberOfLines={1}>{talkieId}</Text>
           ) : null}
-          {peerOnline !== undefined && (
+          {isAi ? (
+            <Text style={[styles.statusText, styles.onlineText]}>AI chat partner · not a real person</Text>
+          ) : peerOnline !== undefined && (
             <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>
               {peerOnline ? 'Online' : 'Offline'}
             </Text>
@@ -214,6 +224,13 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 10,
     fontWeight: '800',
+  },
+  aiBadge: {
+    backgroundColor: '#7c3aed',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+    flexShrink: 0,
   },
   statusText: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   onlineText: { color: colors.emerald400 },
