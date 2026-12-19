@@ -1,11 +1,12 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Heart, X } from 'lucide-react-native';
+import { Heart } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { themedStyles, type AppColorPalette } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 import { ChatTheme } from '../../theme/chatThemes';
+import TypingDots from './TypingDots';
 
 export type ContinueState = 'idle' | 'waiting_peer' | 'peer_asked';
 
@@ -19,6 +20,11 @@ interface Props {
   onAgree: () => void;
 }
 
+/**
+ * Continue is the primary action (gradient, wider); Skip is a quiet ghost
+ * button so it is not tapped by accident. While waiting for the peer, the
+ * Continue slot turns into an animated "Waiting for them" pill.
+ */
 export default function ActionControlBar({
   isSafeZone, continueState, theme, compact, onSkip, onAgree,
 }: Props) {
@@ -33,34 +39,52 @@ export default function ActionControlBar({
       compact && styles.barCompact,
     ]}>
       {!compact && continueState === 'peer_asked' && (
-        <Text style={styles.promptText}>Would you like to continue chat?</Text>
-      )}
-      {!compact && continueState === 'waiting_peer' && (
-        <Text style={styles.waitText}>Waiting for them to continue...</Text>
+        <Text style={styles.promptText}>They want to keep chatting. Continue?</Text>
       )}
       <View style={styles.row}>
         <TouchableOpacity
-          style={[
-            styles.skipBtn,
-            compact && styles.btnCompact,
-            { backgroundColor: theme.bg, borderColor: colors.primary },
-          ]}
+          style={[styles.skipBtn, compact && styles.btnCompact]}
           onPress={onSkip}
-          activeOpacity={0.8}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel="Skip this chat"
+          hitSlop={{ top: 6, bottom: 6 }}
         >
-          <X size={compact ? 14 : 16} color={colors.primary} strokeWidth={3} />
-          <Text style={[styles.skipText, { color: colors.primary }]}>SKIP</Text>
+          <Text style={[styles.skipText, { color: theme.mutedText }]}>Skip</Text>
         </TouchableOpacity>
-        {continueState !== 'waiting_peer' && (
-          <TouchableOpacity onPress={onAgree} activeOpacity={0.9} style={styles.agreeWrap}>
+
+        {continueState === 'waiting_peer' ? (
+          <View
+            style={[
+              styles.waitPill,
+              compact && styles.btnCompact,
+              { backgroundColor: theme.bg, borderColor: theme.border },
+            ]}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel="Waiting for them to continue"
+          >
+            <Text style={[styles.waitText, { color: theme.mutedText }]} numberOfLines={1}>
+              Waiting for them
+            </Text>
+            <TypingDots color={colors.primary} size={compact ? 5 : 6} />
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={onAgree}
+            activeOpacity={0.9}
+            style={styles.agreeWrap}
+            accessibilityRole="button"
+            accessibilityLabel="Continue chatting"
+          >
             <LinearGradient
               colors={[...BUTTON_GRADIENT]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={[styles.agreeBtn, compact && styles.btnCompact]}
             >
-              <Heart size={compact ? 14 : 16} color={colors.white} fill={colors.white} />
-              <Text style={styles.agreeText}>CONTINUE</Text>
+              <Heart size={compact ? 15 : 18} color={colors.white} fill={colors.white} />
+              <Text style={[styles.agreeText, compact && styles.agreeTextCompact]}>Continue</Text>
             </LinearGradient>
           </TouchableOpacity>
         )}
@@ -80,22 +104,25 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     fontSize: 13, fontWeight: '700', color: colors.primary,
     textAlign: 'center', marginBottom: 8,
   },
-  waitText: {
-    fontSize: 12, fontWeight: '600', color: colors.textGray,
-    textAlign: 'center', marginBottom: 8,
-  },
-  row: { flexDirection: 'row', gap: 12 },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   skipBtn: {
-    flex: 1, height: 44, borderRadius: 999,
-    borderWidth: 1.5,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    flex: 1, height: 48, borderRadius: 999,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'transparent',
   },
-  btnCompact: { height: 36 },
-  skipText: { fontSize: 11, fontWeight: '700' },
-  agreeWrap: { flex: 1 },
+  btnCompact: { height: 38 },
+  skipText: { fontSize: 14, fontWeight: '600' },
+  agreeWrap: { flex: 2 },
   agreeBtn: {
-    height: 44, borderRadius: 999,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    height: 48, borderRadius: 999,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  agreeText: { fontSize: 11, fontWeight: '700', color: colors.white },
+  agreeText: { fontSize: 16, fontWeight: '800', color: colors.white, letterSpacing: 0.3 },
+  agreeTextCompact: { fontSize: 14 },
+  waitPill: {
+    flex: 2, height: 48, borderRadius: 999, borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingHorizontal: 12,
+  },
+  waitText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
 }));

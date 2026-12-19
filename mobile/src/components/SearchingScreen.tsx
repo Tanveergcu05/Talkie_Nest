@@ -16,6 +16,7 @@ import {
   MatchResult, joinMatchQueue, cancelMatchQueue, isMatchResult,
   requestAiFallback,
 } from '../services/matchApi';
+import { hapticSuccess } from '../utils/haptics';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 
 interface Props {
@@ -81,6 +82,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       if (matchedRef.current || cancelledRef.current) return;
       if (!isValidMatch(result)) return;
       matchedRef.current = true;
+      hapticSuccess();
       setStatusText('Match found!');
       onMatched(result);
     };

@@ -1,5 +1,15 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, MoreVertical, ShieldCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +17,12 @@ import { themedStyles, type AppColorPalette } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme } from '../../theme/chatThemes';
 import { formatTimer } from '../../utils/matchUtils';
+import { hapticLight, hapticWarning } from '../../utils/haptics';
+
+/** Seconds at which the timer turns red, pulses and starts haptic ticks. */
+const URGENT_SECONDS = 15;
+/** Haptic ticks inside the urgent window (first one is a warning pattern). */
+const HAPTIC_TICKS = new Set([15, 10, 5, 4, 3, 2, 1]);
 
 interface Props {
   friendName: string;
@@ -14,6 +30,8 @@ interface Props {
   talkieId?: string;
   avatarUri?: string;
   secondsLeft: number;
+  /** Full length of the current window (90s, or the +5 min extension). Drives the progress bar. */
+  totalSeconds: number;
   isSafeZone: boolean;
   showMenu: boolean;
   theme: ChatTheme;
@@ -34,6 +52,7 @@ export default function ChatHeader({
   talkieId,
   avatarUri,
   secondsLeft,
+  totalSeconds,
   isSafeZone,
   theme,
   isVerified,
@@ -48,16 +67,69 @@ export default function ChatHeader({
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const styles = createStyles(colors);
-  const urgent = !isSafeZone && secondsLeft <= 15;
+  const urgent = !isSafeZone && secondsLeft <= URGENT_SECONDS;
+  const reduceMotion = useReducedMotion();
+
+  // ── Progress bar (UI thread): scaleX from 1 → 0 over the window ──
+  const ratio = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
+  const progress = useSharedValue(ratio);
+  const lastSecondsRef = useRef(secondsLeft);
+  useEffect(() => {
+    const prev = lastSecondsRef.current;
+    lastSecondsRef.current = secondsLeft;
+    // A normal 1s tick glides linearly so the bar never looks steppy;
+    // jumps (extension, resync) animate quickly instead.
+    const isTick = prev - secondsLeft === 1;
+    progress.value = withTiming(ratio, {
+      duration: isTick && !reduceMotion ? 1000 : 250,
+      easing: isTick ? Easing.linear : Easing.out(Easing.quad),
+    });
+  }, [ratio, secondsLeft, progress, reduceMotion]);
+  const progressStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: progress.value }],
+  }));
+
+  // ── Pulse in the last 15 seconds (UI thread) ──
+  const pulse = useSharedValue(1);
+  useEffect(() => {
+    if (urgent && !reduceMotion) {
+      pulse.value = withRepeat(
+        withSequence(
+          withTiming(1.1, { duration: 280, easing: Easing.out(Easing.quad) }),
+          withTiming(1, { duration: 420, easing: Easing.in(Easing.quad) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      cancelAnimation(pulse);
+      pulse.value = withTiming(1, { duration: 150 });
+    }
+    return () => cancelAnimation(pulse);
+  }, [urgent, reduceMotion, pulse]);
+  const pulseStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse.value }],
+  }));
+
+  // ── Light haptic ticks in the last 15 seconds (once per second value) ──
+  const lastHapticRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (isSafeZone || !HAPTIC_TICKS.has(secondsLeft)) return;
+    if (lastHapticRef.current === secondsLeft) return;
+    lastHapticRef.current = secondsLeft;
+    if (secondsLeft === URGENT_SECONDS) hapticWarning();
+    else hapticLight();
+  }, [secondsLeft, isSafeZone]);
   const initial = friendName.trim().charAt(0).toUpperCase() || '?';
   const unreadLabel = otherUnreadCount > 99 ? '99+' : String(otherUnreadCount);
   const showTalkieId = !!talkieId && talkieId !== friendName;
 
   return (
     <View style={[
-      styles.header,
+      styles.container,
       { backgroundColor: theme.header, borderBottomColor: theme.border, paddingTop: insets.top },
     ]}>
+    <View style={styles.header}>
       <TouchableOpacity
         onPress={otherUnreadCount > 0 && onPressUnread ? onPressUnread : onExit}
         style={styles.backWrap}
@@ -118,25 +190,54 @@ export default function ChatHeader({
       </TouchableOpacity>
 
       {!isSafeZone && (
-        <View style={[styles.timerBadge, urgent && styles.timerUrgent]}>
+        <Animated.View
+          style={[styles.timerBadge, urgent && styles.timerUrgent, pulseStyle]}
+          accessible
+          accessibilityRole="timer"
+          accessibilityLabel={`${secondsLeft} seconds left`}
+        >
           <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
           <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
             {formatTimer(secondsLeft)}
           </Text>
-        </View>
+        </Animated.View>
       )}
 
       <TouchableOpacity onPress={onToggleMenu} style={styles.iconBtn} hitSlop={8}>
         <MoreVertical size={22} color={colors.textGray} />
       </TouchableOpacity>
     </View>
+    {!isSafeZone && (
+      <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
+        <Animated.View
+          style={[
+            styles.progressFill,
+            { backgroundColor: urgent ? colors.red500 : colors.primary },
+            progressStyle,
+          ]}
+        />
+      </View>
+    )}
+    </View>
   );
 }
 
 const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
+  container: {
+    borderBottomWidth: 1,
+  },
+  progressTrack: {
+    height: 3,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 3,
+    width: '100%',
+    transformOrigin: 'left',
+  },
   header: {
     minHeight: 56,
-    borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
@@ -241,17 +342,17 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   timerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     backgroundColor: colors.rose50,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.rose200,
   },
-  timerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
+  timerDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary },
   timerUrgent: { borderColor: colors.red500 },
   timerDotUrgent: { backgroundColor: colors.red500 },
-  timerText: { fontSize: 11, fontWeight: '700', color: colors.primary, fontVariant: ['tabular-nums'] },
+  timerText: { fontSize: 15, fontWeight: '800', color: colors.primary, fontVariant: ['tabular-nums'] },
   timerTextUrgent: { color: colors.red500 },
 }));

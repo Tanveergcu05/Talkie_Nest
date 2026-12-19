@@ -51,9 +51,13 @@ import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 import ChatSelectionBar from './chat/ChatSelectionBar';
 import ExtensionPromptModal from './chat/ExtensionPromptModal';
 import MessageInfoModal from './chat/MessageInfoModal';
+import SkipUndoSnackbar from './chat/SkipUndoSnackbar';
+import { hapticLight } from '../utils/haptics';
 
 const CHAT_SECONDS = 90;
 const EXTENSION_SECONDS = 300;
+/** Undo window after tapping Skip. The skip decision is only sent once it expires. */
+const SKIP_UNDO_MS = 3000;
 const MAX_EXTENSIONS = 2;
 const PHOTO_COST = 50;
 const EXTENSION_NOTICE = '⏱ +5 minutes added. Keep chatting!';
@@ -113,6 +117,10 @@ export default function ChatScreen({
   const isResumedSession = !!savedSessionId;
   const sessionId = savedSessionId || sessionIdForFriend(matchedFriend.id, isAiChat);
   const [secondsLeft, setSecondsLeft] = useState(CHAT_SECONDS);
+  /** Length of the current timer window: 90s, or 5 min once an extension started (sticky). */
+  const [timerTotal, setTimerTotal] = useState(CHAT_SECONDS);
+  const [pendingSkip, setPendingSkip] = useState(false);
+  const pendingSkipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isSafeZone, setIsSafeZone] = useState(() => resolveInitialSafeZone(sessionIsLocked, initialMessages));
   const [continueState, setContinueState] = useState<ContinueState>('idle');
   const [isEncrypting, setIsEncrypting] = useState(false);
@@ -211,6 +219,7 @@ export default function ChatScreen({
   useEffect(() => {
     extensionCountRef.current = extensionCount;
     inExtensionRef.current = extensionCount > 0 || secondsLeft > CHAT_SECONDS;
+    if (secondsLeft > CHAT_SECONDS) setTimerTotal(EXTENSION_SECONDS);
   }, [extensionCount, secondsLeft]);
 
   const keyboardOpen = keyboardHeight > 0;
@@ -289,6 +298,12 @@ export default function ChatScreen({
   const endChatSession = useCallback((reason: string, autoLeave = false) => {
     if (sessionEndHandledRef.current) return;
     sessionEndHandledRef.current = true;
+    // Chat is ending anyway — drop a pending Undo-skip so onSkip isn't called twice.
+    if (pendingSkipTimerRef.current) {
+      clearTimeout(pendingSkipTimerRef.current);
+      pendingSkipTimerRef.current = null;
+    }
+    setPendingSkip(false);
     void discardEphemeralSession();
     if (autoLeave) {
       setMessages((prev) => [...prev, {
@@ -1156,6 +1171,7 @@ export default function ChatScreen({
     }
     const userMsgText = inputText;
     const activeReply = replyTo;
+    hapticLight();
     setInputText('');
     setErrorMessage('');
     setShowPlusMenu(false);
@@ -1254,11 +1270,58 @@ export default function ChatScreen({
     void persistSession();
   };
 
+  /** Leave immediately (report/block flows, or when the Undo window expires). */
   const handleSkip = () => {
+    if (pendingSkipTimerRef.current) {
+      clearTimeout(pendingSkipTimerRef.current);
+      pendingSkipTimerRef.current = null;
+    }
     if (roomId) sendDecision(roomId, 'skip');
     void discardEphemeralSession();
     onSkip();
   };
+  const handleSkipRef = useRef(handleSkip);
+  handleSkipRef.current = handleSkip;
+
+  /** Skip button: give the user 3s to undo before the decision reaches the server. */
+  const requestSkip = () => {
+    if (pendingSkipTimerRef.current) return;
+    hapticLight();
+    setPendingSkip(true);
+    pendingSkipTimerRef.current = setTimeout(() => {
+      pendingSkipTimerRef.current = null;
+      handleSkipRef.current();
+    }, SKIP_UNDO_MS);
+  };
+
+  const undoSkip = () => {
+    if (pendingSkipTimerRef.current) {
+      clearTimeout(pendingSkipTimerRef.current);
+      pendingSkipTimerRef.current = null;
+    }
+    setPendingSkip(false);
+  };
+
+  // Timer ran out during the Undo window → the user already chose to leave,
+  // so skip now instead of showing the extension prompt.
+  useEffect(() => {
+    if (pendingSkip && showExtensionPrompt) handleSkipRef.current();
+  }, [pendingSkip, showExtensionPrompt]);
+
+  // Both sides agreed (Safe Zone) during the Undo window → the timer bar is
+  // gone, so drop the pending skip; the user can still leave with Back.
+  useEffect(() => {
+    if (isSafeZone && pendingSkipTimerRef.current) {
+      clearTimeout(pendingSkipTimerRef.current);
+      pendingSkipTimerRef.current = null;
+      setPendingSkip(false);
+    }
+  }, [isSafeZone]);
+
+  // Never leave a stray skip timer behind if the screen unmounts (back, peer left, ...).
+  useEffect(() => () => {
+    if (pendingSkipTimerRef.current) clearTimeout(pendingSkipTimerRef.current);
+  }, []);
 
   const handleOpenGift = () => {
     if (messagingBlocked) {
@@ -1520,6 +1583,7 @@ export default function ChatScreen({
           talkieId={talkieId}
           avatarUri={peerAvatarUri || matchedFriend.avatarUri}
           secondsLeft={secondsLeft}
+          totalSeconds={timerTotal}
           isSafeZone={isSafeZone}
           showMenu={showMenu}
           theme={chatTheme}
@@ -1631,16 +1695,23 @@ export default function ChatScreen({
           paddingBottom: keyboardOpen ? 4 : Math.max(insets.bottom, 8),
         },
       ]}>
-        {!isSafeZone && (
+        {!isSafeZone && (pendingSkip ? (
+          <SkipUndoSnackbar
+            durationMs={SKIP_UNDO_MS}
+            theme={chatTheme}
+            compact={keyboardOpen}
+            onUndo={undoSkip}
+          />
+        ) : (
           <ActionControlBar
             isSafeZone={isSafeZone}
             continueState={continueState}
             theme={chatTheme}
             compact={keyboardOpen}
-            onSkip={handleSkip}
+            onSkip={requestSkip}
             onAgree={handleAgreeContinue}
           />
-        )}
+        ))}
         <ChatInputBar
           theme={chatTheme}
           inputText={inputText}
