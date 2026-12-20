@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Image, Text, StyleSheet, ViewStyle } from 'react-native';
-import { colors } from '../../theme';
+import { View, Image, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from './AppText';
+import { colors, fontSizes } from '../../theme';
 
 /**
  * Nest mark only (transparent PNG). Prefer this over logo.png which has a black
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   fullName: {
-    fontSize: 26,
+    fontSize: fontSizes.xl,
     fontWeight: '800',
     color: colors.primary,
     letterSpacing: 0.4,
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   headerName: {
-    fontSize: 18,
+    fontSize: fontSizes.lg,
     fontWeight: '800',
     color: colors.primary,
     letterSpacing: 0.2,

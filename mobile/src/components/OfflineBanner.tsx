@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Text, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Text } from './ui/AppText';
 import { WifiOff } from 'lucide-react-native';
 import { useNetwork } from '../context/NetworkContext';
-import { spacing } from '../theme';
+import { spacing, fontSizes } from '../theme';
 
 /**
  * WhatsApp-style thin bar — app stays usable; only signals waiting for network.
@@ -60,7 +61,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: fontSizes.xs,
     fontWeight: '600',
   },
 });

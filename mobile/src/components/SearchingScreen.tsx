@@ -1,11 +1,17 @@
-﻿import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
-  View, Text, StyleSheet, Animated, Easing, ScrollView,
+  View,
+  StyleSheet,
+  Animated,
+  Easing,
+  ScrollView,
 } from 'react-native';
+import { Text } from './ui/AppText';
+import { strings } from '../i18n/strings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Compass, Radio, Users, Zap } from 'lucide-react-native';
-import { spacing, typography, type AppColorPalette } from '../theme';
+import { spacing, typography, type AppColorPalette, fontSizes } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
@@ -47,7 +53,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   const cancelledRef = useRef(false);
   const aiTriedRef = useRef(false);
   const pollFailsRef = useRef(0);
-  const [statusText, setStatusText] = useState('Looking for someone online...');
+  const [statusText, setStatusText] = useState(strings.searching.lookingOnline);
   const [liveCount, setLiveCount] = useState(onlineCount);
   const [restrictedMessage, setRestrictedMessage] = useState<string | null>(null);
   const [showAiFallback, setShowAiFallback] = useState(false);
@@ -83,7 +89,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       if (!isValidMatch(result)) return;
       matchedRef.current = true;
       hapticSuccess();
-      setStatusText('Match found!');
+      setStatusText(strings.searching.matchFound);
       onMatched(result);
     };
 
@@ -95,7 +101,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     };
 
     const onRestricted = (data: { message?: string }) => {
-      setRestrictedMessage(data.message || 'Your account is restricted due to reports from other users.');
+      setRestrictedMessage(data.message || strings.searching.restrictedBody);
     };
 
     let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -103,22 +109,22 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
 
     const run = async () => {
       try {
-        setStatusText('Connecting...');
+        setStatusText(strings.common.connecting);
         await connectSocket();
         if (cancelledRef.current) return;
         onSocket('match_found', onMatch as (...args: unknown[]) => void);
         onSocket('presence_update', onPresence as (...args: unknown[]) => void);
         onSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
-        setStatusText('Looking for someone...');
+        setStatusText(strings.searching.lookingShort);
         joinQueue();
         // After 7s offer AI opt-in — do not auto-match
         aiTimer = setTimeout(() => {
           if (matchedRef.current || cancelledRef.current) return;
           setShowAiFallback(true);
-          setStatusText('Still searching — you can chat with AI meanwhile');
+          setStatusText(strings.searching.stillSearchingAi);
         }, AI_FALLBACK_MS);
       } catch {
-        setStatusText('Connecting...');
+        setStatusText(strings.common.connecting);
       }
 
       pollTimer = setInterval(async () => {
@@ -135,23 +141,25 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           if (isMatchResult(res) && isValidMatch(res)) finish(res);
           else {
             setStatusText((prev) => (
-              prev.startsWith('Still searching') || prev.startsWith('Connecting')
+              prev === strings.searching.stillSearchingAi
+              || prev === strings.searching.stillSearching
+              || prev === strings.common.connecting
                 ? prev
-                : 'Looking for someone...'
+                : strings.searching.lookingShort
             ));
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : '';
           if (msg.toLowerCase().includes('restricted')) {
             setRestrictedMessage(
-              toUserMessage(msg, 'Your account is restricted due to reports from other users.'),
+              toUserMessage(msg, strings.searching.restrictedBody),
             );
             return;
           }
           pollFailsRef.current += 1;
           setStatusText(pollFailsRef.current >= 5
             ? USER_ERROR.connection
-            : 'Reconnecting...');
+            : strings.searching.reconnecting);
         }
       }, 2000);
     };
@@ -202,7 +210,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     if (matchedRef.current || cancelledRef.current || aiTriedRef.current) return;
     aiTriedRef.current = true;
     setConnectingAi(true);
-    setStatusText('Connecting…');
+    setStatusText(strings.common.connecting);
     try {
       if (!getSocket()?.connected) await connectSocket();
       if (cancelledRef.current) return;
@@ -210,7 +218,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       if (cancelledRef.current) return;
       if (isMatchResult(queued) && isValidMatch(queued)) {
         matchedRef.current = true;
-        setStatusText('Match found!');
+        setStatusText(strings.searching.matchFound);
         onMatched(queued);
         return;
       }
@@ -218,15 +226,15 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       if (cancelledRef.current) return;
       if (isValidMatch(result)) {
         matchedRef.current = true;
-        setStatusText('Match found!');
+        setStatusText(strings.searching.matchFound);
         onMatched(result);
       } else {
-        setStatusText('Still searching…');
+        setStatusText(strings.searching.stillSearching);
         aiTriedRef.current = false;
       }
     } catch {
       if (!cancelledRef.current) {
-        setStatusText('Still searching…');
+        setStatusText(strings.searching.stillSearching);
         aiTriedRef.current = false;
       }
     } finally {
@@ -241,9 +249,9 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           <AppBrandLogo variant="header" />
         </View>
         <View style={styles.content}>
-          <Text style={styles.title}>Account restricted</Text>
+          <Text style={styles.title}>{strings.searching.restrictedTitle}</Text>
           <Text style={styles.subtitle}>{restrictedMessage}</Text>
-          <GradientButton label="Go back" variant="outline" onPress={handleCancel} style={styles.cancelBtn} />
+          <GradientButton label={strings.common.goBack} variant="outline" onPress={handleCancel} style={styles.cancelBtn} />
         </View>
       </LinearGradient>
     );
@@ -264,11 +272,11 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           <View style={styles.onlineBanner}>
             <Users size={16} color={colors.primary} />
             <Text style={styles.onlineText}>
-              <Text style={styles.onlineNum}>{Math.max(liveCount, 0).toLocaleString()}</Text> users online now
+              <Text style={styles.onlineNum}>{Math.max(liveCount, 0).toLocaleString()}</Text> {strings.searching.usersOnline}
             </Text>
             <View style={styles.livePill}>
               <Zap size={10} color={colors.emerald400} />
-              <Text style={styles.liveText}>LIVE</Text>
+              <Text style={styles.liveText}>{strings.searching.live}</Text>
             </View>
           </View>
 
@@ -286,8 +294,8 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
             </LinearGradient>
           </View>
 
-          <Text style={styles.title}>Scanning the Nest...</Text>
-          <Text style={styles.subtitle}>Looking for someone to chat with...</Text>
+          <Text style={styles.title}>{strings.searching.title}</Text>
+          <Text style={styles.subtitle}>{strings.searching.subtitle}</Text>
 
           <View style={styles.statusRow}>
             <View style={styles.statusDot} />
@@ -300,14 +308,14 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         {showAiFallback ? (
           <GradientButton
-            label={connectingAi ? 'Connecting…' : 'No one free yet — chat with AI'}
+            label={connectingAi ? strings.common.connecting : strings.searching.chatWithAi}
             onPress={() => { void handleChatWithAi(); }}
             disabled={connectingAi}
             style={styles.footerBtn}
           />
         ) : null}
         <GradientButton
-          label="Cancel Search"
+          label={strings.searching.cancelSearch}
           variant="outline"
           onPress={handleCancel}
           style={styles.footerBtn}
@@ -346,13 +354,13 @@ function createStyles(colors: AppColorPalette) {
       borderRadius: 999, marginBottom: spacing.md,
       borderWidth: 1, borderColor: colors.rose200,
     },
-    onlineText: { fontSize: 13, color: colors.textGray, fontWeight: '600' },
+    onlineText: { fontSize: fontSizes.sm, color: colors.textGray, fontWeight: '600' },
     onlineNum: { fontWeight: '800', color: colors.primary },
     livePill: {
       flexDirection: 'row', alignItems: 'center', gap: 3,
       backgroundColor: colors.mutedBg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
     },
-    liveText: { fontSize: 9, fontWeight: '800', color: colors.emerald600 },
+    liveText: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.emerald600 },
     radarWrap: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
     ring: {
       position: 'absolute',
@@ -370,10 +378,10 @@ function createStyles(colors: AppColorPalette) {
       alignItems: 'center', justifyContent: 'center',
     },
     title: { ...typography.title, color: colors.textDark, textAlign: 'center' },
-    subtitle: { fontSize: 14, color: colors.textGray, textAlign: 'center', marginTop: 8, lineHeight: 20, paddingHorizontal: 16 },
+    subtitle: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', marginTop: 8, lineHeight: 20, paddingHorizontal: 16 },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: spacing.lg },
     statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
-    statusText: { fontSize: 12, color: colors.textGray, fontWeight: '600', flexShrink: 1 },
+    statusText: { fontSize: fontSizes.xs, color: colors.textGray, fontWeight: '600', flexShrink: 1 },
     cancelBtn: { marginTop: spacing.xl, width: '100%' },
     footer: {
       paddingHorizontal: spacing.xl,

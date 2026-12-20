@@ -3,8 +3,14 @@ import {
   SafeAreaProvider, SafeAreaView,
 } from 'react-native-safe-area-context';
 import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, BackHandler, AppState,
+  Modal,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  BackHandler,
+  AppState,
 } from 'react-native';
+import { Text } from './components/ui/AppText';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { MessageCircle } from 'lucide-react-native';
@@ -15,7 +21,8 @@ import SearchingScreen from './components/SearchingScreen';
 // Static import — lazy() caused LoadBundleFromServerError on Android Dev Client
 // when opening saved chats (separate Metro chunk request timed out / reverse dropped).
 import ChatScreen from './components/ChatScreen';
-import { colors, spacing, radius } from './theme';
+import MatchCelebration from './components/ui/MatchCelebration';
+import { colors, spacing, radius, fontSizes } from './theme';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { NetworkProvider } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
@@ -107,6 +114,12 @@ function TalkieNestAppInner() {
   const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
   const [chatSessionLocked, setChatSessionLocked] = useState(false);
   const [inviteVisible, setInviteVisible] = useState(false);
+  /** Peer name while the ~600 ms match celebration plays (report P2-15). */
+  const [celebrateName, setCelebrateName] = useState<string | null>(null);
+  // Leaving the chat early cancels a pending celebration so it never replays on a resumed chat.
+  useEffect(() => {
+    if (currentScreen !== AppScreen.CHAT) setCelebrateName(null);
+  }, [currentScreen]);
   const [inviteMessage, setInviteMessage] = useState('');
   const [onlineCount, setOnlineCount] = useState(0);
   const [exploreIntent, setExploreIntent] = useState<ExploreIntent | null>(null);
@@ -349,7 +362,9 @@ function TalkieNestAppInner() {
       setChatInitialMessages(undefined);
       setSavedSessionId(undefined);
       setChatSessionLocked(false);
-      setMatchedFriend(matchResultToFriend(result));
+      const friend = matchResultToFriend(result);
+      setMatchedFriend(friend);
+      setCelebrateName(friend.name);
       setCurrentScreen(AppScreen.CHAT);
       // Stay free — user can keep other chats and Nest-match again later
       setFree();
@@ -550,7 +565,9 @@ function TalkieNestAppInner() {
     setSavedSessionId(undefined);
     setChatSessionLocked(false);
     setInboxBanner(null);
-    setMatchedFriend(matchResultToFriend(result));
+    const friend = matchResultToFriend(result);
+    setMatchedFriend(friend);
+    setCelebrateName(friend.name);
     setCurrentScreen(AppScreen.CHAT);
     setFree();
     if (result.peer?.id) {
@@ -897,6 +914,9 @@ function TalkieNestAppInner() {
             onOpenCoins={leaveChatToCoins}
           />
         )}
+        {currentScreen === AppScreen.CHAT && celebrateName !== null && (
+          <MatchCelebration name={celebrateName} onDone={() => setCelebrateName(null)} />
+        )}
 
         <CredentialsSaveModal
           visible={!!credentialsSave}
@@ -954,8 +974,8 @@ const inviteStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontSize: 20, fontWeight: '800', color: colors.textDark },
-  sub: { fontSize: 14, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark },
+  sub: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
   later: { paddingVertical: spacing.sm },
-  laterText: { color: colors.textGray, fontWeight: '600', fontSize: 14 },
+  laterText: { color: colors.textGray, fontWeight: '600', fontSize: fontSizes.sm },
 });

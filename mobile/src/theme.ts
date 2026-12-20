@@ -1,4 +1,4 @@
-﻿export type AppColorPalette = {
+export type AppColorPalette = {
   primary: string;
   primaryDark: string;
   primaryLight: string;
@@ -72,8 +72,9 @@ export const lightColors: AppColorPalette = {
   /** Same as primary so outline/accent CTAs match filled capsules. */
   accent: '#ff4c62',
   textDark: '#111827',
-  textGray: '#6b7280',
-  textLight: '#9ca3af',
+  textGray: '#4b5563',
+  /** >= 4.5:1 on white, rose and grey light surfaces (report P2-14). */
+  textLight: '#636b78',
   white: '#ffffff',
   card: '#ffffff',
   border: '#f3f4f6',
@@ -127,7 +128,8 @@ export const darkColors: AppColorPalette = {
   accent: '#ff4c62',
   textDark: '#f3f4f6',
   textGray: '#9ca3af',
-  textLight: '#6b7280',
+  /** >= 4.5:1 on dark cards, inputs and modals (report P2-14). */
+  textLight: '#8b93a1',
   white: '#ffffff',
   card: '#111722',
   border: '#1b2536',
@@ -193,14 +195,47 @@ export const radius = {
   full: 999,
 };
 
+/**
+ * The only font sizes the app uses (report P2-14). Nothing below 12.
+ * xs 12 · sm 14 · md 16 · lg 20 · xl 24 · xxl 32
+ */
+export const fontSizes = {
+  xs: 12,
+  sm: 14,
+  md: 16,
+  lg: 20,
+  xl: 24,
+  xxl: 32,
+} as const;
+
 export const typography = {
-  hero: { fontSize: 32, fontWeight: '800' as const },
-  title: { fontSize: 24, fontWeight: '800' as const },
-  heading: { fontSize: 20, fontWeight: '700' as const },
-  body: { fontSize: 14, fontWeight: '400' as const },
-  caption: { fontSize: 11, fontWeight: '600' as const },
-  micro: { fontSize: 9, fontWeight: '700' as const },
+  sizes: fontSizes,
+  hero: { fontSize: fontSizes.xxl, fontWeight: '800' as const },
+  title: { fontSize: fontSizes.xl, fontWeight: '800' as const },
+  heading: { fontSize: fontSizes.lg, fontWeight: '700' as const },
+  subheading: { fontSize: fontSizes.md, fontWeight: '700' as const },
+  body: { fontSize: fontSizes.sm, fontWeight: '400' as const },
+  caption: { fontSize: fontSizes.xs, fontWeight: '600' as const },
+  /** Smallest allowed text (badges, pills). Same size as caption, bolder. */
+  micro: { fontSize: fontSizes.xs, fontWeight: '700' as const },
 };
+
+/**
+ * Cap for system font scaling (report P2-17). Text still grows for users who need it,
+ * but fixed-height rows, pills and the tab bar don't break at the largest setting.
+ */
+export const MAX_FONT_SCALE = 1.35;
+/** Tighter cap for text inside fixed-size badges and pills. */
+export const MAX_FONT_SCALE_TIGHT = 1.15;
+
+/** Minimum touch target (Apple HIG 44pt, Material 48dp ~ 44pt here). */
+export const MIN_TAP = 44;
+
+/** hitSlop that grows an icon of `size` to a MIN_TAP square. */
+export function tapSlop(size: number): { top: number; bottom: number; left: number; right: number } {
+  const pad = Math.max(0, Math.ceil((MIN_TAP - size) / 2));
+  return { top: pad, bottom: pad, left: pad, right: pad };
+}
 
 export const shadows = {
   card: {

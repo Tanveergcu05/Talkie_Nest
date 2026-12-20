@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
 import Animated, {
   Easing,
   FadeInDown,
@@ -11,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme } from '../../theme/chatThemes';
+import { fontSizes } from '../../theme';
 
 interface Props {
   /** How long the user has to undo, in ms. Must match the parent's commit timer. */
@@ -83,9 +85,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   snackCompact: { height: 38 },
-  text: { flex: 1, fontSize: 14, fontWeight: '600' },
+  text: { flex: 1, fontSize: fontSizes.sm, fontWeight: '600' },
   undoBtn: { paddingHorizontal: 12, paddingVertical: 8 },
-  undoText: { fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
+  undoText: { fontSize: fontSizes.sm, fontWeight: '800', letterSpacing: 0.5 },
   track: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
   fill: { height: 3, width: '100%', transformOrigin: 'left' },
 });

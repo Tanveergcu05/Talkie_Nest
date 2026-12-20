@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { View, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from '../ui/AppText';
 import { useVideoPlayer, VideoView, VideoContentFit } from 'expo-video';
 import { Play } from 'lucide-react-native';
+import { fontSizes } from '../../theme';
 
 interface Props {
   uri: string;
@@ -61,5 +63,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  label: { color: '#e2e8f0', fontSize: 13, fontWeight: '700' },
+  label: { color: '#e2e8f0', fontSize: fontSizes.sm, fontWeight: '700' },
 });

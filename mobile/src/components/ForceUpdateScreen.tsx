@@ -1,10 +1,15 @@
 import React, { useEffect } from 'react';
 import {
-  View, Text, StyleSheet, Linking, BackHandler, Platform,
+  View,
+  StyleSheet,
+  Linking,
+  BackHandler,
+  Platform,
 } from 'react-native';
+import { Text } from './ui/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Download } from 'lucide-react-native';
-import { spacing, radius } from '../theme';
+import { spacing, radius, fontSizes } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { APP_VERSION } from '../constants/links';
 import GradientButton from './ui/GradientButton';
@@ -85,30 +90,30 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   title: {
-    fontSize: 22,
+    fontSize: fontSizes.lg,
     fontWeight: '700',
     marginBottom: spacing.sm,
     textAlign: 'center',
   },
   body: {
-    fontSize: 15,
+    fontSize: fontSizes.sm,
     lineHeight: 22,
     textAlign: 'center',
     marginBottom: spacing.md,
   },
   meta: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
   lockNote: {
-    fontSize: 12,
+    fontSize: fontSizes.xs,
     textAlign: 'center',
     marginBottom: spacing.lg,
     fontWeight: '600',
   },
   noStore: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     lineHeight: 20,
     textAlign: 'center',
   },

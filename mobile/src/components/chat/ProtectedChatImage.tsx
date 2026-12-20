@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Image, Pressable, StyleSheet, ImageStyle, StyleProp, ViewStyle } from 'react-native';
+import { strings } from '../../i18n/strings';
 
 interface Props {
   uri: string;
@@ -35,6 +36,8 @@ export default function ProtectedChatImage({
         style={styles.shield}
         onPress={onPress}
         disabled={!onPress}
+        accessibilityRole={onPress ? 'imagebutton' : 'image'}
+        accessibilityLabel={strings.a11y.openPhoto}
         onLongPress={() => { /* blocked — cannot save / share chat photos */ }}
         delayLongPress={180}
       />

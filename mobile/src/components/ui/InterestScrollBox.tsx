@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, ViewStyle } from 'react-native';
-import { colors, radius, spacing } from '../../theme';
+import { View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from './AppText';
+import { colors, radius, spacing, fontSizes } from '../../theme';
 
 const ROW_HEIGHT = 34;
 const VISIBLE_ROWS = 3;
@@ -144,21 +145,21 @@ const styles = StyleSheet.create({
     borderColor: '#e5e7eb',
   },
   chipText: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     fontWeight: '700',
     color: colors.primary,
   },
   chipTextDark: { color: '#e5e7eb' },
   chipTextPlain: { color: colors.textGray },
   empty: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     color: colors.textLight,
     fontStyle: 'italic',
     padding: spacing.xs,
   },
   emptyDark: { color: '#6b7280' },
   hint: {
-    fontSize: 9,
+    fontSize: fontSizes.xs,
     color: colors.textLight,
     textAlign: 'center',
     marginTop: 4,
@@ -173,18 +174,18 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   bareText: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     fontWeight: '500',
     color: colors.textGray,
     letterSpacing: 0.2,
   },
   bareDot: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     color: colors.textLight,
     fontWeight: '400',
   },
   emptyBare: {
-    fontSize: 12,
+    fontSize: fontSizes.xs,
     color: colors.textLight,
     textAlign: 'center',
     fontStyle: 'italic',
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
     borderColor: colors.rose200,
   },
   chipOnlyText: {
-    fontSize: 10,
+    fontSize: fontSizes.xs,
     fontWeight: '700',
     color: colors.primary,
   },

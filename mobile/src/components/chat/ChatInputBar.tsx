@@ -1,9 +1,14 @@
 import React from 'react';
 import {
-  View, Text, TouchableOpacity, TextInput, StyleSheet, Platform,
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  Platform,
 } from 'react-native';
+import { Text, TextInput } from '../ui/AppText';
+import { strings } from '../../i18n/strings';
 import { Plus, Camera, Send, Sparkles, Gift, Gamepad2, Reply, X } from 'lucide-react-native';
-import { themedStyles, type AppColorPalette } from '../../theme';
+import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatMessage } from '../../types';
 import { ChatTheme } from '../../theme/chatThemes';
@@ -93,7 +98,12 @@ export default function ChatInputBar({
                 : replyTo.text}
             </Text>
           </View>
-          <TouchableOpacity onPress={onCancelReply} hitSlop={8}>
+          <TouchableOpacity
+            onPress={onCancelReply}
+            hitSlop={14}
+            accessibilityRole="button"
+            accessibilityLabel={strings.a11y.cancelReply}
+          >
             <X size={16} color={colors.textGray} />
           </TouchableOpacity>
         </View>
@@ -103,6 +113,10 @@ export default function ChatInputBar({
         <TouchableOpacity
           style={[styles.plusBtn, { backgroundColor: theme.bg, borderColor: theme.border }, showPlusMenu && styles.plusBtnActive]}
           onPress={onTogglePlusMenu}
+          hitSlop={2}
+          accessibilityRole="button"
+          accessibilityLabel={strings.a11y.attachMenu}
+          accessibilityState={{ expanded: showPlusMenu }}
         >
           <Plus size={20} color={showPlusMenu ? colors.primary : colors.textGray} />
         </TouchableOpacity>
@@ -110,7 +124,7 @@ export default function ChatInputBar({
           <TextInput
             value={inputText}
             onChangeText={onChangeText}
-            placeholder="Type a message..."
+            placeholder={strings.chat.typeMessage}
             placeholderTextColor={theme.mutedText}
             style={[styles.textInput, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.titleText }]}
             multiline
@@ -119,7 +133,13 @@ export default function ChatInputBar({
             underlineColorAndroid="transparent"
             {...(Platform.OS === 'android' ? { includeFontPadding: false } : {})}
           />
-          <TouchableOpacity style={styles.cameraBtn} onPress={onOpenCamera}>
+          <TouchableOpacity
+            style={styles.cameraBtn}
+            onPress={onOpenCamera}
+            hitSlop={13}
+            accessibilityRole="button"
+            accessibilityLabel={strings.a11y.openCamera}
+          >
             <Camera size={18} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -127,6 +147,10 @@ export default function ChatInputBar({
           style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
           onPress={onSend}
           disabled={!canSend}
+          hitSlop={2}
+          accessibilityRole="button"
+          accessibilityLabel={strings.a11y.sendMessage}
+          accessibilityState={{ disabled: !canSend }}
         >
           <Send size={18} color={colors.white} />
         </TouchableOpacity>
@@ -145,14 +169,14 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     marginBottom: 8, borderWidth: 1,
   },
   plusHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-  plusTitle: { fontSize: 11, fontWeight: '700', flex: 1 },
-  plusCoins: { fontSize: 10 },
+  plusTitle: { fontSize: fontSizes.xs, fontWeight: '700', flex: 1 },
+  plusCoins: { fontSize: fontSizes.xs },
   plusRow: { flexDirection: 'row', gap: 12, justifyContent: 'center' },
   plusItem: {
     alignItems: 'center', gap: 6, padding: 14,
     borderRadius: 16, minWidth: 84, borderWidth: 1,
   },
-  plusItemText: { fontSize: 11, fontWeight: '700' },
+  plusItemText: { fontSize: fontSizes.xs, fontWeight: '700' },
   errorNotice: { marginBottom: 8 },
   replyBar: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -160,8 +184,8 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderLeftWidth: 3,
   },
   replyBody: { flex: 1 },
-  replyName: { fontSize: 10, fontWeight: '800', color: colors.primary },
-  replyText: { fontSize: 12, marginTop: 1 },
+  replyName: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary },
+  replyText: { fontSize: fontSizes.xs, marginTop: 1 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   plusBtn: {
     width: 40, height: 40, borderRadius: 20,
@@ -173,7 +197,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     minHeight: 40, maxHeight: 100,
     borderRadius: 999,
     paddingLeft: 16, paddingRight: 40, paddingVertical: Platform.OS === 'ios' ? 10 : 8,
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     borderWidth: 1,
   },
   cameraBtn: { position: 'absolute', right: 12, top: 10 },

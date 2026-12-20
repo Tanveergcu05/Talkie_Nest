@@ -1,9 +1,16 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
-  Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View,
-  type StyleProp, type ViewStyle,
+  Animated,
+  PanResponder,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
+import { Text } from './AppText';
 import { Trash2 } from 'lucide-react-native';
+import { fontSizes } from '../../theme';
 
 /**
  * Swipe a row left to reveal a Delete action (report P1-9).
@@ -130,5 +137,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  actionText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  actionText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
 });

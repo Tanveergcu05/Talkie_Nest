@@ -1,14 +1,25 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 import {
-
-  View, Text, TouchableOpacity, ScrollView, FlatList, Modal, Switch,
-
-  StyleSheet, TextInput, Share, Animated, Easing, Pressable, Image, BackHandler, Linking,
-
-  KeyboardAvoidingView, Platform,
-
+  View,
+  TouchableOpacity,
+  ScrollView,
+  FlatList,
+  Modal,
+  Switch,
+  StyleSheet,
+  Share,
+  Animated,
+  Easing,
+  Pressable,
+  Image,
+  BackHandler,
+  Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { Text, TextInput } from './ui/AppText';
+import { strings, genderLabel } from '../i18n/strings';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,6 +27,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
 
 import { LinearGradient } from 'expo-linear-gradient';
+import { GradientAvatar } from './ui/GradientAvatar';
 
 import {
 
@@ -31,12 +43,12 @@ import {
 
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
 
-import { spacing, radius, typography, shadows, cardShadow, type AppColorPalette } from '../theme';
+import { spacing, radius, typography, shadows, cardShadow, type AppColorPalette, fontSizes, MAX_FONT_SCALE_TIGHT } from '../theme';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 
 import { useAppTheme } from '../context/ThemeContext';
 
-import { getGenderSuffix, getGenderLetter } from '../utils/matchUtils';
+import { getGenderSuffix } from '../utils/matchUtils';
 
 import GradientButton from './ui/GradientButton';
 import ExploreBannerAd from './ui/ExploreBannerAd';
@@ -966,17 +978,18 @@ export default function ExploreScreen({
       )}
       {talkieResult ? (
         <View style={styles.userSearchResult}>
-          <View style={styles.userSearchAvatar}>
-            <Text style={styles.userSearchAvatarText}>
-              {talkieResult.displayName.charAt(0).toUpperCase()}
-            </Text>
-          </View>
+          <GradientAvatar
+            id={talkieResult.id}
+            name={talkieResult.displayName}
+            uri={talkieResult.avatarUri}
+            size={40}
+          />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.userSearchName} numberOfLines={1}>
               {talkieResult.displayName}
             </Text>
             <Text style={styles.userSearchId} numberOfLines={1}>
-              {talkieResult.userId} · {talkieResult.gender} · {talkieResult.age}
+              {talkieResult.userId} · {genderLabel(talkieResult.gender)} · {talkieResult.age}
             </Text>
             <Text style={[
               styles.userSearchOnline,
@@ -1009,11 +1022,11 @@ export default function ExploreScreen({
 
   const tabs: { key: Tab; label: string; icon: typeof Compass }[] = [
 
-    { key: 'explore', label: 'Nest', icon: Compass },
+    { key: 'explore', label: strings.tabs.nest, icon: Compass },
 
-    { key: 'chats', label: 'Chats', icon: MessageSquare },
+    { key: 'chats', label: strings.tabs.chats, icon: MessageSquare },
 
-    { key: 'profile', label: 'Profile', icon: User },
+    { key: 'profile', label: strings.tabs.profile, icon: User },
 
   ];
 
@@ -1173,9 +1186,7 @@ export default function ExploreScreen({
                   }}
                 >
                   <View style={styles.chatAvatarWrap}>
-                    <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.chatAvatar}>
-                      <Text style={styles.chatAvatarText}>{(session.friendName.trim().charAt(0) || '?').toUpperCase()}</Text>
-                    </LinearGradient>
+                    <GradientAvatar id={session.friendId} name={session.friendName} size={44} />
                     {isOnline ? <View style={styles.chatPresenceDot} /> : null}
                   </View>
                   <View style={{ flex: 1 }}>
@@ -1196,7 +1207,7 @@ export default function ExploreScreen({
                   </View>
                   {unread > 0 && !isBlocked ? (
                     <View style={styles.chatRowUnreadBadge}>
-                      <Text style={styles.chatRowUnreadText}>{unread > 99 ? '99+' : unread}</Text>
+                      <Text style={styles.chatRowUnreadText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{unread > 99 ? '99+' : unread}</Text>
                     </View>
                   ) : !isBlocked ? (
                     <ChevronRight size={16} color={colors.textLight} />
@@ -1400,9 +1411,9 @@ export default function ExploreScreen({
               <View style={styles.profileBody}>
               <View style={styles.profileMetaRow}>
 
-                <View style={styles.metaPill}><Text style={styles.metaPillText}>{userProfile.age} yrs</Text></View>
+                <View style={styles.metaPill}><Text style={styles.metaPillText}>{strings.common.years(userProfile.age)}</Text></View>
 
-                <View style={styles.metaPill}><Text style={styles.metaPillText}>{getGenderLetter(userProfile.gender)}</Text></View>
+                <View style={styles.metaPill}><Text style={styles.metaPillText}>{genderLabel(userProfile.gender)}</Text></View>
 
                 <TouchableOpacity style={[styles.metaPill, styles.streakPill]} onPress={openStreakInfo} activeOpacity={0.85}>
 
@@ -1520,19 +1531,23 @@ export default function ExploreScreen({
             style={styles.tabItem}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeTab === key }}
-            accessibilityLabel={chatsUnread > 0 ? `${label}, ${chatsUnread} unread` : label}
+            accessibilityLabel={chatsUnread > 0 ? strings.tabs.unread(label, chatsUnread) : label}
           >
 
             <View style={styles.tabIconWrap}>
               <Icon size={20} color={activeTab === key ? colors.primary : colors.textLight} />
               {chatsUnread > 0 && (
                 <View style={styles.tabUnreadBadge}>
-                  <Text style={styles.tabUnreadText}>{chatsUnread > 99 ? '99+' : chatsUnread}</Text>
+                  <Text style={styles.tabUnreadText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{chatsUnread > 99 ? '99+' : chatsUnread}</Text>
                 </View>
               )}
             </View>
 
-            <Text style={[styles.tabLabel, activeTab === key && styles.tabLabelActive]}>{label}</Text>
+            <Text
+              style={[styles.tabLabel, activeTab === key && styles.tabLabelActive]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}
+            >{label}</Text>
 
           </TouchableOpacity>
 
@@ -1546,7 +1561,12 @@ export default function ExploreScreen({
       <Modal visible={showVerifyScreen} animationType="slide" onRequestClose={() => setShowVerifyScreen(false)}>
         <View style={styles.verifyScreen}>
           <View style={[styles.verifyHeader, { paddingTop: insets.top + spacing.md }]}>
-            <TouchableOpacity onPress={() => setShowVerifyScreen(false)} style={styles.verifyBackBtn}>
+            <TouchableOpacity
+              onPress={() => setShowVerifyScreen(false)}
+              style={styles.verifyBackBtn}
+              accessibilityRole="button"
+              accessibilityLabel={strings.a11y.closeVerification}
+            >
               <X size={22} color={colors.textGray} />
             </TouchableOpacity>
             <Text style={styles.verifyTitle}>Profile Verification</Text>
@@ -1606,6 +1626,8 @@ export default function ExploreScreen({
                 discardEditProfile();
               }}
               style={styles.verifyBackBtn}
+              accessibilityRole="button"
+              accessibilityLabel={strings.a11y.closeEditProfile}
             >
               <X size={22} color={colors.textGray} />
             </TouchableOpacity>
@@ -1703,7 +1725,12 @@ export default function ExploreScreen({
 
           <Animated.View style={[styles.sidebarBackdrop, { opacity: backdropAnim }]}>
 
-            <Pressable style={StyleSheet.absoluteFill} onPress={closeSidebar} />
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={closeSidebar}
+              accessibilityRole="button"
+              accessibilityLabel={strings.a11y.closeMenu}
+            />
 
           </Animated.View>
 
@@ -1731,7 +1758,13 @@ export default function ExploreScreen({
 
               <Text style={styles.sidebarTitle}>Menu</Text>
 
-              <TouchableOpacity onPress={closeSidebar} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.sidebarCloseBtn}>
+              <TouchableOpacity
+                onPress={closeSidebar}
+                hitSlop={4}
+                style={styles.sidebarCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel={strings.a11y.closeMenu}
+              >
 
                 <X size={20} color={colors.textGray} />
 
@@ -2171,7 +2204,7 @@ function createStyles(colors: AppColorPalette) {
 
   logoDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 
-  logoText: { fontSize: 18, fontWeight: '800', color: colors.textDark },
+  logoText: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark },
 
   coinPill: {
 
@@ -2185,7 +2218,7 @@ function createStyles(colors: AppColorPalette) {
 
   coinDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
 
-  coinText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  coinText: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary },
 
   upgradePill: {
 
@@ -2197,10 +2230,10 @@ function createStyles(colors: AppColorPalette) {
 
   },
 
-  upgradeText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  upgradeText: { fontSize: fontSizes.xs, fontWeight: '800', color: '#fff' },
 
   upgradeHint: {
-    fontSize: 10, fontWeight: '800', color: colors.primary,
+    fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary,
     marginLeft: 2, opacity: 0.9,
   },
 
@@ -2209,7 +2242,7 @@ function createStyles(colors: AppColorPalette) {
     alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 12, marginTop: spacing.sm,
   },
 
-  editProfileTextBtnLabel: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  editProfileTextBtnLabel: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
 
   body: { flex: 1 },
 
@@ -2229,7 +2262,7 @@ function createStyles(colors: AppColorPalette) {
 
   },
 
-  statText: { fontSize: 12, fontWeight: '700', color: colors.textDark },
+  statText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.textDark },
 
   statChipClaim: { borderWidth: 1, borderColor: colors.orange400, backgroundColor: colors.authBgTop },
 
@@ -2241,11 +2274,11 @@ function createStyles(colors: AppColorPalette) {
 
   onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.emerald400 },
 
-  onlinePillText: { fontSize: 12, fontWeight: '700', color: colors.emerald600 },
+  onlinePillText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.emerald600 },
 
   sectionTitle: { ...typography.heading, color: colors.textDark },
 
-  sectionSub: { fontSize: 13, color: colors.textGray, lineHeight: 18 },
+  sectionSub: { fontSize: fontSizes.sm, color: colors.textGray, lineHeight: 18 },
 
   matchCard: {
 
@@ -2263,7 +2296,7 @@ function createStyles(colors: AppColorPalette) {
 
   compassCircle: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
 
-  cardTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs },
+  cardTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs },
 
   privacyChipRow: { flexDirection: 'row', gap: spacing.xs, width: '100%', marginTop: spacing.lg },
 
@@ -2273,19 +2306,19 @@ function createStyles(colors: AppColorPalette) {
     borderRadius: radius.full, paddingVertical: 6, paddingHorizontal: 6, minHeight: 32,
   },
 
-  privacyChipText: { flexShrink: 1, fontSize: 10, fontWeight: '700', color: colors.emerald600, textAlign: 'center' },
+  privacyChipText: { flexShrink: 1, fontSize: fontSizes.xs, fontWeight: '700', color: colors.emerald600, textAlign: 'center' },
 
   nestInterestRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
     width: '100%', marginTop: spacing.md,
   },
 
-  nestInterestText: { flexShrink: 1, fontSize: 12, color: colors.textGray },
+  nestInterestText: { flexShrink: 1, fontSize: fontSizes.xs, color: colors.textGray },
 
-  nestInterestEdit: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  nestInterestEdit: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary },
 
   interestBoxLabel: {
-    fontSize: 11, fontWeight: '600', color: colors.textLight,
+    fontSize: fontSizes.xs, fontWeight: '600', color: colors.textLight,
     alignSelf: 'center', marginBottom: 4, letterSpacing: 0.4, textTransform: 'uppercase',
   },
   profileInterestSection: {
@@ -2300,7 +2333,7 @@ function createStyles(colors: AppColorPalette) {
 
   tag: { backgroundColor: colors.rose50, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full },
 
-  tagText: { fontSize: 10, fontWeight: '700', color: colors.primary },
+  tagText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.primary },
 
   searchBtn: { marginTop: spacing.lg, width: '100%' },
 
@@ -2330,7 +2363,7 @@ function createStyles(colors: AppColorPalette) {
     backgroundColor: 'rgba(255,255,255,0.22)',
   },
 
-  profileAvatarText: { fontSize: 30, fontWeight: '800', color: colors.white },
+  profileAvatarText: { fontSize: fontSizes.xxl, fontWeight: '800', color: colors.white },
   profileAvatarImg: {
     width: 84, height: 84, borderRadius: 42,
     borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)',
@@ -2349,7 +2382,7 @@ function createStyles(colors: AppColorPalette) {
     backgroundColor: colors.exploreBg, borderWidth: 1, borderColor: colors.rose200,
   },
   interestEditChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  interestEditChipText: { fontSize: 11, fontWeight: '600', color: colors.textGray },
+  interestEditChipText: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray },
   interestEditChipTextActive: { color: colors.white },
 
   onlineBadge: {
@@ -2359,7 +2392,7 @@ function createStyles(colors: AppColorPalette) {
 
   profileIdentity: { flex: 1, minWidth: 0, gap: 4 },
 
-  profileName: { fontSize: 22, fontWeight: '800', color: colors.white, flexShrink: 1 },
+  profileName: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.white, flexShrink: 1 },
   nameVerifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   profileVerifiedBadge: {
     flexDirection: 'row',
@@ -2370,7 +2403,7 @@ function createStyles(colors: AppColorPalette) {
     paddingVertical: 3,
     borderRadius: 999,
   },
-  profileVerifiedText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  profileVerifiedText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
   profilePendingBadge: {
     backgroundColor: 'rgba(254,243,199,0.95)',
     borderWidth: 1,
@@ -2379,9 +2412,9 @@ function createStyles(colors: AppColorPalette) {
     paddingVertical: 3,
     borderRadius: 999,
   },
-  profilePendingText: { color: '#92400e', fontSize: 11, fontWeight: '800' },
+  profilePendingText: { color: '#92400e', fontSize: fontSizes.xs, fontWeight: '800' },
 
-  profileId: { fontSize: 14, color: 'rgba(255,255,255,0.88)', fontWeight: '600' },
+  profileId: { fontSize: fontSizes.sm, color: 'rgba(255,255,255,0.88)', fontWeight: '600' },
 
   profileBody: {
     width: '100%',
@@ -2398,7 +2431,7 @@ function createStyles(colors: AppColorPalette) {
 
   streakPill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 
-  metaPillText: { fontSize: 11, fontWeight: '700', color: colors.textGray },
+  metaPillText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.textGray },
 
   interestScroll: { marginTop: spacing.md, maxHeight: 36 },
 
@@ -2406,7 +2439,7 @@ function createStyles(colors: AppColorPalette) {
 
   interestChip: { backgroundColor: colors.rose50, paddingHorizontal: 14, paddingVertical: 6, borderRadius: radius.full, borderWidth: 1, borderColor: colors.rose200 },
 
-  interestChipText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  interestChipText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.primary },
 
   profileActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg, paddingHorizontal: spacing.lg, width: '100%' },
 
@@ -2418,9 +2451,9 @@ function createStyles(colors: AppColorPalette) {
 
   },
 
-  profileActionLabel: { fontSize: 11, color: colors.textGray, fontWeight: '600' },
+  profileActionLabel: { fontSize: fontSizes.xs, color: colors.textGray, fontWeight: '600' },
 
-  profileActionValue: { fontSize: 16, fontWeight: '800', color: colors.textDark },
+  profileActionValue: { fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark },
 
   verifyProfileBtn: {
     marginTop: spacing.lg,
@@ -2435,7 +2468,7 @@ function createStyles(colors: AppColorPalette) {
     alignItems: 'stretch',
   },
   profileBtnHalf: { flex: 1, minWidth: 0 },
-  profileBtnText: { fontSize: 13, letterSpacing: 0.2 },
+  profileBtnText: { fontSize: fontSizes.sm, letterSpacing: 0.2 },
   editPhotoRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2449,8 +2482,8 @@ function createStyles(colors: AppColorPalette) {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  editPhotoInitial: { fontSize: 22, fontWeight: '800', color: '#fff' },
-  editPhotoHint: { fontSize: 13, color: colors.textGray, fontWeight: '600' },
+  editPhotoInitial: { fontSize: fontSizes.lg, fontWeight: '800', color: '#fff' },
+  editPhotoHint: { fontSize: fontSizes.sm, color: colors.textGray, fontWeight: '600' },
 
   verifyScreen: { flex: 1, backgroundColor: colors.exploreBg },
   verifyHeader: {
@@ -2458,8 +2491,8 @@ function createStyles(colors: AppColorPalette) {
     paddingHorizontal: spacing.lg, paddingTop: spacing.xxl, paddingBottom: spacing.md,
     backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.rose200,
   },
-  verifyBackBtn: { padding: 4 },
-  verifyTitle: { fontSize: 17, fontWeight: '800', color: colors.textDark },
+  verifyBackBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
+  verifyTitle: { fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark },
   verifyBody: {
     flexGrow: 1,
     padding: spacing.md,
@@ -2482,7 +2515,7 @@ function createStyles(colors: AppColorPalette) {
     marginTop: spacing.md,
   },
   editIdHint: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     color: colors.textLight,
     fontWeight: '500',
     marginTop: 6,
@@ -2493,15 +2526,15 @@ function createStyles(colors: AppColorPalette) {
 
   editHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.md },
 
-  editTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
+  editTitle: { fontSize: fontSizes.md, fontWeight: '700', color: colors.textDark },
 
-  fieldLabel: { fontSize: 12, fontWeight: '600', color: colors.textGray, marginBottom: 6 },
+  fieldLabel: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray, marginBottom: 6 },
 
   profileInput: {
 
     width: '100%', height: 48, backgroundColor: colors.exploreBg,
 
-    borderRadius: radius.md, paddingHorizontal: spacing.lg, fontSize: 15, color: colors.textDark,
+    borderRadius: radius.md, paddingHorizontal: spacing.lg, fontSize: fontSizes.sm, color: colors.textDark,
 
     borderWidth: 1, borderColor: colors.rose200,
 
@@ -2511,13 +2544,13 @@ function createStyles(colors: AppColorPalette) {
     opacity: 0.65,
   },
 
-  savedToast: { color: colors.emerald600, fontWeight: '700', fontSize: 12, marginTop: spacing.sm, textAlign: 'center' },
+  savedToast: { color: colors.emerald600, fontWeight: '700', fontSize: fontSizes.xs, marginTop: spacing.sm, textAlign: 'center' },
 
   emptyChats: { alignItems: 'center', padding: spacing.xxl, gap: spacing.md },
 
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
+  emptyTitle: { fontSize: fontSizes.md, fontWeight: '700', color: colors.textDark },
 
-  emptySub: { fontSize: 13, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
+  emptySub: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
 
   userSearchCard: {
     backgroundColor: colors.card,
@@ -2528,8 +2561,8 @@ function createStyles(colors: AppColorPalette) {
     borderColor: colors.rose200,
     gap: 10,
   },
-  userSearchTitle: { fontSize: 14, fontWeight: '800', color: colors.textDark },
-  userSearchHint: { fontSize: 12, color: colors.textLight, lineHeight: 16 },
+  userSearchTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
+  userSearchHint: { fontSize: fontSizes.xs, color: colors.textLight, lineHeight: 16 },
   userSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   userSearchInput: {
     flex: 1,
@@ -2538,7 +2571,7 @@ function createStyles(colors: AppColorPalette) {
     borderWidth: 1,
     borderColor: colors.rose200,
     paddingHorizontal: spacing.md,
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     color: colors.textDark,
     backgroundColor: colors.rose50,
   },
@@ -2549,7 +2582,7 @@ function createStyles(colors: AppColorPalette) {
     borderWidth: 1,
     borderColor: colors.rose200,
     paddingHorizontal: spacing.md,
-    fontSize: 15,
+    fontSize: fontSizes.sm,
     color: colors.textDark,
     backgroundColor: colors.rose50,
   },
@@ -2573,10 +2606,10 @@ function createStyles(colors: AppColorPalette) {
   userSearchPayBtnDisabled: { opacity: 0.5 },
   userSearchPayBtnText: {
     color: colors.white,
-    fontSize: 15,
+    fontSize: fontSizes.sm,
     fontWeight: '800',
   },
-  userSearchError: { fontSize: 12, color: colors.red500, fontWeight: '600', marginTop: 2 },
+  userSearchError: { fontSize: fontSizes.xs, color: colors.red500, fontWeight: '600', marginTop: 2 },
   userSearchResult: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2586,14 +2619,9 @@ function createStyles(colors: AppColorPalette) {
     borderRadius: radius.lg,
     backgroundColor: colors.rose50,
   },
-  userSearchAvatar: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
-  },
-  userSearchAvatarText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  userSearchName: { fontSize: 14, fontWeight: '700', color: colors.textDark },
-  userSearchId: { fontSize: 11, color: colors.textGray, marginTop: 1 },
-  userSearchOnline: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+  userSearchName: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
+  userSearchId: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 1 },
+  userSearchOnline: { fontSize: fontSizes.xs, fontWeight: '700', marginTop: 2 },
   userSearchChatBtn: {
     height: 40,
     paddingHorizontal: 18,
@@ -2601,7 +2629,7 @@ function createStyles(colors: AppColorPalette) {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  userSearchChatBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  userSearchChatBtnText: { color: '#fff', fontWeight: '800', fontSize: fontSizes.xs },
 
   chatRowWrap: { marginBottom: spacing.sm, backgroundColor: colors.card },
 
@@ -2622,9 +2650,6 @@ function createStyles(colors: AppColorPalette) {
     minWidth: 0,
   },
 
-
-  chatAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-
   chatAvatarWrap: { position: 'relative' },
   chatPresenceDot: {
     position: 'absolute',
@@ -2639,19 +2664,15 @@ function createStyles(colors: AppColorPalette) {
     zIndex: 2,
   },
 
-
-
-  chatAvatarText: { fontSize: 16, fontWeight: '800', color: '#fff' },
-
   chatRowTop: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
 
   chatOnlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chatOnlineDot: { width: 7, height: 7, borderRadius: 4 },
   chatOnlineDotOn: { backgroundColor: colors.emerald400 },
   chatOnlineDotOff: { backgroundColor: '#9ca3af' },
-  chatOnlineText: { fontSize: 10, fontWeight: '600', color: colors.textGray },
+  chatOnlineText: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray },
   chatBlockedBadge: {
-    fontSize: 10,
+    fontSize: fontSizes.xs,
     fontWeight: '700',
     color: colors.red400,
     backgroundColor: '#fef2f2',
@@ -2671,14 +2692,14 @@ function createStyles(colors: AppColorPalette) {
     borderWidth: 1,
     borderColor: colors.emerald400,
   },
-  chatUnblockText: { fontSize: 11, fontWeight: '700', color: colors.emerald400 },
+  chatUnblockText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.emerald400 },
 
-  chatName: { fontSize: 14, fontWeight: '700', color: colors.textDark },
+  chatName: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
 
   chatNameUnread: { fontWeight: '800', color: colors.textDark },
 
 
-  chatPreview: { fontSize: 12, color: colors.textGray, marginTop: 2 },
+  chatPreview: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 2 },
 
   chatPreviewUnread: { color: colors.textDark, fontWeight: '600' },
 
@@ -2692,9 +2713,9 @@ function createStyles(colors: AppColorPalette) {
     justifyContent: 'center',
   },
 
-  chatRowUnreadText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  chatRowUnreadText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
 
-  chatDate: { fontSize: 10, color: colors.textLight, marginTop: 2 },
+  chatDate: { fontSize: fontSizes.xs, color: colors.textLight, marginTop: 2 },
 
   deleteBtn: { padding: 4 },
 
@@ -2708,7 +2729,7 @@ function createStyles(colors: AppColorPalette) {
 
   },
 
-  tabItem: { flex: 1, alignItems: 'center', gap: 4 },
+  tabItem: { flex: 1, alignItems: 'center', gap: 4, minHeight: 44, justifyContent: 'center' },
 
   tabIconWrap: { position: 'relative', width: 28, height: 22, alignItems: 'center', justifyContent: 'center' },
 
@@ -2716,18 +2737,18 @@ function createStyles(colors: AppColorPalette) {
     position: 'absolute',
     top: -6,
     right: -10,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  tabUnreadText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  tabUnreadText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800', lineHeight: 14 },
 
-  tabLabel: { fontSize: 9, fontWeight: '600', color: colors.textLight, textAlign: 'center', paddingHorizontal: 2 },
+  tabLabel: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textLight, textAlign: 'center', paddingHorizontal: 2 },
 
   tabLabelActive: { color: colors.primary },
 
@@ -2760,7 +2781,7 @@ function createStyles(colors: AppColorPalette) {
 
   sidebarHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
 
-  sidebarTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark },
+  sidebarTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark },
 
   sidebarCloseBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.mutedBg, alignItems: 'center', justifyContent: 'center' },
 
@@ -2768,14 +2789,14 @@ function createStyles(colors: AppColorPalette) {
 
   sidebarAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
 
-  sidebarAvatarText: { color: colors.white, fontWeight: '800', fontSize: 18 },
+  sidebarAvatarText: { color: colors.white, fontWeight: '800', fontSize: fontSizes.lg },
   sidebarAvatarImg: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
   sidebarEditChip: {
     width: 30, height: 30, borderRadius: 15,
     backgroundColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center', justifyContent: 'center',
   },
-  sidebarItemValue: { fontSize: 13, fontWeight: '800', color: colors.primary },
+  sidebarItemValue: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.primary },
   sidebarThemeBlock: { marginTop: spacing.sm, marginBottom: spacing.sm },
   themeToggleRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 4, marginTop: 4 },
   themeToggleBtn: {
@@ -2784,12 +2805,12 @@ function createStyles(colors: AppColorPalette) {
     backgroundColor: colors.mutedBg, borderWidth: 1, borderColor: colors.border,
   },
   themeToggleBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  themeToggleText: { fontSize: 13, fontWeight: '700', color: colors.textGray },
+  themeToggleText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textGray },
   themeToggleTextActive: { color: colors.white },
 
-  sidebarName: { fontSize: 16, fontWeight: '700', color: colors.white },
+  sidebarName: { fontSize: fontSizes.md, fontWeight: '700', color: colors.white },
 
-  sidebarId: { fontSize: 11, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  sidebarId: { fontSize: fontSizes.xs, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
 
   sidebarScroll: { paddingBottom: spacing.xl },
 
@@ -2797,7 +2818,7 @@ function createStyles(colors: AppColorPalette) {
 
   sidebarIconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.rose50, alignItems: 'center', justifyContent: 'center' },
 
-  sidebarItemText: { fontSize: 15, fontWeight: '600', color: colors.textDark, flex: 1 },
+  sidebarItemText: { fontSize: fontSizes.sm, fontWeight: '600', color: colors.textDark, flex: 1 },
 
   sidebarLogout: { marginTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md, marginBottom: spacing.sm },
 
@@ -2813,7 +2834,7 @@ function createStyles(colors: AppColorPalette) {
 
   settingsSectionLabel: {
     alignSelf: 'flex-start',
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     fontWeight: '800',
     color: colors.textLight,
     letterSpacing: 0.6,
@@ -2822,7 +2843,7 @@ function createStyles(colors: AppColorPalette) {
     marginBottom: spacing.xs,
   },
 
-  settingsHint: { alignSelf: 'flex-start', fontSize: 11, color: colors.textLight, marginBottom: spacing.sm },
+  settingsHint: { alignSelf: 'flex-start', fontSize: fontSizes.xs, color: colors.textLight, marginBottom: spacing.sm },
 
   aboutModalCard: { maxHeight: '85%', paddingBottom: spacing.md },
 
@@ -2830,14 +2851,14 @@ function createStyles(colors: AppColorPalette) {
 
   aboutScrollContent: { alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.sm },
 
-  aboutTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, marginTop: spacing.xs },
+  aboutTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark, marginTop: spacing.xs },
 
   aboutPoints: { alignSelf: 'stretch', gap: 6, marginTop: spacing.sm },
 
-  aboutPoint: { fontSize: 13, color: colors.textGray, lineHeight: 19 },
+  aboutPoint: { fontSize: fontSizes.sm, color: colors.textGray, lineHeight: 19 },
 
   aboutMission: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     color: colors.textDark,
     textAlign: 'center',
     lineHeight: 20,
@@ -2858,15 +2879,15 @@ function createStyles(colors: AppColorPalette) {
     justifyContent: 'center',
   },
 
-  aboutLinkText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  aboutLinkText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
 
-  modalTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark },
+  modalTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark },
 
-  modalSub: { fontSize: 13, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
+  modalSub: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
 
   modalClose: { marginTop: spacing.sm },
 
-  modalCloseText: { color: colors.textGray, fontSize: 14, fontWeight: '600' },
+  modalCloseText: { color: colors.textGray, fontSize: fontSizes.sm, fontWeight: '600' },
 
   modalActions: { flexDirection: 'row', gap: spacing.md, width: '100%' },
 
@@ -2889,9 +2910,9 @@ function createStyles(colors: AppColorPalette) {
 
   stepNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.rose100, alignItems: 'center', justifyContent: 'center' },
 
-  stepNumText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  stepNumText: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary },
 
-  stepText: { flex: 1, fontSize: 13, color: colors.textDark, lineHeight: 20 },
+  stepText: { flex: 1, fontSize: fontSizes.sm, color: colors.textDark, lineHeight: 20 },
 
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingVertical: spacing.sm },
 
@@ -2899,9 +2920,9 @@ function createStyles(colors: AppColorPalette) {
 
   settingLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
-  settingLabel: { fontSize: 14, fontWeight: '600', color: colors.textDark },
+  settingLabel: { fontSize: fontSizes.sm, fontWeight: '600', color: colors.textDark },
 
-  settingVersion: { fontSize: 11, color: colors.textLight, textAlign: 'center', marginTop: spacing.sm },
+  settingVersion: { fontSize: fontSizes.xs, color: colors.textLight, textAlign: 'center', marginTop: spacing.sm },
 
   deleteAccountBtn: {
     flexDirection: 'row',
@@ -2916,9 +2937,9 @@ function createStyles(colors: AppColorPalette) {
     paddingTop: spacing.md,
   },
 
-  deleteAccountText: { fontSize: 14, fontWeight: '700', color: colors.red500 },
+  deleteAccountText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.red500 },
 
-  deleteFieldLabel: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.textGray, width: '100%' },
+  deleteFieldLabel: { alignSelf: 'flex-start', fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray, width: '100%' },
 
   deleteInput: {
     width: '100%',
@@ -2927,14 +2948,14 @@ function createStyles(colors: AppColorPalette) {
     borderColor: colors.border,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     color: colors.textDark,
     marginBottom: spacing.sm,
   },
 
-  deleteSupportHint: { fontSize: 11, color: colors.textLight, textAlign: 'center' },
+  deleteSupportHint: { fontSize: fontSizes.xs, color: colors.textLight, textAlign: 'center' },
 
-  versionText: { fontSize: 11, color: colors.textLight, fontWeight: '600' },
+  versionText: { fontSize: fontSizes.xs, color: colors.textLight, fontWeight: '600' },
 
 });
 }

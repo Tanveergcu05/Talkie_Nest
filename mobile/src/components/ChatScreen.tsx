@@ -1,8 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  View, Text, StyleSheet, StatusBar, Pressable, TouchableOpacity,
-  ScrollView, Keyboard, Platform, KeyboardEvent, Dimensions, BackHandler,
+  View,
+  StyleSheet,
+  StatusBar,
+  Pressable,
+  TouchableOpacity,
+  ScrollView,
+  Keyboard,
+  Platform,
+  KeyboardEvent,
+  Dimensions,
+  BackHandler,
 } from 'react-native';
+import { Text } from './ui/AppText';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
@@ -22,7 +32,7 @@ import {
 } from '../services/socketService';
 import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
-import { colors } from '../theme';
+import { colors, fontSizes } from '../theme';
 import { getChatThemeById } from '../theme/chatThemes';
 import { useAppTheme } from '../context/ThemeContext';
 import { useNetwork } from '../context/NetworkContext';
@@ -1580,6 +1590,7 @@ export default function ChatScreen({
         <>
         <ChatHeader
           friendName={displayName}
+          peerId={matchedFriend.id}
           talkieId={talkieId}
           avatarUri={peerAvatarUri || matchedFriend.avatarUri}
           secondsLeft={secondsLeft}
@@ -1862,8 +1873,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(244,63,94,0.35)',
   },
   inboxBannerTextCol: { flex: 1, minWidth: 0 },
-  inboxBannerName: { color: '#fff', fontSize: 13, fontWeight: '800' },
-  inboxBannerPreview: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
+  inboxBannerName: { color: '#fff', fontSize: fontSizes.sm, fontWeight: '800' },
+  inboxBannerPreview: { color: '#94a3b8', fontSize: fontSizes.xs, marginTop: 2 },
   inboxBannerBadge: {
     minWidth: 22,
     height: 22,
@@ -1873,7 +1884,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inboxBannerBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  inboxBannerBadgeText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
   inboxBannerClose: { padding: 4 },
-  inboxBannerCloseText: { color: '#94a3b8', fontSize: 14, fontWeight: '700' },
+  inboxBannerCloseText: { color: '#94a3b8', fontSize: fontSizes.sm, fontWeight: '700' },
 });

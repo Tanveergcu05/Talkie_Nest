@@ -1,12 +1,18 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, Image, StyleSheet, ActivityIndicator,
-  Modal, Pressable,
+  View,
+  TouchableOpacity,
+  Image,
+  StyleSheet,
+  ActivityIndicator,
+  Modal,
+  Pressable,
 } from 'react-native';
+import { Text, TextInput } from './ui/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { ShieldCheck, Camera, IdCard, Phone, Clock, XCircle, Check, Images } from 'lucide-react-native';
-import { colors, spacing, radius } from '../theme';
+import { colors, spacing, radius, fontSizes } from '../theme';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 import GradientButton from './ui/GradientButton';
 import AppNotice from './ui/AppNotice';
@@ -86,8 +92,8 @@ const navStyles = StyleSheet.create({
     borderColor: colors.primary,
     backgroundColor: colors.card,
   },
-  textFilled: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  textOutline: { color: colors.primary, fontWeight: '700', fontSize: 15 },
+  textFilled: { color: '#fff', fontWeight: '700', fontSize: fontSizes.sm },
+  textOutline: { color: colors.primary, fontWeight: '700', fontSize: fontSizes.sm },
 });
 
 interface Props {
@@ -807,13 +813,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: fontSizes.md,
     fontWeight: '800',
     color: colors.textDark,
     textAlign: 'center',
   },
   sheetSub: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     color: colors.textGray,
     textAlign: 'center',
     marginTop: 4,
@@ -839,8 +845,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetOptionTextWrap: { flex: 1 },
-  sheetOptionTitle: { fontSize: 15, fontWeight: '800', color: colors.textDark },
-  sheetOptionSub: { fontSize: 12, color: colors.textGray, marginTop: 2 },
+  sheetOptionTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
+  sheetOptionSub: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 2 },
   sheetCancel: {
     marginTop: spacing.sm,
     height: 48,
@@ -850,7 +856,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sheetCancelText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  sheetCancelText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
   verifiedCard: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
   pendingCard: { backgroundColor: '#fffbeb', borderColor: '#fde68a' },
   pendingIcon: {
@@ -861,7 +867,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pendingTitle: { fontSize: 15, fontWeight: '800', color: '#92400e' },
+  pendingTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: '#92400e' },
   rejectedBanner: {
     flexDirection: 'row',
     gap: 8,
@@ -873,9 +879,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     marginBottom: spacing.md,
   },
-  rejectedText: { flex: 1, fontSize: 12, color: '#991b1b', lineHeight: 18, fontWeight: '600' },
+  rejectedText: { flex: 1, fontSize: fontSizes.xs, color: '#991b1b', lineHeight: 18, fontWeight: '600' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  title: { fontSize: 16, fontWeight: '800', color: colors.textDark },
+  title: { fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark },
   stepper: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -940,31 +946,31 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   phonePrefix: {
-    fontSize: 15,
+    fontSize: fontSizes.sm,
     fontWeight: '800',
     color: colors.textDark,
   },
   stepperLabel: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     fontWeight: '700',
     color: colors.textGray,
     textAlign: 'center',
   },
   stepperLabelActive: { color: colors.primary },
   stepperLabelDone: { color: colors.emerald600 },
-  privacyNoteText: { fontSize: 12, color: colors.textGray, lineHeight: 17, marginBottom: spacing.sm },
-  phoneHint: { fontSize: 11, color: colors.textLight, marginTop: 6, lineHeight: 15 },
+  privacyNoteText: { fontSize: fontSizes.xs, color: colors.textGray, lineHeight: 17, marginBottom: spacing.sm },
+  phoneHint: { fontSize: fontSizes.xs, color: colors.textLight, marginTop: 6, lineHeight: 17 },
   phoneVerifiedHint: {
-    fontSize: 11, color: colors.emerald600, fontWeight: '600', marginTop: 6, lineHeight: 15,
+    fontSize: fontSizes.xs, color: colors.emerald600, fontWeight: '600', marginTop: 6, lineHeight: 17,
   },
-  label: { fontSize: 12, fontWeight: '600', color: colors.textGray, marginBottom: 6, marginTop: spacing.sm },
+  label: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray, marginBottom: 6, marginTop: spacing.sm },
   inputWrap: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: colors.rose50, borderRadius: radius.lg,
     paddingHorizontal: spacing.md, height: 48,
     borderWidth: 1, borderColor: colors.rose200,
   },
-  input: { flex: 1, fontSize: 15, color: colors.textDark },
+  input: { flex: 1, fontSize: fontSizes.sm, color: colors.textDark },
   /** Compact ID cell — grows with preview, no huge empty plate */
   idBtn: {
     width: '100%',
@@ -1011,12 +1017,12 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  uploadHint: { fontSize: 12, color: colors.textGray, marginTop: 6, fontWeight: '600' },
-  uploadHintSub: { fontSize: 10, color: colors.textLight, marginTop: 2 },
+  uploadHint: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 6, fontWeight: '600' },
+  uploadHintSub: { fontSize: fontSizes.xs, color: colors.textLight, marginTop: 2 },
   verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   verifiedTextWrap: { flex: 1 },
-  verifiedTitle: { fontSize: 15, fontWeight: '800', color: colors.textDark },
-  verifiedSub: { fontSize: 12, color: colors.textGray, marginTop: 2, lineHeight: 18 },
+  verifiedTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
+  verifiedSub: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 2, lineHeight: 18 },
   btnCol: { width: '100%' },
   loadingWrap: {
     marginTop: spacing.md,
@@ -1025,7 +1031,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   loadingText: {
-    fontSize: 12,
+    fontSize: fontSizes.xs,
     color: colors.textGray,
     textAlign: 'center',
     lineHeight: 17,
@@ -1040,7 +1046,7 @@ const styles = StyleSheet.create({
   },
   navBtn: { flex: 1 },
   backLink: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  backLinkText: { fontSize: 14, fontWeight: '700', color: colors.textGray },
-  devHint: { fontSize: 11, color: colors.emerald600, fontWeight: '700', marginTop: 6 },
+  backLinkText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textGray },
+  devHint: { fontSize: fontSizes.xs, color: colors.emerald600, fontWeight: '700', marginTop: 6 },
 });
 

@@ -1,7 +1,9 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text } from './ui/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BUTTON_GRADIENT } from '../theme/buttons';
+import { fontSizes } from '../theme';
 
 interface Props {
   children: ReactNode;
@@ -60,8 +62,8 @@ const styles = StyleSheet.create({
     padding: 24,
     gap: 12,
   },
-  title: { fontSize: 20, fontWeight: '800', color: '#1e293b' },
-  msg: { fontSize: 13, color: '#64748b', textAlign: 'center' },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', color: '#1e293b' },
+  msg: { fontSize: fontSizes.sm, color: '#64748b', textAlign: 'center' },
   btnWrap: { marginTop: 8, alignSelf: 'stretch', maxWidth: 280 },
   btn: {
     height: 52,
@@ -70,5 +72,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  btnText: { color: '#fff', fontWeight: '700', fontSize: fontSizes.sm },
 });

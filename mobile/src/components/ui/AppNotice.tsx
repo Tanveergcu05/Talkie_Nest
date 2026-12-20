@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Text, StyleSheet, ViewStyle } from 'react-native';
+import { Animated, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from './AppText';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react-native';
-import { colors, radius, spacing } from '../../theme';
+import { colors, radius, spacing, fontSizes } from '../../theme';
 
 export type NoticeVariant = 'error' | 'success' | 'info';
 
@@ -102,7 +103,7 @@ const styles = StyleSheet.create({
   },
   text: {
     flex: 1,
-    fontSize: 12,
+    fontSize: fontSizes.xs,
     fontWeight: '600',
     lineHeight: 17,
   },

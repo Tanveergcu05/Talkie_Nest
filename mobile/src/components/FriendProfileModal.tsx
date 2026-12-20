@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import {
-  View, Text, Modal, TouchableOpacity, ScrollView, Image, StyleSheet,
-  Pressable, ActivityIndicator,
+  View,
+  Modal,
+  TouchableOpacity,
+  ScrollView,
+  Image,
+  StyleSheet,
+  Pressable,
+  ActivityIndicator,
 } from 'react-native';
+import { Text } from './ui/AppText';
+import { strings, genderLabel } from '../i18n/strings';
 import { X, ShieldCheck, Ban, UserCheck } from 'lucide-react-native';
 import { PublicUserProfile } from '../types';
-import { colors, spacing, radius } from '../theme';
+import { colors, spacing, radius, fontSizes } from '../theme';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../theme/chatThemes';
 import InterestScrollBox from './ui/InterestScrollBox';
-import { getGenderLetter } from '../utils/matchUtils';
+import { GradientAvatar } from './ui/GradientAvatar';
 
 interface Props {
   visible: boolean;
@@ -61,7 +69,13 @@ export default function FriendProfileModal({
           ]}
           onPress={(e) => e.stopPropagation()}
         >
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.closeBtn}
+            hitSlop={11}
+            accessibilityRole="button"
+            accessibilityLabel={strings.a11y.closeProfile}
+          >
             <X size={22} color={theme.mutedText} />
           </TouchableOpacity>
 
@@ -74,14 +88,7 @@ export default function FriendProfileModal({
                   onError={() => setAvatarFailed(true)}
                 />
               ) : (
-                <View style={[
-                  styles.avatarFallback,
-                  isDark && { backgroundColor: theme.peerBubble },
-                ]}>
-                  <Text style={styles.avatarLetter}>
-                    {(profile.displayName || '?').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                <GradientAvatar id={profile.id || profile.userId} name={profile.displayName} size={96} />
               )}
               {loading && (
                 <View style={styles.avatarLoading}>
@@ -100,13 +107,13 @@ export default function FriendProfileModal({
               <Text style={[styles.name, { color: theme.titleText }]}>{profile.displayName}</Text>
               {peerOnline !== undefined && (
                 <Text style={[styles.onlineText, peerOnline ? styles.onlineOnText : styles.onlineOffText]}>
-                  {peerOnline ? 'Online' : 'Offline'}
+                  {peerOnline ? strings.common.online : strings.common.offline}
                 </Text>
               )}
               {profile.isVerified && (
                 <View style={styles.verifiedBadge}>
                   <ShieldCheck size={12} color="#fff" />
-                  <Text style={styles.verifiedText}>Verified</Text>
+                  <Text style={styles.verifiedText}>{strings.common.verified}</Text>
                 </View>
               )}
             </View>
@@ -115,16 +122,16 @@ export default function FriendProfileModal({
 
             <View style={styles.metaRow}>
               <View style={[styles.metaPill, isDark && { backgroundColor: theme.peerBubble }]}>
-                <Text style={[styles.metaText, { color: theme.mutedText }]}>{profile.age} yrs</Text>
+                <Text style={[styles.metaText, { color: theme.mutedText }]}>{strings.common.years(profile.age)}</Text>
               </View>
               <View style={[styles.metaPill, isDark && { backgroundColor: theme.peerBubble }]}>
                 <Text style={[styles.metaText, { color: theme.mutedText }]}>
-                  {getGenderLetter(profile.gender)}
+                  {genderLabel(profile.gender)}
                 </Text>
               </View>
             </View>
 
-            <Text style={[styles.sectionLabel, { color: theme.mutedText }]}>Interests</Text>
+            <Text style={[styles.sectionLabel, { color: theme.mutedText }]}>{strings.chat.interests}</Text>
             <InterestScrollBox interests={profile.interests} variant="bare" style={styles.interestBox} />
 
             {showBlockActions && (
@@ -178,11 +185,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   avatar: { width: 96, height: 96, borderRadius: 48 },
-  avatarFallback: {
-    width: 96, height: 96, borderRadius: 48, backgroundColor: colors.rose100,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  avatarLetter: { fontSize: 36, fontWeight: '800', color: colors.primary },
   avatarLoading: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
@@ -201,23 +203,23 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' },
-  name: { fontSize: 22, fontWeight: '800' },
-  onlineText: { fontSize: 11, fontWeight: '700' },
+  name: { fontSize: fontSizes.lg, fontWeight: '800' },
+  onlineText: { fontSize: fontSizes.xs, fontWeight: '700' },
   onlineOnText: { color: colors.emerald400 },
   onlineOffText: { color: '#9ca3af' },
   verifiedBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: colors.emerald400, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.full,
   },
-  verifiedText: { fontSize: 11, fontWeight: '700', color: '#fff' },
-  userId: { fontSize: 13, marginTop: 4, marginBottom: spacing.md },
+  verifiedText: { fontSize: fontSizes.xs, fontWeight: '700', color: '#fff' },
+  userId: { fontSize: fontSizes.sm, marginTop: 4, marginBottom: spacing.md },
   metaRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
   metaPill: {
     backgroundColor: colors.rose50, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.full,
   },
-  metaText: { fontSize: 12, fontWeight: '600' },
+  metaText: { fontSize: fontSizes.xs, fontWeight: '600' },
   sectionLabel: {
-    alignSelf: 'flex-start', fontSize: 12, fontWeight: '700', marginBottom: spacing.sm,
+    alignSelf: 'flex-start', fontSize: fontSizes.xs, fontWeight: '700', marginBottom: spacing.sm,
   },
   interestBox: { alignSelf: 'stretch', marginBottom: spacing.sm },
   actions: { alignSelf: 'stretch', marginTop: spacing.lg },
@@ -232,7 +234,7 @@ const styles = StyleSheet.create({
   },
   blockBtn: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
   unblockBtn: { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' },
-  actionText: { fontSize: 14, fontWeight: '700' },
+  actionText: { fontSize: fontSizes.sm, fontWeight: '700' },
   blockText: { color: colors.red400 },
   unblockText: { color: colors.emerald400 },
 });

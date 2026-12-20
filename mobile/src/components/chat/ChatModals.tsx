@@ -1,11 +1,13 @@
 import React from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet, TextInput, Pressable, Dimensions, StatusBar, ScrollView } from 'react-native';
+import { View, Modal, TouchableOpacity, StyleSheet, Pressable, Dimensions, StatusBar, ScrollView } from 'react-native';
+import { Text, TextInput } from '../ui/AppText';
+import { strings } from '../../i18n/strings';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, Coins, Trash2, Gift, Palette, Eye, X, RotateCcw } from 'lucide-react-native';
 import AvVideo from './AvVideo';
 import ProtectedChatImage from './ProtectedChatImage';
-import { themedStyles, lightColors, darkColors, type AppColorPalette } from '../../theme';
+import { themedStyles, lightColors, darkColors, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import GradientButton from '../ui/GradientButton';
 
@@ -38,7 +40,13 @@ export function PhotoPreviewModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.photoPreviewOverlay}>
         <View style={styles.photoPreviewCard}>
-          <TouchableOpacity style={styles.previewClose} onPress={onClose} hitSlop={8}>
+          <TouchableOpacity
+            style={styles.previewClose}
+            onPress={onClose}
+            hitSlop={11}
+            accessibilityRole="button"
+            accessibilityLabel={strings.a11y.closePreview}
+          >
             <X size={22} color={colors.textGray} />
           </TouchableOpacity>
           <Text style={styles.photoPreviewTitle}>Send media</Text>
@@ -470,7 +478,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   },
   fullscreenEmpty: {
     color: darkColors.textGray,
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -484,30 +492,30 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderWidth: 1, borderColor: colors.modalBorder,
   },
   modalIcon: { width: 64, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
-  modalSub: { fontSize: 13, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
+  modalTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
+  modalSub: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
   coinRow: {
     flexDirection: 'row', gap: 8, backgroundColor: colors.inputBg,
     padding: 14, borderRadius: 16, width: '100%', justifyContent: 'center',
   },
-  coinRowText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  coinRowText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
   claimRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: colors.successBg, padding: 12, borderRadius: 12, width: '100%',
   },
-  claimText: { fontSize: 13, fontWeight: '700', color: colors.successText, flex: 1 },
-  hintText: { fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18 },
+  claimText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.successText, flex: 1 },
+  hintText: { fontSize: fontSizes.xs, color: colors.textGray, textAlign: 'center', lineHeight: 18 },
   giftPresets: { flexDirection: 'row', gap: 8, width: '100%', flexWrap: 'wrap', justifyContent: 'center' },
   presetBtn: {
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
     backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder,
   },
   presetActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  presetText: { fontSize: 12, fontWeight: '700', color: colors.textGray },
+  presetText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.textGray },
   presetTextActive: { color: colors.primary },
   giftInput: {
     width: '100%', backgroundColor: colors.inputBg, borderRadius: 12, padding: 14,
-    color: colors.modalText, fontSize: 16, fontWeight: '700', textAlign: 'center',
+    color: colors.modalText, fontSize: fontSizes.md, fontWeight: '700', textAlign: 'center',
     borderWidth: 1, borderColor: colors.inputBorder,
   },
   themePickerCard: {
@@ -516,9 +524,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderWidth: 1, borderColor: colors.modalBorder,
   },
   themePickerHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
-  themePickerTitle: { fontSize: 16, fontWeight: '800', color: colors.modalText },
+  themePickerTitle: { fontSize: fontSizes.md, fontWeight: '800', color: colors.modalText },
   themePickerSub: {
-    fontSize: 12, color: colors.textGray, textAlign: 'center', marginTop: -4,
+    fontSize: fontSizes.xs, color: colors.textGray, textAlign: 'center', marginTop: -4,
   },
   themeModeRow: { flexDirection: 'row', gap: 10 },
   themeModeCard: {
@@ -531,11 +539,11 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   themeModeSwatch: {
     width: 48, height: 48, borderRadius: 14, borderWidth: 2, marginBottom: 2,
   },
-  themeModeLabel: { fontSize: 14, fontWeight: '800', color: colors.modalText },
-  themeModeHint: { fontSize: 10, fontWeight: '600', color: colors.textGray, textAlign: 'center' },
-  themeModeCheck: { fontSize: 10, fontWeight: '800', color: colors.primary, marginTop: 2 },
+  themeModeLabel: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.modalText },
+  themeModeHint: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray, textAlign: 'center' },
+  themeModeCheck: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary, marginTop: 2 },
   closeBtn: { marginTop: 4, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16 },
-  closeText: { color: colors.textGray, fontSize: 13, fontWeight: '600' },
+  closeText: { color: colors.textGray, fontSize: fontSizes.sm, fontWeight: '600' },
   deleteCard: {
     backgroundColor: colors.modalBg, borderRadius: 24, padding: 24,
     width: '100%', maxWidth: 360, alignItems: 'center', gap: 16,
@@ -545,16 +553,16 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     width: '100%', paddingVertical: 14, alignItems: 'center',
     borderBottomWidth: 1, borderBottomColor: colors.inputBorder,
   },
-  deleteOptionText: { color: colors.modalText, fontWeight: '700', fontSize: 14 },
+  deleteOptionText: { color: colors.modalText, fontWeight: '700', fontSize: fontSizes.sm },
   deleteEveryoneHint: {
-    fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8,
+    fontSize: fontSizes.xs, color: colors.textGray, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8,
   },
   deleteCancel: {
     width: '100%', height: 52, marginTop: 8,
     borderRadius: 999, alignItems: 'center', justifyContent: 'center',
     borderWidth: 1.5, borderColor: colors.primary,
   },
-  deleteCancelText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  deleteCancelText: { color: colors.primary, fontWeight: '700', fontSize: fontSizes.sm },
   photoPreviewOverlay: {
     flex: 1, backgroundColor: colors.overlay,
     justifyContent: 'center', padding: 20,
@@ -564,17 +572,17 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderWidth: 1, borderColor: colors.modalBorder, gap: 12,
   },
   previewClose: { position: 'absolute', top: 14, right: 14, zIndex: 2 },
-  photoPreviewTitle: { fontSize: 18, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
-  photoPreviewSub: { fontSize: 12, color: colors.textGray, textAlign: 'center', lineHeight: 18 },
+  photoPreviewTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
+  photoPreviewSub: { fontSize: fontSizes.xs, color: colors.textGray, textAlign: 'center', lineHeight: 18 },
   viewOnceToggle: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14,
     borderWidth: 1, borderColor: colors.modalBorder, backgroundColor: colors.inputBg,
   },
   viewOnceToggleOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  viewOnceToggleText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.modalText },
+  viewOnceToggleText: { flex: 1, fontSize: fontSizes.sm, fontWeight: '700', color: colors.modalText },
   viewOnceToggleTextOn: { color: colors.white },
-  viewOnceHint: { fontSize: 11, fontWeight: '800', color: colors.textGray },
+  viewOnceHint: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.textGray },
   photoPreviewImage: {
     width: '100%', height: 320, borderRadius: 16,
     borderWidth: 1, borderColor: colors.modalBorder,
@@ -586,5 +594,5 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.inputBorder, flex: 1,
   },
-  photoPreviewRetakeText: { color: colors.textGray, fontWeight: '700', fontSize: 13 },
+  photoPreviewRetakeText: { color: colors.textGray, fontWeight: '700', fontSize: fontSizes.sm },
 }));

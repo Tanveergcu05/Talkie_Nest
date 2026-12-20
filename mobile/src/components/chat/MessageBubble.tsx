@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
-import { themedStyles, type AppColorPalette } from '../../theme';
+import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 import AvVideo from './AvVideo';
@@ -303,7 +304,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   selected: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   systemWrap: { alignItems: 'center', marginVertical: 8 },
   systemText: {
-    fontSize: 10,
+    fontSize: fontSizes.xs,
     paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999,
     borderWidth: 1, fontWeight: '700',
     color: colors.successText, backgroundColor: colors.successBg, borderColor: colors.successBorder,
@@ -313,11 +314,11 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopLeftRadius: 4,
     borderWidth: 1,
   },
-  userText: { color: colors.white, fontSize: 14, lineHeight: 20 },
-  peerText: { fontSize: 14, lineHeight: 20 },
-  timestamp: { fontSize: 9, marginTop: 4, paddingHorizontal: 4 },
+  userText: { color: colors.white, fontSize: fontSizes.sm, lineHeight: 20 },
+  peerText: { fontSize: fontSizes.sm, lineHeight: 20 },
+  timestamp: { fontSize: fontSizes.xs, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
-  failedHint: { fontSize: 10, color: colors.red500, fontWeight: '600' },
+  failedHint: { fontSize: fontSizes.xs, color: colors.red500, fontWeight: '600' },
   replyQuote: {
     borderLeftWidth: 3, borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 6, marginBottom: 6,
@@ -330,10 +331,10 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderLeftColor: colors.primary,
     backgroundColor: colors.rose50,
   },
-  replyQuoteName: { fontSize: 10, fontWeight: '800' },
+  replyQuoteName: { fontSize: fontSizes.xs, fontWeight: '800' },
   replyQuoteNameUser: { color: colors.onGradientAccent },
   replyQuoteNamePeer: { color: colors.primary },
-  replyQuoteText: { fontSize: 12, marginTop: 1 },
+  replyQuoteText: { fontSize: fontSizes.xs, marginTop: 1 },
   replyQuoteTextUser: { color: 'rgba(255,255,255,0.9)' },
   replyQuoteTextPeer: { color: colors.textGray },
   chatImage: {
@@ -365,33 +366,33 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderTopRightRadius: 16, borderTopLeftRadius: 4, borderWidth: 1,
   },
   audioFallback: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  audioFallbackTextUser: { color: colors.white, fontSize: 13, fontWeight: '700' },
-  audioFallbackTextPeer: { color: colors.textDark, fontSize: 13, fontWeight: '700' },
+  audioFallbackTextUser: { color: colors.white, fontSize: fontSizes.sm, fontWeight: '700' },
+  audioFallbackTextPeer: { color: colors.textDark, fontSize: fontSizes.sm, fontWeight: '700' },
   viewOncePreviewWrap: { position: 'relative' },
   viewOnceBadge: {
     position: 'absolute', bottom: 8, left: 8,
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12,
   },
-  viewOnceBadgeText: { color: colors.white, fontSize: 11, fontWeight: '700' },
+  viewOnceBadgeText: { color: colors.white, fontSize: fontSizes.xs, fontWeight: '700' },
   viewOnceCard: {
     width: 160, height: 160, borderRadius: 24,
     borderWidth: 1,
     alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   viewOnceOpened: { opacity: 0.55 },
-  viewOnceLabel: { fontSize: 10, fontWeight: '700', color: colors.textGray, letterSpacing: 1 },
+  viewOnceLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.textGray, letterSpacing: 1 },
   specialRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  specialLabel: { fontSize: 9, fontWeight: '700', color: colors.onGradientAccent },
+  specialLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.onGradientAccent },
   specialLabelLight: { color: colors.primary },
-  specialBody: { fontSize: 11, color: colors.white },
+  specialBody: { fontSize: fontSizes.xs, color: colors.white },
   specialBodyLight: { color: colors.textDark },
-  giftLabel: { fontSize: 9, fontWeight: '700', color: colors.onGradientGold },
+  giftLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.onGradientGold },
   giftLabelLight: { color: colors.goldText },
-  giftBody: { fontSize: 13, fontWeight: '800', color: colors.white },
+  giftBody: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.white },
   giftBodyLight: { color: colors.textDark },
-  gameLabel: { fontSize: 9, fontWeight: '700', color: colors.purple300 },
+  gameLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.purple300 },
   gameLabelLight: { color: colors.violet600 },
-  gameBody: { fontSize: 12, color: colors.white, fontStyle: 'italic' },
+  gameBody: { fontSize: fontSizes.xs, color: colors.white, fontStyle: 'italic' },
   gameBodyLight: { color: colors.textDark },
 }));

@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Modal, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
+import { strings } from '../../i18n/strings';
 import { X } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
-import { spacing, radius, themedStyles, type AppColorPalette } from '../../theme';
+import { spacing, radius, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 interface Props {
@@ -24,7 +26,13 @@ export default function MessageInfoModal({ visible, message, onClose }: Props) {
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <TouchableOpacity onPress={onClose} style={styles.close}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.close}
+            hitSlop={11}
+            accessibilityRole="button"
+            accessibilityLabel={strings.a11y.closeMessageInfo}
+          >
             <X size={22} color={colors.textGray} />
           </TouchableOpacity>
           <Text style={styles.title}>Message info</Text>
@@ -68,12 +76,12 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderTopRightRadius: radius.xl, padding: spacing.xl, paddingBottom: spacing.xxl,
   },
   close: { alignSelf: 'flex-end' },
-  title: { fontSize: 18, fontWeight: '800', color: colors.modalText, marginBottom: spacing.md },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.modalText, marginBottom: spacing.md },
   bubble: {
     backgroundColor: colors.rose50, padding: spacing.md, borderRadius: radius.lg, marginBottom: spacing.lg,
   },
-  msgText: { fontSize: 14, color: colors.modalText, lineHeight: 20 },
+  msgText: { fontSize: fontSizes.sm, color: colors.modalText, lineHeight: 20 },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
-  label: { fontSize: 14, color: colors.textGray, fontWeight: '600' },
-  value: { fontSize: 14, color: colors.modalText, fontWeight: '700' },
+  label: { fontSize: fontSizes.sm, color: colors.textGray, fontWeight: '600' },
+  value: { fontSize: fontSizes.sm, color: colors.modalText, fontWeight: '700' },
 }));

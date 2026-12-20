@@ -1,7 +1,8 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { TouchableOpacity, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radius, shadows } from '../../theme';
+import { colors, radius, shadows, fontSizes } from '../../theme';
 import { BUTTON_GRADIENT, BUTTON_HEIGHT } from '../../theme/buttons';
 import { useAppTheme } from '../../context/ThemeContext';
 
@@ -97,11 +98,11 @@ const styles = StyleSheet.create({
   primaryText: {
     color: colors.white,
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: fontSizes.sm,
     letterSpacing: 0.3,
   },
   primaryTextSm: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
   },
   outline: {
     borderRadius: radius.full,
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
   },
   outlineText: {
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: fontSizes.sm,
   },
   dark: {
     borderRadius: radius.full,
@@ -126,7 +127,7 @@ const styles = StyleSheet.create({
   darkText: {
     color: colors.textGray,
     fontWeight: '700',
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     letterSpacing: 0.5,
   },
   disabled: { opacity: 0.5 },

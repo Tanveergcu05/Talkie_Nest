@@ -20,7 +20,7 @@ const darkBase = {
   mode: 'dark' as const,
   titleText: '#f3f4f6',
   peerText: '#e5e7eb',
-  mutedText: '#6b7280',
+  mutedText: '#8b93a1',
   inputBorder: '#26344d',
   statusBar: 'light-content' as const,
 };
@@ -40,7 +40,7 @@ export const CHAT_THEMES: ChatTheme[] = [
     accent: '#ff4c62',
     titleText: '#111827',
     peerText: '#111827',
-    mutedText: '#9ca3af',
+    mutedText: '#636b78',
     statusBar: 'dark-content',
   },
   {

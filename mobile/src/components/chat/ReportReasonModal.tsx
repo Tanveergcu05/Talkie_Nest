@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, ActivityIndicator, ScrollView,
+  Modal,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  Pressable,
+  ActivityIndicator,
+  ScrollView,
 } from 'react-native';
+import { Text } from '../ui/AppText';
 import { ShieldAlert, Check } from 'lucide-react-native';
-import { spacing, radius, themedStyles, type AppColorPalette } from '../../theme';
+import { spacing, radius, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import GradientButton from '../ui/GradientButton';
 import { REPORT_REASONS, ReportReasonId, labelForReportReason } from '../../constants/reportReasons';
@@ -118,7 +125,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     marginBottom: spacing.sm,
   },
   title: {
-    fontSize: 18,
+    fontSize: fontSizes.lg,
     fontWeight: '800',
     textAlign: 'center',
     color: colors.modalText,
@@ -126,7 +133,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   sub: {
     marginTop: 4,
     marginBottom: spacing.md,
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     textAlign: 'center',
     color: colors.textGray,
   },
@@ -153,7 +160,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   },
   optionText: {
     flex: 1,
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     fontWeight: '600',
     paddingRight: 8,
     color: colors.modalText,
@@ -171,7 +178,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     marginTop: 4,
   },
   cancelText: {
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     fontWeight: '600',
     color: colors.textGray,
   },

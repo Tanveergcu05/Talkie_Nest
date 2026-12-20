@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ViewStyle } from 'react-native';
-import { colors, radius, spacing } from '../../theme';
+import { View, ScrollView, TouchableOpacity, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from './AppText';
+import { colors, radius, spacing, fontSizes } from '../../theme';
 
 const ROW_HEIGHT = 36;
 const VISIBLE_ROWS = 3;
@@ -104,18 +105,18 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   chipDisabled: { opacity: 0.4 },
-  chipText: { fontSize: 11, fontWeight: '600', color: colors.textGray },
+  chipText: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray },
   chipTextActive: { color: colors.white },
   chipTextDisabled: { color: colors.textLight },
   hint: {
-    fontSize: 10,
+    fontSize: fontSizes.xs,
     color: colors.textLight,
     textAlign: 'center',
     paddingTop: spacing.xs,
     fontWeight: '600',
   },
   fieldError: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     color: colors.red500,
     fontWeight: '600',
     marginTop: 6,

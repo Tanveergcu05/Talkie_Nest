@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
 import { Heart } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { themedStyles, type AppColorPalette } from '../../theme';
+import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 import { ChatTheme } from '../../theme/chatThemes';
@@ -101,7 +102,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     paddingTop: 4, paddingBottom: 2,
   },
   promptText: {
-    fontSize: 13, fontWeight: '700', color: colors.primary,
+    fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary,
     textAlign: 'center', marginBottom: 8,
   },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
@@ -111,18 +112,18 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     backgroundColor: 'transparent',
   },
   btnCompact: { height: 38 },
-  skipText: { fontSize: 14, fontWeight: '600' },
+  skipText: { fontSize: fontSizes.sm, fontWeight: '600' },
   agreeWrap: { flex: 2 },
   agreeBtn: {
     height: 48, borderRadius: 999,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  agreeText: { fontSize: 16, fontWeight: '800', color: colors.white, letterSpacing: 0.3 },
-  agreeTextCompact: { fontSize: 14 },
+  agreeText: { fontSize: fontSizes.md, fontWeight: '800', color: colors.white, letterSpacing: 0.3 },
+  agreeTextCompact: { fontSize: fontSizes.sm },
   waitPill: {
     flex: 2, height: 48, borderRadius: 999, borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     paddingHorizontal: 12,
   },
-  waitText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  waitText: { fontSize: fontSizes.sm, fontWeight: '600', flexShrink: 1 },
 }));

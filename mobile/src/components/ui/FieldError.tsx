@@ -1,6 +1,8 @@
 import React from 'react';
-import { Text, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Text } from './AppText';
 import { useAppTheme } from '../../context/ThemeContext';
+import { fontSizes } from '../../theme';
 
 export default function FieldError({ message }: { message?: string }) {
   const { colors } = useAppTheme();
@@ -10,7 +12,7 @@ export default function FieldError({ message }: { message?: string }) {
 
 const styles = StyleSheet.create({
   text: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     fontWeight: '600',
     marginTop: 6,
     marginLeft: 4,

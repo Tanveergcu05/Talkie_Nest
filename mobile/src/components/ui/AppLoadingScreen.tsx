@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { View, StyleSheet, Animated, Easing } from 'react-native';
+import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { spacing } from '../../theme';
+import { spacing, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import AppBrandLogo from './AppBrandLogo';
 
@@ -91,7 +92,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   tagline: {
-    fontSize: 14,
+    fontSize: fontSizes.sm,
     fontWeight: '600',
     marginBottom: spacing.xl,
     letterSpacing: 0.2,
@@ -109,7 +110,7 @@ const styles = StyleSheet.create({
   },
   message: {
     marginTop: spacing.md,
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     fontWeight: '600',
   },
 });

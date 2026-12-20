@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
+import { Text } from '../ui/AppText';
+import { strings } from '../../i18n/strings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ShieldAlert, Ban, UserCheck } from 'lucide-react-native';
-import { cardShadow, themedStyles, type AppColorPalette } from '../../theme';
+import { cardShadow, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 interface Props {
@@ -30,7 +32,12 @@ export default function TopDropdownMenu({
 
   return (
     <>
-      <Pressable style={styles.backdrop} onPress={onClose} />
+      <Pressable
+        style={styles.backdrop}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel={strings.a11y.closeMenu}
+      />
       <View style={[
         styles.menu,
         cardShadow(isDark),
@@ -79,7 +86,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderColor: colors.modalBorder,
   },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12 },
-  itemText: { fontSize: 12, fontWeight: '600' },
+  itemText: { fontSize: fontSizes.xs, fontWeight: '600' },
   reportText: { color: colors.red400 },
   blockText: { color: colors.modalText },
   unblockText: { color: colors.emerald400 },

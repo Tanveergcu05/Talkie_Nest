@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
+import { strings } from '../../i18n/strings';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -10,10 +12,10 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
+import { GradientAvatar } from '../ui/GradientAvatar';
 import { ArrowLeft, MoreVertical, ShieldCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { themedStyles, type AppColorPalette } from '../../theme';
+import { themedStyles, type AppColorPalette, fontSizes, MAX_FONT_SCALE_TIGHT } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme } from '../../theme/chatThemes';
 import { formatTimer } from '../../utils/matchUtils';
@@ -26,6 +28,8 @@ const HAPTIC_TICKS = new Set([15, 10, 5, 4, 3, 2, 1]);
 
 interface Props {
   friendName: string;
+  /** Stable peer id — picks the avatar gradient. */
+  peerId?: string;
   /** Talkie ID shown under the display name */
   talkieId?: string;
   avatarUri?: string;
@@ -49,11 +53,13 @@ interface Props {
 
 export default function ChatHeader({
   friendName,
+  peerId,
   talkieId,
   avatarUri,
   secondsLeft,
   totalSeconds,
   isSafeZone,
+  showMenu,
   theme,
   isVerified,
   peerOnline,
@@ -120,7 +126,6 @@ export default function ChatHeader({
     if (secondsLeft === URGENT_SECONDS) hapticWarning();
     else hapticLight();
   }, [secondsLeft, isSafeZone]);
-  const initial = friendName.trim().charAt(0).toUpperCase() || '?';
   const unreadLabel = otherUnreadCount > 99 ? '99+' : String(otherUnreadCount);
   const showTalkieId = !!talkieId && talkieId !== friendName;
 
@@ -133,13 +138,14 @@ export default function ChatHeader({
       <TouchableOpacity
         onPress={otherUnreadCount > 0 && onPressUnread ? onPressUnread : onExit}
         style={styles.backWrap}
-        hitSlop={8}
-        accessibilityLabel={otherUnreadCount > 0 ? `${otherUnreadCount} unread chats` : 'Back'}
+        hitSlop={5}
+        accessibilityRole="button"
+        accessibilityLabel={otherUnreadCount > 0 ? strings.a11y.backWithUnread(otherUnreadCount) : strings.common.back}
       >
         <ArrowLeft size={22} color={colors.textGray} />
         {otherUnreadCount > 0 && (
           <View style={styles.unreadBadge}>
-            <Text style={styles.unreadBadgeText}>{unreadLabel}</Text>
+            <Text style={styles.unreadBadgeText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{unreadLabel}</Text>
           </View>
         )}
       </TouchableOpacity>
@@ -149,15 +155,11 @@ export default function ChatHeader({
         onPress={onPressName}
         disabled={!onPressName}
         activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityLabel={strings.a11y.openProfile(friendName)}
       >
         <View style={styles.avatarWrap}>
-          {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={styles.avatar} />
-          ) : (
-            <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.avatar}>
-              <Text style={styles.avatarText}>{initial}</Text>
-            </LinearGradient>
-          )}
+          <GradientAvatar id={peerId} name={friendName} uri={avatarUri} size={40} />
           {peerOnline === true && <View style={styles.onlineBadge} />}
         </View>
 
@@ -203,7 +205,14 @@ export default function ChatHeader({
         </Animated.View>
       )}
 
-      <TouchableOpacity onPress={onToggleMenu} style={styles.iconBtn} hitSlop={8}>
+      <TouchableOpacity
+        onPress={onToggleMenu}
+        style={styles.iconBtn}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={strings.a11y.chatOptions}
+        accessibilityState={{ expanded: showMenu }}
+      >
         <MoreVertical size={22} color={colors.textGray} />
       </TouchableOpacity>
     </View>
@@ -244,7 +253,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     paddingBottom: 8,
     gap: 4,
   },
-  iconBtn: { padding: 6 },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   backWrap: {
     padding: 6,
     position: 'relative',
@@ -254,9 +263,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     position: 'absolute',
     top: 0,
     right: -2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     paddingHorizontal: 4,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -266,9 +275,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   },
   unreadBadgeText: {
     color: colors.white,
-    fontSize: 10,
+    fontSize: fontSizes.xs,
     fontWeight: '800',
-    lineHeight: 12,
+    lineHeight: 14,
   },
   profileTap: {
     flex: 1,
@@ -282,14 +291,6 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     width: 40,
     height: 40,
   },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontSize: 16, fontWeight: '800', color: colors.white },
   onlineBadge: {
     position: 'absolute',
     right: -1,
@@ -304,12 +305,12 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   nameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   friendName: {
-    fontSize: 16,
+    fontSize: fontSizes.md,
     fontWeight: '700',
     flexShrink: 1,
   },
   talkieId: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     fontWeight: '600',
     color: colors.textLight,
     marginTop: 1,
@@ -326,7 +327,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   },
   verifiedBadgeText: {
     color: colors.white,
-    fontSize: 10,
+    fontSize: fontSizes.xs,
     fontWeight: '800',
   },
   aiBadge: {
@@ -336,7 +337,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderRadius: 999,
     flexShrink: 0,
   },
-  statusText: { fontSize: 12, fontWeight: '600', marginTop: 1 },
+  statusText: { fontSize: fontSizes.xs, fontWeight: '600', marginTop: 1 },
   onlineText: { color: colors.emerald400 },
   offlineText: { color: colors.textLight },
   timerBadge: {
@@ -353,6 +354,6 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   timerDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary },
   timerUrgent: { borderColor: colors.red500 },
   timerDotUrgent: { backgroundColor: colors.red500 },
-  timerText: { fontSize: 15, fontWeight: '800', color: colors.primary, fontVariant: ['tabular-nums'] },
+  timerText: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.primary, fontVariant: ['tabular-nums'] },
   timerTextUrgent: { color: colors.red500 },
 }));

@@ -1,11 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Platform,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  ActivityIndicator,
+  Platform,
 } from 'react-native';
+import { Text } from './ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star, Play } from 'lucide-react-native';
-import { spacing, radius, cardShadow, type AppColorPalette } from '../theme';
+import { spacing, radius, cardShadow, type AppColorPalette, fontSizes } from '../theme';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 import { AD_REWARD_COINS } from '../constants/admob';
 import { useAppTheme } from '../context/ThemeContext';
@@ -483,16 +489,16 @@ function createStyles(colors: AppColorPalette) {
       width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)',
       alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md,
     },
-    heroTitle: { fontSize: 24, fontWeight: '800', color: '#fff' },
-    heroSub: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 4, textAlign: 'center' },
+    heroTitle: { fontSize: fontSizes.xl, fontWeight: '800', color: '#fff' },
+    heroSub: { fontSize: fontSizes.sm, color: 'rgba(255,255,255,0.85)', marginTop: 4, textAlign: 'center' },
     balanceCard: {
       marginTop: spacing.lg, backgroundColor: 'rgba(255,255,255,0.15)',
       borderRadius: radius.lg, paddingVertical: spacing.lg, paddingHorizontal: spacing.xxl,
       alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
       minWidth: 160,
     },
-    balanceNum: { fontSize: 36, fontWeight: '800', color: '#fff' },
-    balanceLabel: { fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: '600' },
+    balanceNum: { fontSize: fontSizes.xxl, fontWeight: '800', color: '#fff' },
+    balanceLabel: { fontSize: fontSizes.xs, color: 'rgba(255,255,255,0.8)', fontWeight: '600' },
     body: { flex: 1 },
     bodyContent: { padding: spacing.lg, paddingBottom: 40 },
     welcomeBanner: {
@@ -500,8 +506,8 @@ function createStyles(colors: AppColorPalette) {
       backgroundColor: colors.card, padding: spacing.lg, borderRadius: radius.lg,
       marginBottom: spacing.lg, borderWidth: 1, borderColor: colors.rose200,
     },
-    welcomeTitle: { fontSize: 14, fontWeight: '700', color: colors.textDark },
-    welcomeSub: { fontSize: 12, color: colors.textGray, marginTop: 4, lineHeight: 18 },
+    welcomeTitle: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
+    welcomeSub: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 4, lineHeight: 18 },
     claimBtn: {
       marginTop: 10,
       height: 40,
@@ -511,17 +517,17 @@ function createStyles(colors: AppColorPalette) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    claimBtnText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-    sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs, marginTop: spacing.sm },
+    claimBtnText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
+    sectionTitle: { fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs, marginTop: spacing.sm },
     payNote: {
-      fontSize: 12, color: colors.textGray, marginBottom: spacing.md, lineHeight: 17,
+      fontSize: fontSizes.xs, color: colors.textGray, marginBottom: spacing.md, lineHeight: 17,
     },
     billingBanner: {
       backgroundColor: colors.card, padding: spacing.md, borderRadius: radius.lg,
       marginBottom: spacing.md, borderWidth: 1, borderColor: colors.rose200,
     },
-    billingTitle: { fontSize: 13, fontWeight: '800', color: colors.textDark },
-    billingSub: { fontSize: 12, color: colors.textGray, marginTop: 4, lineHeight: 18 },
+    billingTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
+    billingSub: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 4, lineHeight: 18 },
     packagesCol: { gap: spacing.sm, marginBottom: spacing.lg },
     packageCard: {
       backgroundColor: colors.card, borderRadius: radius.lg,
@@ -534,14 +540,14 @@ function createStyles(colors: AppColorPalette) {
     packageLocked: { opacity: 0.55 },
     packagePopular: { borderColor: colors.primary, borderWidth: 2 },
     popularBadge: {
-      fontSize: 8, fontWeight: '800', color: colors.primary,
+      fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary,
       backgroundColor: colors.rose50, paddingHorizontal: 6, paddingVertical: 2,
       borderRadius: 4, marginBottom: 8, alignSelf: 'flex-start',
     },
-    packageAmount: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.textDark },
-    packagePrice: { fontSize: 14, color: colors.textGray, fontWeight: '700' },
+    packageAmount: { flex: 1, fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark },
+    packagePrice: { fontSize: fontSizes.sm, color: colors.textGray, fontWeight: '700' },
     emptyHistory: { alignItems: 'center', padding: spacing.xl },
-    emptyText: { fontSize: 13, color: colors.textGray },
+    emptyText: { fontSize: fontSizes.sm, color: colors.textGray },
     historyRow: {
       flexDirection: 'row', alignItems: 'center', gap: spacing.md,
       backgroundColor: colors.card, padding: spacing.md, borderRadius: radius.md,
@@ -551,9 +557,9 @@ function createStyles(colors: AppColorPalette) {
       width: 36, height: 36, borderRadius: 10, backgroundColor: colors.rose50,
       alignItems: 'center', justifyContent: 'center',
     },
-    historyDesc: { fontSize: 13, fontWeight: '600', color: colors.textDark },
-    historyDate: { fontSize: 11, color: colors.textLight, marginTop: 2 },
-    historyAmount: { fontSize: 15, fontWeight: '800', color: colors.emerald600 },
+    historyDesc: { fontSize: fontSizes.sm, fontWeight: '600', color: colors.textDark },
+    historyDate: { fontSize: fontSizes.xs, color: colors.textLight, marginTop: 2 },
+    historyAmount: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.emerald600 },
     historySpend: { color: colors.orange400 },
   });
 }

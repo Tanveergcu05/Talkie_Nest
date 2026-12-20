@@ -1,10 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import {
-  Modal, View, Text, TouchableOpacity, StyleSheet, Animated, Pressable,
+  Modal,
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  Animated,
+  Pressable,
 } from 'react-native';
+import { Text } from './AppText';
+import { strings } from '../../i18n/strings';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react-native';
-import { colors, radius, spacing } from '../../theme';
+import { colors, radius, spacing, fontSizes } from '../../theme';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 import GradientButton from './GradientButton';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -73,7 +80,13 @@ export default function AppDialog({
             style={[styles.card, { backgroundColor: theme.modalBg, borderColor: theme.modalBorder }]}
             onPress={(e) => e.stopPropagation()}
           >
-            <TouchableOpacity style={styles.closeBtn} onPress={close} hitSlop={8}>
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={close}
+              hitSlop={13}
+              accessibilityRole="button"
+              accessibilityLabel={strings.a11y.closeDialog}
+            >
               <X size={18} color={theme.textGray} />
             </TouchableOpacity>
             <LinearGradient colors={[...cfg.colors]} style={styles.iconWrap}>
@@ -139,9 +152,9 @@ const styles = StyleSheet.create({
     width: 64, height: 64, borderRadius: 20,
     alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md,
   },
-  title: { fontSize: 20, fontWeight: '800', color: colors.textDark, textAlign: 'center' },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark, textAlign: 'center' },
   message: {
-    fontSize: 14, color: colors.textGray, textAlign: 'center',
+    fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center',
     lineHeight: 21, marginTop: spacing.sm, marginBottom: spacing.lg,
   },
   actions: { flexDirection: 'row', gap: spacing.sm, width: '100%' },
@@ -150,7 +163,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center',
   },
-  cancelText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  cancelText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
   extraBtn: {
     width: '100%', height: 48, borderRadius: radius.full, marginBottom: spacing.sm,
     borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card,
@@ -162,7 +175,7 @@ const styles = StyleSheet.create({
     height: 52, borderRadius: radius.full, backgroundColor: '#e11d48',
     alignItems: 'center', justifyContent: 'center',
   },
-  dangerBtnText: { fontSize: 15, fontWeight: '800', color: '#fff' },
+  dangerBtnText: { fontSize: fontSizes.sm, fontWeight: '800', color: '#fff' },
   confirmHalf: { flex: 1 },
   confirmFull: { width: '100%' },
 });

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Modal, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Clock3 } from 'lucide-react-native';
-import { spacing, radius, themedStyles, type AppColorPalette } from '../../theme';
+import { spacing, radius, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 
@@ -109,9 +110,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     width: 56, height: 56, borderRadius: 28,
     alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs,
   },
-  title: { fontSize: 20, fontWeight: '800', textAlign: 'center', color: colors.modalText },
-  sub: { fontSize: 14, lineHeight: 21, textAlign: 'center', color: colors.textGray },
-  hint: { fontSize: 11, color: colors.primary, fontWeight: '700', textAlign: 'center' },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', textAlign: 'center', color: colors.modalText },
+  sub: { fontSize: fontSizes.sm, lineHeight: 21, textAlign: 'center', color: colors.textGray },
+  hint: { fontSize: fontSizes.xs, color: colors.primary, fontWeight: '700', textAlign: 'center' },
   row: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md, width: '100%' },
   noBtn: {
     flex: 1, height: 52, borderRadius: radius.full,
@@ -119,11 +120,11 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderColor: colors.primary, backgroundColor: colors.inputBg,
   },
   busy: { opacity: 0.55 },
-  noText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  noText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
   yesWrap: { flex: 1 },
   yesBtn: {
     height: 52, borderRadius: radius.full,
     alignItems: 'center', justifyContent: 'center',
   },
-  yesText: { fontSize: 14, fontWeight: '800', color: colors.white },
+  yesText: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.white },
 }));

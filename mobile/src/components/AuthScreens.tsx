@@ -1,12 +1,18 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
-  View, Text, TouchableOpacity, TextInput, ScrollView,
-  StyleSheet, KeyboardAvoidingView, Platform,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { Text, TextInput } from './ui/AppText';
+import { strings } from '../i18n/strings';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 import { AppScreen, UserProfile } from '../types';
-import { spacing, radius, typography, type AppColorPalette } from '../theme';
+import { spacing, radius, typography, type AppColorPalette, fontSizes } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { INTEREST_OPTIONS, MAX_INTEREST_SELECTIONS } from '../utils/chatConstants';
 import { sanitizePasswordInput, validatePassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
@@ -82,7 +88,9 @@ function PasswordInput({
       <TouchableOpacity
         style={styles.eyeBtn}
         onPress={() => setVisible((v) => !v)}
-        hitSlop={8}
+        hitSlop={13}
+        accessibilityRole="button"
+        accessibilityLabel={visible ? strings.a11y.hidePassword : strings.a11y.showPassword}
       >
         {visible ? <EyeOff size={18} color={theme.textGray} /> : <Eye size={18} color={theme.textGray} />}
       </TouchableOpacity>
@@ -802,48 +810,48 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   welcomeLogo: { marginBottom: spacing.md, alignSelf: 'center' },
-  brandTag: { fontSize: 13, marginTop: spacing.xs, textAlign: 'center' },
+  brandTag: { fontSize: fontSizes.sm, marginTop: spacing.xs, textAlign: 'center' },
   heroBlock: { gap: spacing.sm, alignItems: 'center', marginTop: spacing.xl, paddingHorizontal: spacing.sm },
-  heroTitle: { fontSize: 26, fontWeight: '800', lineHeight: 34, textAlign: 'center' },
-  heroSub: { fontSize: 14, lineHeight: 22, textAlign: 'center' },
+  heroTitle: { fontSize: fontSizes.xl, fontWeight: '800', lineHeight: 34, textAlign: 'center' },
+  heroSub: { fontSize: fontSizes.sm, lineHeight: 22, textAlign: 'center' },
   welcomeActions: { gap: spacing.md, paddingBottom: spacing.md },
-  termsText: { fontSize: 10, textAlign: 'center', lineHeight: 16 },
+  termsText: { fontSize: fontSizes.xs, textAlign: 'center', lineHeight: 16 },
   termsLink: { fontWeight: '600', textDecorationLine: 'underline' },
   authRoot: { flex: 1, padding: spacing.xl, paddingTop: spacing.xxl },
   backLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.xl },
-  backText: { fontSize: 14 },
+  backText: { fontSize: fontSizes.sm },
   authHeader: { marginBottom: spacing.xl },
   authTitle: { ...typography.title },
-  authSub: { fontSize: 14, marginTop: 6, lineHeight: 20 },
-  disclose: { fontSize: 12, marginTop: 10, lineHeight: 18 },
+  authSub: { fontSize: fontSizes.sm, marginTop: 6, lineHeight: 20 },
+  disclose: { fontSize: fontSizes.xs, marginTop: 10, lineHeight: 18 },
   fieldGroup: { marginBottom: spacing.lg },
-  fieldLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
+  fieldLabel: { fontSize: fontSizes.xs, fontWeight: '600', marginBottom: 6 },
   input: {
     height: 50, borderRadius: radius.full,
-    paddingHorizontal: spacing.lg, fontSize: 15,
+    paddingHorizontal: spacing.lg, fontSize: fontSizes.sm,
     borderWidth: 1,
   },
   passwordWrap: { position: 'relative' },
   passwordInput: { paddingRight: 48 },
   eyeBtn: { position: 'absolute', right: 16, top: 15 },
-  idHint: { fontSize: 11, marginTop: 6, lineHeight: 16 },
+  idHint: { fontSize: fontSizes.xs, marginTop: 6, lineHeight: 16 },
   termsConsent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: spacing.md },
   checkbox: {
     width: 22, height: 22, borderWidth: 1.5, borderRadius: 6,
     alignItems: 'center', justifyContent: 'center', marginTop: 1,
   },
-  checkboxTick: { color: '#ffffff', fontSize: 15, fontWeight: '800', lineHeight: 18 },
-  termsConsentText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  checkboxTick: { color: '#ffffff', fontSize: fontSizes.sm, fontWeight: '800', lineHeight: 18 },
+  termsConsentText: { flex: 1, fontSize: fontSizes.xs, lineHeight: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   chip: {
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full,
     borderWidth: 1,
   },
-  chipText: { fontSize: 12, fontWeight: '600' },
+  chipText: { fontSize: fontSizes.xs, fontWeight: '600' },
   chipTextActive: { color: '#ffffff' },
   switchLink: { marginTop: spacing.lg, alignItems: 'center' },
-  switchText: { fontSize: 14 },
+  switchText: { fontSize: fontSizes.sm },
   switchAccent: { fontWeight: '700' },
-  authError: { fontSize: 13, fontWeight: '600', marginBottom: spacing.md, textAlign: 'center' },
+  authError: { fontSize: fontSizes.sm, fontWeight: '600', marginBottom: spacing.md, textAlign: 'center' },
   signupScroll: { paddingBottom: 120 },
 });

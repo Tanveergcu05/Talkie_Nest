@@ -1,10 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, Share, BackHandler, Platform,
+  Modal,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  Share,
+  BackHandler,
+  Platform,
 } from 'react-native';
+import { Text } from './ui/AppText';
+import { strings } from '../i18n/strings';
 import * as Clipboard from 'expo-clipboard';
 import { Copy, Check, Share2, ShieldAlert } from 'lucide-react-native';
-import { spacing, radius } from '../theme';
+import { spacing, radius, fontSizes } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import GradientButton from './ui/GradientButton';
 import { savePendingCredentials } from '../services/credentialsSaveStorage';
@@ -130,7 +138,8 @@ export default function CredentialsSaveModal({
             <Text style={[styles.label, { color: colors.textLight }]}>Display Name (use this to log in)</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{displayName}</Text>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyName(); }} hitSlop={8}>
+              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyName(); }} hitSlop={7}
+                accessibilityRole="button" accessibilityLabel={copied === 'name' ? strings.a11y.copied : strings.a11y.copyName}>
                 {copied === 'name' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
               </TouchableOpacity>
             </View>
@@ -140,7 +149,8 @@ export default function CredentialsSaveModal({
             <Text style={[styles.label, { color: colors.textLight }]}>Talkie ID (not used for login)</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{talkieId}</Text>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyId(); }} hitSlop={8}>
+              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyId(); }} hitSlop={7}
+                accessibilityRole="button" accessibilityLabel={copied === 'id' ? strings.a11y.copied : strings.a11y.copyTalkieId}>
                 {copied === 'id' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
               </TouchableOpacity>
             </View>
@@ -150,7 +160,8 @@ export default function CredentialsSaveModal({
             <Text style={[styles.label, { color: colors.textLight }]}>Password</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{password}</Text>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyPassword(); }} hitSlop={8}>
+              <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyPassword(); }} hitSlop={7}
+                accessibilityRole="button" accessibilityLabel={copied === 'password' ? strings.a11y.copied : strings.a11y.copyPassword}>
                 {copied === 'password' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
               </TouchableOpacity>
             </View>
@@ -235,13 +246,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   title: {
-    fontSize: 20,
+    fontSize: fontSizes.lg,
     fontWeight: '800',
     textAlign: 'center',
   },
   sub: {
     marginTop: spacing.xs,
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     lineHeight: 19,
     textAlign: 'center',
     marginBottom: spacing.md,
@@ -253,7 +264,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   label: {
-    fontSize: 11,
+    fontSize: fontSizes.xs,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
@@ -266,7 +277,7 @@ const styles = StyleSheet.create({
   },
   value: {
     flex: 1,
-    fontSize: 16,
+    fontSize: fontSizes.md,
     fontWeight: '700',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
@@ -290,7 +301,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   secondaryText: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     fontWeight: '700',
   },
   checkRow: {
@@ -309,11 +320,11 @@ const styles = StyleSheet.create({
   },
   checkLabel: {
     flex: 1,
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     fontWeight: '600',
   },
   helper: {
-    fontSize: 12,
+    fontSize: fontSizes.xs,
     lineHeight: 17,
     marginBottom: spacing.md,
     textAlign: 'center',
