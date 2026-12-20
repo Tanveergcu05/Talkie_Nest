@@ -1,5 +1,6 @@
 import { apiFetch } from './apiClient';
 import { MatchedFriend } from '../types';
+import { createPresenceLoader } from './presenceBatch';
 
 export interface MatchResult {
   roomId: string;
@@ -57,6 +58,21 @@ export async function getUserOnlineStatus(userId: string): Promise<boolean> {
   const res = await apiFetch<{ online: boolean }>(`/api/match/user-status/${userId}`);
   return res.online;
 }
+
+/**
+ * Online status for many friends in one request (falls back to per-id calls
+ * when the server is an older build without the batch endpoint).
+ */
+export const getUsersOnlineStatus = createPresenceLoader({
+  fetchBatch: async (ids) => {
+    const res = await apiFetch<{ online: Record<string, boolean> }>('/api/match/presence', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+    return res.online || {};
+  },
+  fetchOne: getUserOnlineStatus,
+});
 
 export interface ReconnectResult {
   roomId: string;

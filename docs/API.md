@@ -231,9 +231,30 @@ AI chat partner request karein (jab real users available nahi).
 
 ### GET `/user-status/:userId`
 
-Check karein ke user online hai ya nahi.
+Check karein ke user online hai ya nahi. **Legacy** — purani app builds ke liye rakha gaya hai; nayi app `POST /presence` use karti hai.
 
 **Auth:** Required
+
+---
+
+### POST `/presence`
+
+Ek hi request mein bohat se users ka online status (Chats list refresh ke liye).
+
+**Auth:** Required
+
+**Body:**
+```json
+{ "ids": ["user-id-1", "user-id-2"] }
+```
+
+- Max 100 ids; zyada hon to `400`. `ids` array na ho to bhi `400`.
+- Duplicate, khali ya non-string ids chup chaap ignore hoti hain.
+
+**Response:**
+```json
+{ "online": { "user-id-1": true, "user-id-2": false } }
+```
 
 ---
 

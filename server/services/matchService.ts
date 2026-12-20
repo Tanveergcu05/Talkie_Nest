@@ -413,6 +413,48 @@ export async function isUserOnline(userId: string): Promise<boolean> {
   return (await redis.sismember(KEYS.onlineUsers, userId)) === 1;
 }
 
+/** Max ids accepted by the batch presence endpoint in one request. */
+export const PRESENCE_BATCH_MAX = 100;
+const PRESENCE_ID_MAX_LEN = 64;
+
+/**
+ * Validate + dedupe ids for batch presence. Returns null when the body is not
+ * an array or has more than PRESENCE_BATCH_MAX ids; drops blank / non-string /
+ * oversized entries so one bad id never fails the whole request.
+ */
+export function normalizePresenceIds(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  if (raw.length > PRESENCE_BATCH_MAX) return null;
+  const seen = new Set<string>();
+  for (const v of raw) {
+    if (typeof v !== 'string') continue;
+    const id = v.trim();
+    if (!id || id.length > PRESENCE_ID_MAX_LEN) continue;
+    seen.add(id);
+  }
+  return [...seen];
+}
+
+/** Online map for many users in one round trip (one Redis pipeline). */
+export async function getOnlineMap(userIds: string[]): Promise<Record<string, boolean>> {
+  const out: Record<string, boolean> = {};
+  if (userIds.length === 0) return out;
+  if (useMemoryStore) {
+    for (const id of userIds) out[id] = memoryStore.isUserOnline(id);
+    return out;
+  }
+  // Pipelined SISMEMBER works on every Redis version (SMISMEMBER needs 6.2+).
+  const pipe = getRedis().pipeline();
+  for (const id of userIds) pipe.sismember(KEYS.onlineUsers, id);
+  const results = (await pipe.exec()) ?? [];
+  userIds.forEach((id, i) => {
+    const entry = results[i];
+    if (!entry || entry[0]) throw entry?.[0] ?? new Error('Presence lookup failed');
+    out[id] = entry[1] === 1;
+  });
+  return out;
+}
+
 export async function findLockedRoomWithPeer(
   userId: string,
   peerId: string,

@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react-native';
 import { colors, radius, spacing } from '../../theme';
 import { BUTTON_GRADIENT } from '../../theme/buttons';
 import GradientButton from './GradientButton';
+import { useAppTheme } from '../../context/ThemeContext';
 
 export type DialogVariant = 'error' | 'success' | 'info';
 
@@ -19,6 +20,12 @@ export interface AppDialogConfig {
   cancelLabel?: string;
   onConfirm?: () => void;
   onCancel?: () => void;
+  /** Main action is destructive (Delete / Discard) — drawn solid red. */
+  confirmDestructive?: boolean;
+  /** Extra full-width actions shown above Cancel / Confirm (3+ button dialogs). */
+  extraActions?: { label: string; destructive?: boolean; onPress: () => void }[];
+  /** Change to replay the entry animation while staying visible (queued dialogs). */
+  animationKey?: number | string;
 }
 
 const VARIANTS = {
@@ -36,11 +43,15 @@ export default function AppDialog({
   cancelLabel,
   onConfirm,
   onCancel,
+  confirmDestructive = false,
+  extraActions,
+  animationKey,
 }: AppDialogConfig) {
   const scale = useRef(new Animated.Value(0.92)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const cfg = VARIANTS[variant];
   const Icon = cfg.icon;
+  const { colors: theme } = useAppTheme();
 
   useEffect(() => {
     if (!visible) return;
@@ -50,7 +61,7 @@ export default function AppDialog({
       Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 7 }),
       Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }),
     ]).start();
-  }, [visible, scale, opacity]);
+  }, [visible, animationKey, scale, opacity]);
 
   const close = () => { onCancel?.(); };
 
@@ -58,26 +69,53 @@ export default function AppDialog({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <Pressable style={styles.overlay} onPress={close}>
         <Animated.View style={[styles.cardWrap, { opacity, transform: [{ scale }] }]}>
-          <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
+          <Pressable
+            style={[styles.card, { backgroundColor: theme.modalBg, borderColor: theme.modalBorder }]}
+            onPress={(e) => e.stopPropagation()}
+          >
             <TouchableOpacity style={styles.closeBtn} onPress={close} hitSlop={8}>
-              <X size={18} color={colors.textGray} />
+              <X size={18} color={theme.textGray} />
             </TouchableOpacity>
             <LinearGradient colors={[...cfg.colors]} style={styles.iconWrap}>
               <Icon size={28} color="#fff" />
             </LinearGradient>
-            <Text style={styles.title}>{title}</Text>
-            <Text style={styles.message}>{message}</Text>
+            <Text style={[styles.title, { color: theme.modalText }]}>{title}</Text>
+            <Text style={[styles.message, { color: theme.textGray }]}>{message}</Text>
+            {extraActions?.map((a) => (
+              <TouchableOpacity
+                key={a.label}
+                style={[styles.extraBtn, { backgroundColor: theme.modalBg }, a.destructive && styles.extraBtnDanger]}
+                onPress={a.onPress}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.cancelText, a.destructive && styles.dangerText]}>{a.label}</Text>
+              </TouchableOpacity>
+            ))}
             <View style={styles.actions}>
               {cancelLabel ? (
-                <TouchableOpacity style={styles.cancelBtn} onPress={close}>
+                <TouchableOpacity
+                  style={[styles.cancelBtn, { backgroundColor: theme.modalBg }]}
+                  onPress={close}
+                  accessibilityRole="button"
+                >
                   <Text style={styles.cancelText}>{cancelLabel}</Text>
                 </TouchableOpacity>
               ) : null}
-              <GradientButton
-                label={confirmLabel}
-                onPress={() => onConfirm?.()}
-                style={cancelLabel ? styles.confirmHalf : styles.confirmFull}
-              />
+              {confirmDestructive ? (
+                <TouchableOpacity
+                  style={[styles.dangerBtn, cancelLabel ? styles.confirmHalf : styles.confirmFull]}
+                  onPress={() => onConfirm?.()}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.dangerBtnText}>{confirmLabel}</Text>
+                </TouchableOpacity>
+              ) : (
+                <GradientButton
+                  label={confirmLabel}
+                  onPress={() => onConfirm?.()}
+                  style={cancelLabel ? styles.confirmHalf : styles.confirmFull}
+                />
+              )}
             </View>
           </Pressable>
         </Animated.View>
@@ -113,6 +151,18 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   cancelText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  extraBtn: {
+    width: '100%', height: 48, borderRadius: radius.full, marginBottom: spacing.sm,
+    borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  extraBtnDanger: { borderColor: '#e11d48' },
+  dangerText: { color: '#e11d48' },
+  dangerBtn: {
+    height: 52, borderRadius: radius.full, backgroundColor: '#e11d48',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dangerBtnText: { fontSize: 15, fontWeight: '800', color: '#fff' },
   confirmHalf: { flex: 1 },
   confirmFull: { width: '100%' },
 });

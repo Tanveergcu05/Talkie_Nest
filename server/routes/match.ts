@@ -162,9 +162,29 @@ router.post('/ai-fallback', authMiddleware, async (req, res) => {
   }
 });
 
+/** Legacy single-user presence. Kept for older app builds — newer builds use POST /presence. */
 router.get('/user-status/:userId', authMiddleware, async (req, res) => {
   const online = await matchService.isUserOnline(req.params.userId);
   res.json({ online });
+});
+
+/**
+ * Batch presence: body { ids: string[] } (max 100) -> { online: { [id]: boolean } }.
+ * Replaces N GET /user-status/:id calls when the chat list refreshes.
+ */
+router.post('/presence', authMiddleware, async (req, res) => {
+  const ids = matchService.normalizePresenceIds(req.body?.ids);
+  if (!ids) {
+    return res.status(400).json({
+      error: `ids must be an array of at most ${matchService.PRESENCE_BATCH_MAX} user ids`,
+    });
+  }
+  try {
+    const online = await matchService.getOnlineMap(ids);
+    res.json({ online });
+  } catch (err) {
+    sendRouteError(res, err, 'Failed to load online status', 500, req);
+  }
 });
 
 router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {

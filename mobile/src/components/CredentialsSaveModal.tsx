@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, Share, BackHandler, Platform, Alert,
+  Modal, View, Text, StyleSheet, TouchableOpacity, Share, BackHandler, Platform,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Copy, Check, Share2, ShieldAlert } from 'lucide-react-native';
@@ -8,6 +8,7 @@ import { spacing, radius } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import GradientButton from './ui/GradientButton';
 import { savePendingCredentials } from '../services/credentialsSaveStorage';
+import { showAppDialog } from '../services/dialogService';
 
 type Props = {
   visible: boolean;
@@ -74,7 +75,7 @@ export default function CredentialsSaveModal({
   };
 
   const alertCopyFailed = () => {
-    Alert.alert('Copy failed', 'Could not copy. Please write these details down, or try Share / Save.');
+    showAppDialog('Copy failed', 'Could not copy. Please write these details down, or try Share / Save.', undefined, 'error');
   };
 
   const handleCopyId = async () => {

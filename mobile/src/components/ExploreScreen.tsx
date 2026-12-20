@@ -6,7 +6,7 @@ import {
 
   StyleSheet, TextInput, Share, Animated, Easing, Pressable, Image, BackHandler, Linking,
 
-  KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform,
 
 } from 'react-native';
 
@@ -45,7 +45,9 @@ import InterestScrollBox from './ui/InterestScrollBox';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
 import SwipeToDeleteRow from './ui/SwipeToDeleteRow';
 import AppNotice from './ui/AppNotice';
+import { ChatListSkeleton, ProfileSkeleton } from './ui/Skeleton';
 import AppDialog, { AppDialogConfig } from './ui/AppDialog';
+import { showAppDialog } from '../services/dialogService';
 
 import CoinsScreen from './CoinsScreen';
 
@@ -58,7 +60,7 @@ import {
   formatChatListDate,
   lastMessageAtFromMessages,
 } from '../services/chatHistoryService';
-import { getUserOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
+import { getUsersOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
 import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
 import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile, clearLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile, deleteAccount } from '../services/authApi';
@@ -242,6 +244,10 @@ export default function ExploreScreen({
   const [streak, setStreak] = useState(0);
 
   const [chatHistory, setChatHistory] = useState<SavedChatSession[]>([]);
+  // false until local chat history is read once — shows skeleton rows instead of an empty list
+  const [chatsLoaded, setChatsLoaded] = useState(false);
+  // true while /me loads on mount — Profile tab shows a skeleton
+  const [profileLoading, setProfileLoading] = useState(true);
   const [peerOnlineMap, setPeerOnlineMap] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
   const [talkieSearch, setTalkieSearch] = useState('');
@@ -290,33 +296,25 @@ export default function ExploreScreen({
 
 
   const refreshChats = useCallback(async (opts?: { forcePresence?: boolean }) => {
-    const history = await getChatHistory();
+    let history: SavedChatSession[];
+    try {
+      history = await getChatHistory();
+    } finally {
+      setChatsLoaded(true);
+    }
     setChatHistory(history);
 
     const now = Date.now();
     const presenceFresh = now - presenceFetchedAtRef.current < 30_000;
     if (opts?.forcePresence || !presenceFresh) {
       presenceFetchedAtRef.current = now;
-      const statusEntries = await Promise.all(
-        history
-          .filter((s) => !s.isAiChat && s.friendId)
-          .map(async (s) => {
-            try {
-              const online = await getUserOnlineStatus(s.friendId);
-              return [s.friendId, online] as const;
-            } catch {
-              // Keep prior presence on failure — do not force offline
-              return null;
-            }
-          }),
-      );
-      setPeerOnlineMap((prev) => {
-        const next = { ...prev };
-        for (const entry of statusEntries) {
-          if (entry) next[entry[0]] = entry[1];
-        }
-        return next;
-      });
+      // One batch request instead of one call per friend (P1-13).
+      // Ids that fail are omitted, so prior presence is kept — never forced offline.
+      const friendIds = history.filter((s) => !s.isAiChat && s.friendId).map((s) => s.friendId);
+      const statusMap = await getUsersOnlineStatus(friendIds).catch(() => ({} as Record<string, boolean>));
+      if (Object.keys(statusMap).length > 0) {
+        setPeerOnlineMap((prev) => ({ ...prev, ...statusMap }));
+      }
     }
 
     try {
@@ -468,54 +466,62 @@ export default function ExploreScreen({
     let cancelled = false;
     const uid = userProfile.id || userProfile.userId || userProfile.fullName;
 
+    // Never hold the skeleton longer than 3s (slow / offline network) — show cached data instead.
+    const skeletonCap = setTimeout(() => setProfileLoading(false), 3000);
+
     (async () => {
       try {
-        const serverProfile = await fetchMe();
-        if (cancelled) return;
+        try {
+          const serverProfile = await fetchMe();
+          if (cancelled) return;
 
-        if (!serverProfile) {
+          if (!serverProfile) {
+            const local = await getLocalProfile(uid);
+            if (cancelled) return;
+            if (local.avatarUri) setAvatarUri(local.avatarUri);
+            setIsVerified(!!local.isVerified);
+            setVerificationStatus(local.isVerified ? 'approved' : (local.verificationStatus ?? null));
+            if (local.interests?.length) setEditInterests(local.interests);
+            return;
+          }
+
+          setEditName(serverProfile.fullName);
+          if (serverProfile.userId) setEditUserId(serverProfile.userId);
+          setEditInterests(serverProfile.interests);
           const local = await getLocalProfile(uid);
           if (cancelled) return;
+          // Never clear a saved photo just because /me returned empty
+          const resolvedAvatar = serverProfile.avatarUri || local.avatarUri || undefined;
+          if (resolvedAvatar) setAvatarUri(resolvedAvatar);
+          setIsVerified(serverProfile.isVerified ?? false);
+          setVerificationStatus(
+            serverProfile.isVerified
+              ? 'approved'
+              : (serverProfile.verificationStatus ?? null),
+          );
+          onProfileUpdate?.({ ...serverProfile, avatarUri: resolvedAvatar });
+
+          await syncLocalProfileFromServer(uid, {
+            avatarUri: serverProfile.avatarUri,
+            interests: serverProfile.interests,
+            isVerified: serverProfile.isVerified,
+            verificationStatus: serverProfile.verificationStatus ?? null,
+          });
+        } catch {
+          if (cancelled) return;
+          const local = await getLocalProfile(uid);
           if (local.avatarUri) setAvatarUri(local.avatarUri);
           setIsVerified(!!local.isVerified);
           setVerificationStatus(local.isVerified ? 'approved' : (local.verificationStatus ?? null));
           if (local.interests?.length) setEditInterests(local.interests);
-          return;
         }
-
-        setEditName(serverProfile.fullName);
-        if (serverProfile.userId) setEditUserId(serverProfile.userId);
-        setEditInterests(serverProfile.interests);
-        const local = await getLocalProfile(uid);
-        if (cancelled) return;
-        // Never clear a saved photo just because /me returned empty
-        const resolvedAvatar = serverProfile.avatarUri || local.avatarUri || undefined;
-        if (resolvedAvatar) setAvatarUri(resolvedAvatar);
-        setIsVerified(serverProfile.isVerified ?? false);
-        setVerificationStatus(
-          serverProfile.isVerified
-            ? 'approved'
-            : (serverProfile.verificationStatus ?? null),
-        );
-        onProfileUpdate?.({ ...serverProfile, avatarUri: resolvedAvatar });
-
-        await syncLocalProfileFromServer(uid, {
-          avatarUri: serverProfile.avatarUri,
-          interests: serverProfile.interests,
-          isVerified: serverProfile.isVerified,
-          verificationStatus: serverProfile.verificationStatus ?? null,
-        });
-      } catch {
-        if (cancelled) return;
-        const local = await getLocalProfile(uid);
-        if (local.avatarUri) setAvatarUri(local.avatarUri);
-        setIsVerified(!!local.isVerified);
-        setVerificationStatus(local.isVerified ? 'approved' : (local.verificationStatus ?? null));
-        if (local.interests?.length) setEditInterests(local.interests);
+      } finally {
+        clearTimeout(skeletonCap);
+        if (!cancelled) setProfileLoading(false);
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(skeletonCap); };
   }, [userProfile.id, userProfile.userId, onProfileUpdate]);
 
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
@@ -615,7 +621,7 @@ export default function ExploreScreen({
       }
       if (showEditProfileScreen) {
         if (isEditProfileDirty()) {
-          Alert.alert('Discard changes?', 'You have unsaved profile changes.', [
+          showAppDialog('Discard changes?', 'You have unsaved profile changes.', [
             { text: 'Keep editing', style: 'cancel' },
             { text: 'Discard', style: 'destructive', onPress: discardEditProfile },
           ]);
@@ -883,7 +889,7 @@ export default function ExploreScreen({
     // Infinix / Transsion: Google Photos Go + Photo Picker often crash.
     // Offer camera + system Files picker instead of the broken gallery picker.
     if (Platform.OS === 'android') {
-      Alert.alert('Profile photo', 'Choose how to set your photo', [
+      showAppDialog('Profile photo', 'Choose how to set your photo', [
         { text: 'Take photo', onPress: () => { void pickProfilePhotoFromCamera(); } },
         { text: 'Choose from files', onPress: () => { void pickProfilePhotoFromFiles(); } },
         { text: 'Cancel', style: 'cancel' },
@@ -1113,7 +1119,7 @@ export default function ExploreScreen({
               <Text style={[styles.sectionTitle, { marginTop: spacing.sm }]}>Recent Chats</Text>
             </View>
           )}
-          ListEmptyComponent={(
+          ListEmptyComponent={!chatsLoaded ? <ChatListSkeleton /> : (
             <View style={styles.emptyChats}>
               <MessageSquare size={40} color={colors.rose200} />
               <Text style={styles.emptyTitle}>No chats yet</Text>
@@ -1344,6 +1350,7 @@ export default function ExploreScreen({
               autoHideMs={3200}
             />
 
+            {profileLoading ? <ProfileSkeleton /> : (<>
             <View style={[styles.profileHero, cardShadowStyle]}>
 
               <LinearGradient
@@ -1485,6 +1492,7 @@ export default function ExploreScreen({
                 }}
               />
             )}
+            </>)}
 
           </View>
 
@@ -1572,7 +1580,7 @@ export default function ExploreScreen({
 
       <Modal visible={showEditProfileScreen} animationType="slide" onRequestClose={() => {
         if (isEditProfileDirty()) {
-          Alert.alert('Discard changes?', 'You have unsaved profile changes.', [
+          showAppDialog('Discard changes?', 'You have unsaved profile changes.', [
             { text: 'Keep editing', style: 'cancel' },
             { text: 'Discard', style: 'destructive', onPress: discardEditProfile },
           ]);
@@ -1589,7 +1597,7 @@ export default function ExploreScreen({
             <TouchableOpacity
               onPress={() => {
                 if (isEditProfileDirty()) {
-                  Alert.alert('Discard changes?', 'You have unsaved profile changes.', [
+                  showAppDialog('Discard changes?', 'You have unsaved profile changes.', [
                     { text: 'Keep editing', style: 'cancel' },
                     { text: 'Discard', style: 'destructive', onPress: discardEditProfile },
                   ]);
@@ -1932,7 +1940,7 @@ export default function ExploreScreen({
                 style={styles.settingLinkRow}
                 onPress={() => {
                   void Linking.openURL(SUPPORT_MAILTO).catch(() => {
-                    Alert.alert('Contact Support', `Email us at ${SUPPORT_EMAIL}`);
+                    showAppDialog('Contact Support', `Email us at ${SUPPORT_EMAIL}`);
                   });
                 }}
                 activeOpacity={0.7}

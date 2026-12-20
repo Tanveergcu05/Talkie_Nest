@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, Image, StyleSheet, ActivityIndicator,
-  Modal, Pressable, Alert,
+  Modal, Pressable,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ImagePickerAsset } from 'expo-image-picker';
@@ -10,6 +10,7 @@ import { colors, spacing, radius } from '../theme';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 import GradientButton from './ui/GradientButton';
 import AppNotice from './ui/AppNotice';
+import { showAppDialog } from '../services/dialogService';
 import {
   submitVerification,
   sendVerificationOtp,
@@ -336,9 +337,11 @@ export default function VerificationSection({
       });
       setLocalPending(true);
       onSubmitted?.(selfiePreviewUri || selfieForUpload);
-      Alert.alert(
+      showAppDialog(
         'Submitted for review',
         'Your documents were sent. You will get a Verified badge after admin approval.',
+        undefined,
+        'success',
       );
     } catch (err) {
       setNotice(toUserMessage(err, 'Please try again.'));

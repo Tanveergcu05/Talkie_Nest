@@ -3,7 +3,7 @@ import {
   SafeAreaProvider, SafeAreaView,
 } from 'react-native-safe-area-context';
 import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, Alert, BackHandler, AppState,
+  Modal, View, Text, StyleSheet, TouchableOpacity, BackHandler, AppState,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -47,6 +47,8 @@ import {
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
+import { showAppDialog } from './services/dialogService';
+import AppDialogHost from './components/ui/AppDialogHost';
 import {
   savePendingCredentials,
   loadPendingCredentials,
@@ -79,6 +81,8 @@ export default function TalkieNestApp() {
       <ThemeProvider>
         <NetworkProvider>
           <TalkieNestAppInner />
+          {/* Branded replacement for Alert.alert — mounted last so it sits above screens. */}
+          <AppDialogHost />
         </NetworkProvider>
       </ThemeProvider>
     </SafeAreaProvider>
@@ -479,7 +483,7 @@ function TalkieNestAppInner() {
       await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
       setCredentialsSave(payload);
     } catch (err) {
-      Alert.alert('Quick Start failed', toUserMessage(err, 'Could not create account. Try again.'));
+      showAppDialog('Quick Start failed', toUserMessage(err, 'Could not create account. Try again.'), undefined, 'error');
     } finally {
       authInFlightRef.current = false;
     }
@@ -521,19 +525,20 @@ function TalkieNestAppInner() {
       });
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || profile.fullName;
-      // Auto-assigned ID: require save modal. Custom ID: brief Alert then enter.
+      // Auto-assigned ID: require save modal. Custom ID: brief dialog then enter.
       if (!customUserId) {
         await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
         setCredentialsSave({ talkieId, password, displayName, profile: saved });
       } else {
-        Alert.alert(
+        showAppDialog(
           'Account created',
           `Your Talkie ID is ${talkieId}.\n\nLog in with your display name (${displayName}) + password — not Talkie ID.`,
           [{ text: 'Continue', onPress: () => { void enterApp(saved); } }],
+          'success',
         );
       }
     } catch (err) {
-      Alert.alert('Signup failed', toUserMessage(err, 'Could not create account. Try again.'));
+      showAppDialog('Signup failed', toUserMessage(err, 'Could not create account. Try again.'), undefined, 'error');
     } finally {
       authInFlightRef.current = false;
     }
@@ -579,11 +584,13 @@ function TalkieNestAppInner() {
           setCurrentScreen(AppScreen.CHAT);
           return;
         }
-        Alert.alert(
+        showAppDialog(
           outcome.blocked ? 'Blocked' : 'Could not open chat',
           outcome.blocked
             ? 'Messaging is blocked with this user.'
             : 'User not available right now. Try again.',
+          undefined,
+          'error',
         );
         return;
       }
@@ -610,7 +617,7 @@ function TalkieNestAppInner() {
       setCurrentScreen(AppScreen.CHAT);
       setFree();
     } catch (err) {
-      Alert.alert('Could not open chat', toUserMessage(err, 'Please try again.'));
+      showAppDialog('Could not open chat', toUserMessage(err, 'Please try again.'), undefined, 'error');
     }
   }, []);
 
@@ -671,7 +678,7 @@ function TalkieNestAppInner() {
     setFree();
 
     if (wasBlocked) {
-      Alert.alert(
+      showAppDialog(
         'User blocked',
         'You blocked this user, so messaging is paused. Unblock to chat again.',
         [
@@ -681,22 +688,22 @@ function TalkieNestAppInner() {
             onPress: () => {
               void unblockUser(session.friendId)
                 .then(() => {
-                  Alert.alert('Unblocked', 'You can open this chat again to continue messaging.');
+                  showAppDialog('Unblocked', 'You can open this chat again to continue messaging.', undefined, 'success');
                 })
                 .catch((e: unknown) => {
-                  Alert.alert('Unblock failed', toUserMessage(e, 'Please try again.'));
+                  showAppDialog('Unblock failed', toUserMessage(e, 'Please try again.'), undefined, 'error');
                 });
             },
           },
         ],
       );
     } else if (!session.isAiChat && !roomId) {
-      Alert.alert(
+      showAppDialog(
         'History loaded',
         'Your past messages are here. Live chat will connect when your friend is available.',
       );
     } else if (peerOnline === false && roomId) {
-      Alert.alert(
+      showAppDialog(
         'Friend offline',
         'You can read your chat history. New messages will deliver when they come online.',
       );

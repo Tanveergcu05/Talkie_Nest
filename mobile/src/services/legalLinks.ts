@@ -1,4 +1,5 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+import { showAppDialog } from './dialogService';
 import Constants from 'expo-constants';
 import { getApiBaseUrl, resolveApiBaseUrl } from '../config';
 
@@ -48,7 +49,7 @@ async function openLegalUrl(url: string, label: string): Promise<void> {
     : getTermsOfServiceUrl());
 
   if (isDeadUrl(resolved)) {
-    Alert.alert(
+    showAppDialog(
       'Link unavailable',
       `${label} will open once the app is connected to the TalkieNest server.`,
     );
@@ -58,7 +59,7 @@ async function openLegalUrl(url: string, label: string): Promise<void> {
   try {
     await Linking.openURL(resolved);
   } catch {
-    Alert.alert('Could not open link', `Please visit:\n${resolved}`);
+    showAppDialog('Could not open link', `Please visit:\n${resolved}`);
   }
 }
 
