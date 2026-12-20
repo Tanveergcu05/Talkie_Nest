@@ -17,8 +17,9 @@ interface Props {
   selectionMode?: boolean;
   onOpenViewOnce: (message: ChatMessage) => void;
   onOpenMedia?: (message: ChatMessage) => void;
-  onLongPress?: () => void;
-  onPress?: () => void;
+  /** Stable callbacks (take the message) so React.memo can skip unchanged bubbles. */
+  onLongPress?: (id: string) => void;
+  onPress?: (message: ChatMessage) => void;
   onRetry?: (message: ChatMessage) => void;
 }
 
@@ -120,10 +121,12 @@ function ChatMedia({ uri, isVideo, onOpen }: { uri: string; isVideo: boolean; on
   );
 }
 
-export default function MessageBubble({
+function MessageBubble({
   message, theme = DEFAULT_CHAT_THEME, isSelected,
-  selectionMode, onOpenViewOnce, onOpenMedia, onLongPress, onPress, onRetry,
+  selectionMode, onOpenViewOnce, onOpenMedia, onLongPress: onLongPressMessage, onPress: onPressMessage, onRetry,
 }: Props) {
+  const onPress = onPressMessage ? () => onPressMessage(message) : undefined;
+  const onLongPress = onLongPressMessage ? () => onLongPressMessage(message.id) : undefined;
   const { colors } = useAppTheme();
   const styles = createStyles(colors);
   if (message.sender === 'system') {
@@ -396,3 +399,5 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   gameBody: { fontSize: fontSizes.xs, color: colors.white, fontStyle: 'italic' },
   gameBodyLight: { color: colors.textDark },
 }));
+
+export default React.memo(MessageBubble);

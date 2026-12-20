@@ -46,6 +46,11 @@ export default ({ config }: ConfigContext) => ({
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     package: 'com.talkienest.app',
+    // Local release builds pass ANDROID_VERSION_CODE (must be higher than the last Play upload).
+    // EAS cloud builds ignore this and use the remote counter (appVersionSource: remote).
+    ...(process.env.ANDROID_VERSION_CODE
+      ? { versionCode: Number(process.env.ANDROID_VERSION_CODE) }
+      : {}),
     // Always bundle Firebase config for Phone Auth + FCM (dev/preview/prod).
     googleServicesFile:
       process.env.GOOGLE_SERVICES_JSON
@@ -107,6 +112,7 @@ export default ({ config }: ConfigContext) => ({
       },
     ],
     ...(isStoreBuild ? [] : ['./plugins/withEmbeddedDebugBundle.js']),
+    './plugins/withReleaseSigning.js',
     [
       'expo-build-properties',
       {

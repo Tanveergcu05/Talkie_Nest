@@ -5,7 +5,7 @@ import {
   StatusBar,
   Pressable,
   TouchableOpacity,
-  ScrollView,
+  FlatList,
   Keyboard,
   Platform,
   KeyboardEvent,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Text } from './ui/AppText';
 import * as ImagePicker from 'expo-image-picker';
+import { shrinkPickedImages } from '../utils/pickImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
@@ -108,6 +109,8 @@ function resolveInitialSafeZone(
   return false;
 }
 
+const messageKey = (m: ChatMessage) => m.id;
+
 export default function ChatScreen({
   userProfile, matchedFriend, onExit, onSkip,
   initialMessages, savedSessionId, sessionIsLocked,
@@ -195,7 +198,7 @@ export default function ChatScreen({
   messagesRef.current = messages;
   const isSafeZoneRef = useRef(isSafeZone);
   isSafeZoneRef.current = isSafeZone;
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<FlatList<ChatMessage>>(null);
 
   const showDialog = useCallback((
     title: string,
@@ -889,12 +892,12 @@ export default function ChatScreen({
     handleExit,
   ]);
 
-  const handleMessageLongPress = (id: string) => {
+  const handleMessageLongPress = useCallback((id: string) => {
     setSelectionMode(true);
     setSelectedIds(new Set([id]));
-  };
+  }, []);
 
-  const handleMessagePress = (id: string) => {
+  const handleMessagePress = useCallback((id: string) => {
     if (!selectionMode) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -903,7 +906,7 @@ export default function ChatScreen({
       if (next.size === 0) setSelectionMode(false);
       return next;
     });
-  };
+  }, [selectionMode]);
 
   const handleExtensionYes = () => {
     setShowExtensionPrompt(false);
@@ -937,13 +940,14 @@ export default function ChatScreen({
       return;
     }
 
-    const result = await ImagePicker.launchCameraAsync({
+    // Photos are downscaled before base64 so low-RAM phones don't hold a 12 MP bitmap.
+    const result = await shrinkPickedImages(await ImagePicker.launchCameraAsync({
       mediaTypes: ['images', 'videos'],
       allowsEditing: false,
-      quality: 0.45,
-      base64: true,
+      quality: 0.9,
+      base64: false,
       videoMaxDuration: 30,
-    });
+    }), { base64: true, quality: 0.7 });
 
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
@@ -1159,6 +1163,35 @@ export default function ChatScreen({
     }
     dispatchTextSend(tempId, message.text, message.replyTo);
   }, [messagingBlocked, blockedByMe, roomId, isAiChat, isOnline, dispatchTextSend]);
+
+  const handleBubblePress = useCallback((msg: ChatMessage) => {
+    if (msg.status === 'failed') {
+      void retryFailedMessage(msg);
+      return;
+    }
+    handleMessagePress(msg.id);
+  }, [retryFailedMessage, handleMessagePress]);
+
+  const handleBubbleRetry = useCallback((msg: ChatMessage) => {
+    void retryFailedMessage(msg);
+  }, [retryFailedMessage]);
+
+  const renderMessage = useCallback(({ item }: { item: ChatMessage }) => (
+    <MessageBubble
+      message={item}
+      theme={chatTheme}
+      isSelected={selectedIds.has(item.id)}
+      selectionMode={selectionMode}
+      onOpenViewOnce={handleOpenViewOnce}
+      onOpenMedia={handleOpenMedia}
+      onLongPress={handleMessageLongPress}
+      onPress={handleBubblePress}
+      onRetry={handleBubbleRetry}
+    />
+  ), [
+    chatTheme, selectedIds, selectionMode, handleOpenViewOnce, handleOpenMedia,
+    handleMessageLongPress, handleBubblePress, handleBubbleRetry,
+  ]);
 
   // When device comes back online — reconnect; socket "connect" handler flushes pending
   useEffect(() => {
@@ -1657,35 +1690,22 @@ export default function ChatScreen({
       />
 
       <Pressable style={styles.messagesWrap} onPress={closeMenus}>
-        <ScrollView
+        {/* Virtualised list: long friend chats stay smooth on 2-3 GB RAM phones. */}
+        <FlatList
           ref={scrollRef}
+          data={messages}
+          keyExtractor={messageKey}
+          renderItem={renderMessage}
+          extraData={selectedIds}
           style={[styles.messages, { backgroundColor: chatTheme.bg }]}
           contentContainerStyle={styles.messagesContent}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           onContentSizeChange={scrollToEnd}
-        >
-          {messages.map((msg) => (
-            <MessageBubble
-              key={msg.id}
-              message={msg}
-              theme={chatTheme}
-              isSelected={selectedIds.has(msg.id)}
-              selectionMode={selectionMode}
-              onOpenViewOnce={handleOpenViewOnce}
-              onOpenMedia={handleOpenMedia}
-              onLongPress={() => handleMessageLongPress(msg.id)}
-              onPress={() => {
-                if (msg.status === 'failed') {
-                  void retryFailedMessage(msg);
-                  return;
-                }
-                handleMessagePress(msg.id);
-              }}
-              onRetry={(m) => { void retryFailedMessage(m); }}
-            />
-          ))}
-          {(isEncrypting || peerTyping) && (
+          initialNumToRender={20}
+          maxToRenderPerBatch={10}
+          windowSize={11}
+          ListFooterComponent={(isEncrypting || peerTyping) ? (
             <View style={[styles.typing, { backgroundColor: chatTheme.peerBubble, borderColor: chatTheme.border }]}>
               <View style={styles.typingDots}>
                 <View style={styles.dot} />
@@ -1693,8 +1713,8 @@ export default function ChatScreen({
                 <View style={[styles.dot, styles.dotLast]} />
               </View>
             </View>
-          )}
-        </ScrollView>
+          ) : null}
+        />
       </Pressable>
 
       <View style={[

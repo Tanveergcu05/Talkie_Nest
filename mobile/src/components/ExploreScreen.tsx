@@ -141,6 +141,8 @@ function chatLastPreview(lastMsg?: { text?: string; type?: string; mediaType?: s
   return text ? text.slice(0, 60) : 'No messages';
 }
 
+const chatSessionKey = (session: SavedChatSession) => session.id;
+
 export default function ExploreScreen({
   userProfile, onlineCount = 0, unreadMap = {}, onStartSearching, onNavigate, onResumeChat,
   onChatDeleted, onOpenPeerChat, onProfileUpdate, intent, onIntentConsumed,
@@ -1122,8 +1124,12 @@ export default function ExploreScreen({
           style={styles.body}
           contentContainerStyle={styles.bodyContent}
           data={chatHistory}
-          keyExtractor={(session) => session.id}
+          keyExtractor={chatSessionKey}
           showsVerticalScrollIndicator={false}
+          // Low-end tuning: render a screenful first, then small batches.
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          windowSize={7}
           ListHeaderComponent={(
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Find by User ID</Text>
