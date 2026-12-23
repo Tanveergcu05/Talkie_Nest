@@ -4,6 +4,7 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -277,6 +278,7 @@ export function LoginScreen({
   const [passwordError, setPasswordError] = useState('');
   const [authError, setAuthError] = useState('');
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   // Android shows its own sheet if this phone has a saved login.
   useEffect(() => {
@@ -363,6 +365,9 @@ export function LoginScreen({
             autoCapitalize="none"
             autoCorrect={false}
             editable={!busy}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
           <FieldError message={nameError} />
         </View>
@@ -370,6 +375,9 @@ export function LoginScreen({
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password</Text>
           <PasswordInput
+            inputRef={passwordRef}
+            returnKeyType="done"
+            onSubmitEditing={() => { Keyboard.dismiss(); void handleLogin(); }}
             value={password}
             onChangeText={(t) => {
               setPassword(t);
