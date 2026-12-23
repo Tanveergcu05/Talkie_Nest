@@ -710,7 +710,7 @@ export default function ChatScreen({
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          if (!timerEndedRef.current && !isSafeZoneRef.current) {
+          if (!timerEndedRef.current && !isSafeZoneRef.current && !sessionEndHandledRef.current) {
             timerEndedRef.current = true;
             if (extensionCount >= MAX_EXTENSIONS) {
               endChatSession('Time is up — you used both 5-minute extensions. Leaving chat...', true);

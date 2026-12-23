@@ -56,7 +56,8 @@ export default ({ config }: ConfigContext) => ({
       process.env.GOOGLE_SERVICES_JSON
       || './google-services.json',
     predictiveBackGestureEnabled: false,
-    softwareKeyboardLayoutMode: 'pan',
+    // The screens make room for the keyboard themselves; 'pan' would move the window up as well.
+    softwareKeyboardLayoutMode: 'resize',
     permissions: [
       'INTERNET',
       'CAMERA',
