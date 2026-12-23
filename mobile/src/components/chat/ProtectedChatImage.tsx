@@ -29,7 +29,6 @@ export default function ProtectedChatImage({
         accessible={false}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        pointerEvents="none"
         fadeDuration={0}
       />
       <Pressable
@@ -51,6 +50,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   shield: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
 });
