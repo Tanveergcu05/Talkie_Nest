@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backup PostgreSQL database from production Docker stack
+# Backup the PostgreSQL database and the photos, videos and voice notes from production Docker stack
 # Usage: bash scripts/backup-database.sh [output-dir]
 set -euo pipefail
 
@@ -26,5 +26,10 @@ echo "Backing up ${POSTGRES_DB:-talkienest} → $FILE"
 docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
   pg_dump -U "${POSTGRES_USER:-talkienest}" "${POSTGRES_DB:-talkienest}" \
   | gzip > "$FILE"
+
+MEDIA_FILE="$OUT_DIR/talkienest_media_${STAMP}.tar.gz"
+echo "Backing up media → $MEDIA_FILE"
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T app \
+  tar -C /app/data -czf - media > "$MEDIA_FILE"
 
 echo "Backup complete: $FILE ($(du -h "$FILE" | cut -f1))"

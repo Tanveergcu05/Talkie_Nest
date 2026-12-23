@@ -24,6 +24,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server/db/migrations ./server/db/migrations
 
+# A new volume mounted here takes over this owner.
+RUN mkdir -p /app/data/media && chown -R talkienest:talkienest /app/data
+
 USER talkienest
 
 EXPOSE 3000

@@ -19,7 +19,8 @@ export const httpLogger = pinoHttp({
       return {
         id: r.id,
         method: r.method,
-        url: r.url,
+        // Whoever knows a file's name can open it, so names stay out of the logs.
+        url: r.url.replace(/^\/media\/.*/, '/media/[file]'),
         userId: r.user?.id,
       };
     },

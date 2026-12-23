@@ -1,4 +1,5 @@
 import { isUuid } from '../utils/ids.js';
+import { readAsDataUri } from './mediaStorage.js';
 import { seal } from '../utils/secretBox.js';
 import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
@@ -450,12 +451,12 @@ async function collectEvidence(chatId: string, reportedId: string): Promise<Repo
      FROM recent ORDER BY created_at`,
     [chatId, reportedId, EVIDENCE_MESSAGES, EVIDENCE_PHOTOS],
   );
-  return rows.map((m) => ({
-    sender: m.sender_id === reportedId ? 'reported' : 'reporter',
+  return Promise.all(rows.map(async (m) => ({
+    sender: m.sender_id === reportedId ? 'reported' as const : 'reporter' as const,
     type: m.content_type,
-    body: m.body ?? '',
+    body: (m.content_type === 'image' && m.body ? await readAsDataUri(m.body) : m.body) ?? '',
     sentAt: m.created_at.toISOString(),
-  }));
+  })));
 }
 
 /** Filed by the server itself, without a reporter, for messages that it refused. */

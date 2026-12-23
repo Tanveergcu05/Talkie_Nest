@@ -72,9 +72,10 @@ import {
   formatChatListDate,
   lastMessageAtFromMessages,
 } from '../services/chatHistoryService';
+import { mediaUrl } from '../utils/mediaUrl';
 import { getUsersOnlineStatus, lookupTalkieId, ID_SEARCH_COST, type LookupUserResult } from '../services/matchApi';
 import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
-import { getLocalProfile, syncLocalProfileFromServer, saveLocalProfile, clearLocalProfile } from '../services/profileStorage';
+import { getLocalProfile, unsentPhoto, syncLocalProfileFromServer, saveLocalProfile, clearLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile, deleteAccount } from '../services/authApi';
 import { getNotificationsEnabled, setNotificationsEnabled } from '../services/notificationService';
 import {
@@ -507,9 +508,8 @@ export default function ExploreScreen({
           setEditInterests(serverProfile.interests);
           const local = await getLocalProfile(uid);
           if (cancelled) return;
-          // Never clear a saved photo just because /me returned empty
-          const resolvedAvatar = serverProfile.avatarUri || local.avatarUri || undefined;
-          if (resolvedAvatar) setAvatarUri(resolvedAvatar);
+          const resolvedAvatar = serverProfile.avatarUri || unsentPhoto(local);
+          setAvatarUri(resolvedAvatar);
           setIsVerified(serverProfile.isVerified ?? false);
           setVerificationStatus(
             serverProfile.isVerified
@@ -1389,7 +1389,7 @@ export default function ExploreScreen({
                     activeOpacity={0.85}
                   >
                     {avatarUri ? (
-                      <Image source={{ uri: avatarUri }} style={styles.profileAvatarImg} />
+                      <Image source={{ uri: mediaUrl(avatarUri) }} style={styles.profileAvatarImg} />
                     ) : (
                       <View style={styles.profileAvatar}>
                         <Text style={styles.profileAvatarText}>{(editName.trim().charAt(0) || '?').toUpperCase()}</Text>
@@ -1679,7 +1679,7 @@ export default function ExploreScreen({
             <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Profile Photo</Text>
             <TouchableOpacity style={styles.editPhotoRow} onPress={pickProfilePhoto} activeOpacity={0.85}>
               {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={styles.editPhotoThumb} />
+                <Image source={{ uri: mediaUrl(avatarUri) }} style={styles.editPhotoThumb} />
               ) : (
                 <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.editPhotoThumb}>
                   <Text style={styles.editPhotoInitial}>{(editName.trim().charAt(0) || '?').toUpperCase()}</Text>
@@ -1793,7 +1793,7 @@ export default function ExploreScreen({
             >
               <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.sidebarHero}>
                 {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={styles.sidebarAvatarImg} />
+                  <Image source={{ uri: mediaUrl(avatarUri) }} style={styles.sidebarAvatarImg} />
                 ) : (
                   <View style={styles.sidebarAvatar}>
                     <Text style={styles.sidebarAvatarText}>{(userProfile.fullName.trim().charAt(0) || '?').toUpperCase()}</Text>

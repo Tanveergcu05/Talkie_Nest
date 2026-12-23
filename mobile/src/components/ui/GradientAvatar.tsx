@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Text } from './AppText';
 import { MAX_FONT_SCALE_TIGHT } from '../../theme';
+import { mediaUrl } from '../../utils/mediaUrl';
 import { avatarGradient, avatarInitial } from '../../utils/avatarGradient';
 
 interface Props {
@@ -17,8 +18,10 @@ interface Props {
 /** Photo if there is one, otherwise the user's initial on their own gradient (report P2-15). */
 export function GradientAvatar({ id, name, uri, size = 44, style }: Props) {
   const box = { width: size, height: size, borderRadius: size / 2 };
-  if (uri) {
-    return <Image source={{ uri }} style={[box, style as never]} accessibilityIgnoresInvertColors />;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri]);
+  if (uri && !failed) {
+    return <Image source={{ uri: mediaUrl(uri) }} onError={() => setFailed(true)} style={[box, style as never]} accessibilityIgnoresInvertColors />;
   }
   const colors = avatarGradient(id || name);
   return (

@@ -25,7 +25,7 @@ import ChatScreen from './components/ChatScreen';
 import MatchCelebration from './components/ui/MatchCelebration';
 import { colors, spacing, radius, fontSizes } from './theme';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
-import { NetworkProvider } from './context/NetworkContext';
+import { NetworkProvider, subscribeNetwork } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
 import { resolveApiBaseUrl } from './config';
 import { toUserMessage } from './utils/userFacingError';
@@ -54,6 +54,7 @@ import {
   appendInboxToHistory, InboxMessagePayload,
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
+import { getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
 import AppDialogHost from './components/ui/AppDialogHost';
@@ -289,7 +290,8 @@ function TalkieNestAppInner() {
         const pending = await loadPendingCredentials().catch(() => null);
         if (cancelled) return;
 
-        const profile = await fetchMe();
+        // Without internet, open with what the phone remembers instead of asking to log in again.
+        const profile = await fetchMe().catch(getOfflineUser);
         if (cancelled) return;
 
         // Re-show credentials modal after process death until user confirms save
@@ -336,6 +338,23 @@ function TalkieNestAppInner() {
 
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (userProfile) rememberUser(userProfile).catch(() => {});
+  }, [userProfile]);
+
+  // Connect when the internet comes back or the app is opened again
+  const loggedIn = !!userProfile;
+  useEffect(() => {
+    if (!loggedIn) return;
+    const reconnect = () => { connectSocket().catch(() => {}); };
+    const stopNetwork = subscribeNetwork((online) => { if (online) reconnect(); });
+    const appState = AppState.addEventListener('change', (state) => { if (state === 'active') reconnect(); });
+    return () => {
+      stopNetwork();
+      appState.remove();
+    };
+  }, [loggedIn]);
 
   // Presence + chat invites (only when free on Explore)
   useEffect(() => {
@@ -506,6 +525,8 @@ function TalkieNestAppInner() {
   }, []);
 
   const enterApp = useCallback(async (profile: UserProfile) => {
+    // Before any screen reads the chats that are saved on the phone
+    await rememberUser(profile).catch(() => {});
     setUserProfile(profile);
     try {
       await connectSocket();

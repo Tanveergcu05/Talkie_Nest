@@ -1,0 +1,154 @@
+import { randomBytes } from 'crypto';
+import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
+import path from 'path';
+import { env } from '../config/env.js';
+import { query } from '../db/pool.js';
+import { logger } from '../logging/logger.js';
+import { sanitizeError } from '../logging/sanitize.js';
+import { useMemoryStore } from '../store/memory.js';
+import type { MediaKind } from '../utils/mediaValidation.js';
+
+/** An uploaded file that no message uses by then is removed. */
+const UNUSED_HOURS = 1;
+const MAX_BYTES: Record<MediaKind, number> = {
+  image: 4 * 1024 * 1024,
+  video: 12 * 1024 * 1024,
+  audio: 5 * 1024 * 1024,
+};
+export const MAX_UPLOAD_BYTES = MAX_BYTES.video;
+
+const NAME = /^[a-f0-9]{48}\.[a-z0-9]{3,4}$/;
+const root = path.resolve(env.mediaDir);
+export const mediaPath = (name: string): string => path.join(root, name);
+
+type FileType = { kind: MediaKind; ext: string; contentType: string };
+
+/** Goes by the content: the type a client claims proves nothing. */
+export function detectFileType(data: Buffer, wanted?: MediaKind): FileType | null {
+  const ascii = (from: number, to: number) => data.toString('latin1', from, to);
+  const found = (kind: MediaKind, ext: string, contentType: string): FileType => ({ kind, ext, contentType });
+  if (data.length < 4) return null;
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return found('image', 'jpg', 'image/jpeg');
+  if (ascii(0, 4) === '\x89PNG') return found('image', 'png', 'image/png');
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return found('image', 'webp', 'image/webp');
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return found('audio', 'wav', 'audio/wav');
+  if (ascii(4, 8) === 'ftyp') {
+    // Voice notes and videos share this container.
+    if (wanted === 'audio' || ascii(8, 11) === 'M4A') return found('audio', 'm4a', 'audio/mp4');
+    return ascii(8, 12) === 'qt  ' ? found('video', 'mov', 'video/quicktime') : found('video', 'mp4', 'video/mp4');
+  }
+  if (data.readUInt32BE(0) === 0x1a45dfa3) {
+    return wanted === 'audio' ? found('audio', 'webm', 'audio/webm') : found('video', 'webm', 'video/webm');
+  }
+  if (ascii(0, 4) === 'OggS') return found('audio', 'ogg', 'audio/ogg');
+  if (ascii(0, 3) === 'ID3') return found('audio', 'mp3', 'audio/mpeg');
+  if (data[0] === 0xff && (data[1] & 0xf6) === 0xf0) return found('audio', 'aac', 'audio/aac');
+  if (data[0] === 0xff && (data[1] & 0xe0) === 0xe0) return found('audio', 'mp3', 'audio/mpeg');
+  return null;
+}
+
+/** Saves a file that is not in use yet. The long random name is what keeps it private. */
+export async function saveUpload(ownerId: string, data: Buffer, wanted: MediaKind): Promise<string> {
+  const type = detectFileType(data, wanted);
+  if (type?.kind !== wanted) throw new Error(`Invalid ${wanted} file`);
+  if (data.length > MAX_BYTES[wanted]) throw new Error('Media too large');
+
+  const name = `${randomBytes(24).toString('hex')}.${type.ext}`;
+  await mkdir(root, { recursive: true });
+  // The row comes first: a crash in between then leaves a row to clean up, not a lost file.
+  await query(
+    `INSERT INTO media_files (name, owner_id, content_type, bytes, delete_at)
+     VALUES ($1, $2, $3, $4, NOW() + make_interval(hours => $5))`,
+    [name, ownerId, type.contentType, data.length, UNUSED_HOURS],
+  );
+  await writeFile(mediaPath(name), data, { mode: 0o600 });
+  return `/media/${name}`;
+}
+
+export async function saveDataUri(ownerId: string, uri: string, wanted: MediaKind): Promise<string> {
+  // Memory mode is for tests and quick local runs, and has no files.
+  if (useMemoryStore) return uri;
+  return saveUpload(ownerId, Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'), wanted);
+}
+
+/** Marks an own, unused upload as used. False: not theirs, already used, or gone. */
+export async function claimUpload(ownerId: string, ref: string, wanted: MediaKind): Promise<boolean> {
+  const result = await query<{ content_type: string }>(
+    `UPDATE media_files SET delete_at = NULL
+     WHERE name = $1 AND owner_id = $2 AND delete_at > NOW() AND content_type LIKE $3
+     RETURNING content_type`,
+    [ref.replace(/^\/media\//, ''), ownerId, `${wanted}/%`],
+  );
+  return result.rows.length > 0;
+}
+
+export async function releaseMedia(ref: string): Promise<void> {
+  if (ref.startsWith('/media/')) await query('SELECT release_media($1)', [ref]);
+}
+
+export async function findMedia(name: string): Promise<{ path: string; contentType: string } | null> {
+  if (!NAME.test(name) || useMemoryStore) return null;
+  const result = await query<{ content_type: string }>(
+    'SELECT content_type FROM media_files WHERE name = $1 AND (delete_at IS NULL OR delete_at > NOW())',
+    [name],
+  );
+  return result.rows[0] ? { path: mediaPath(name), contentType: result.rows[0].content_type } : null;
+}
+
+/** For places that need the picture itself, such as the evidence of a report. */
+export async function readAsDataUri(ref: string): Promise<string | null> {
+  if (ref.startsWith('data:')) return ref;
+  const file = await findMedia(ref.replace(/^\/media\//, ''));
+  if (!file) return null;
+  try {
+    return `data:${file.contentType};base64,${await readFile(file.path, 'base64')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes files nobody uses any more. */
+export async function deleteReleasedMedia(): Promise<number> {
+  if (useMemoryStore) return 0;
+  const { rows } = await query<{ name: string }>(
+    'SELECT name FROM media_files WHERE delete_at <= NOW() LIMIT 500',
+  );
+  for (const { name } of rows) {
+    await unlink(mediaPath(name)).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'ENOENT') throw err;
+    });
+    await query('DELETE FROM media_files WHERE name = $1 AND delete_at <= NOW()', [name]);
+  }
+  return rows.length;
+}
+
+/** Run at startup: moves pictures that older versions kept inside the database into files. */
+export async function moveStoredMediaToFiles(): Promise<number> {
+  if (useMemoryStore) return 0;
+  let moved = 0;
+  const move = async (table: 'messages' | 'users', id: string) => {
+    const [column, owner] = table === 'messages' ? ['body', 'sender_id'] : ['avatar_uri', 'id'];
+    const { rows } = await query<{ value: string; owner: string | null; kind: string }>(
+      `SELECT ${column} AS value, ${owner} AS owner, ${table === 'messages' ? 'content_type' : "'image'"} AS kind
+       FROM ${table} WHERE id = $1 AND ${column} LIKE 'data:%'`,
+      [id],
+    );
+    if (!rows[0]?.owner) return;
+    const { value, owner: ownerId, kind } = rows[0];
+    try {
+      const ref = await saveDataUri(ownerId, value, kind as MediaKind);
+      if (!await claimUpload(ownerId, ref, kind as MediaKind)) return;
+      const updated = await query(`UPDATE ${table} SET ${column} = $2 WHERE id = $1 AND ${column} = $3`, [id, ref, value]);
+      if (updated.rowCount) moved += 1;
+      else await releaseMedia(ref);
+    } catch (err) {
+      logger.warn({ err: sanitizeError(err), table }, 'Old picture could not be moved to a file');
+    }
+  };
+  const ids = async (sql: string) => (await query<{ id: string }>(sql)).rows.map((r) => r.id);
+  for (const id of await ids(`SELECT id FROM users WHERE avatar_uri LIKE 'data:%'`)) await move('users', id);
+  for (const id of await ids(
+    `SELECT id FROM messages WHERE content_type IN ('image', 'video', 'audio') AND body LIKE 'data:%'`,
+  )) await move('messages', id);
+  return moved;
+}

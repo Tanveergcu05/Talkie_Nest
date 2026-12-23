@@ -109,12 +109,3 @@ export async function validateProfileImage(uri: string): Promise<void> {
     throw new Error(`Profile photo is too large (max ${formatMb(MEDIA_LIMITS.profileImageMaxBytes)}).`);
   }
 }
-
-export async function videoUriToDataUri(uri: string): Promise<string> {
-  if (uri.startsWith('data:')) return uri;
-  const mime = mimeFromUri(uri) ?? 'video/mp4';
-  const base64 = await FileSystem.readAsStringAsync(uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-  return `data:${mime};base64,${base64}`;
-}

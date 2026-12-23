@@ -9,6 +9,7 @@ import adminRoutes from '../../server/routes/admin.js';
 import authRoutes from '../../server/routes/auth.js';
 import chatRoutes from '../../server/routes/chat.js';
 import coinRoutes from '../../server/routes/coins.js';
+import mediaRoutes from '../../server/routes/media.js';
 import matchRoutes from '../../server/routes/match.js';
 import { resetDatabaseForTests, runMigrations } from '../../server/db/migrate.js';
 import { pool } from '../../server/db/pool.js';
@@ -38,7 +39,8 @@ export async function prepareServices(): Promise<boolean> {
 }
 
 export const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '20mb' }));
+app.use(mediaRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/match', matchRoutes);
 app.use('/api/coins', coinRoutes);
@@ -152,3 +154,5 @@ export async function createChat(firstId: string, secondId: string): Promise<{ r
   if (!match) throw new Error('Expected a match');
   return match;
 }
+
+export const baseUrl = (): string => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

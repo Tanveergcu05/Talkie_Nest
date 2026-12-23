@@ -32,7 +32,7 @@ import {
   isSocketConnected,
 } from '../services/socketService';
 import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
-import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
+import { validateChatImage, validateChatVideo } from '../utils/mediaValidation';
 import { colors, fontSizes } from '../theme';
 import { getChatThemeById } from '../theme/chatThemes';
 import { useAppTheme } from '../context/ThemeContext';
@@ -939,19 +939,19 @@ export default function ChatScreen({
       return;
     }
 
-    // Photos are downscaled before base64 so low-RAM phones don't hold a 12 MP bitmap.
+    // Photos are downscaled so low-RAM phones don't hold a 12 MP bitmap.
     const result = await shrinkPickedImages(await ImagePicker.launchCameraAsync({
       mediaTypes: ['images', 'videos'],
       allowsEditing: false,
       quality: 0.9,
       base64: false,
       videoMaxDuration: 30,
-    }), { base64: true, quality: 0.7 });
+    }), { quality: 0.7 });
 
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
     const isVideo = asset.type === 'video';
-    const uri = !isVideo && asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+    const uri = asset.uri;
 
     try {
       if (isVideo) {
@@ -983,16 +983,14 @@ export default function ChatScreen({
         return;
       }
 
-      let mediaRef = pendingMediaUri;
       if (pendingMediaType === 'video') {
         await validateChatVideo(pendingMediaUri);
-        mediaRef = await videoUriToDataUri(pendingMediaUri);
       } else {
         await validateChatImage(pendingMediaUri);
       }
 
       const { balance: newBalance, message } = await sendMedia(
-        roomId, mediaRef, pendingMediaType, pendingViewOnce,
+        roomId, pendingMediaUri, pendingMediaType, pendingViewOnce,
       );
       setCoinBalance(newBalance);
       const timeStr = message?.timestamp
@@ -1001,10 +999,11 @@ export default function ChatScreen({
       setMessages((prev) => [...prev, {
         id: message?.id || `media-${Date.now()}`,
         sender: 'user',
-        text: message?.text || mediaRef,
+        text: message?.text || pendingMediaUri,
         type: (message?.type as ChatMessage['type']) || msgType,
         mediaType: pendingMediaType,
         timestamp: timeStr,
+        createdAt: new Date().toISOString(),
         status: 'sent',
       }]);
       setShowPhotoPreview(false);

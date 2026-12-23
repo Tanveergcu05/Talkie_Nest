@@ -6,6 +6,7 @@ import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
 import { hasAbuse } from '../utils/contentModeration.js';
+import { claimUpload, saveDataUri } from './mediaStorage.js';
 import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from './photoModeration.js';
 import { INVALID_CREDENTIALS, MAX_AGE, MIN_AGE } from '../constants/account.js';
 
@@ -248,10 +249,14 @@ function validateProfileUpdate(data: {
     const avatar = String(data.avatarUri).trim();
     // Align with client ~2MB binary (~2.7M base64 chars); still capped for DB TEXT safety
     if (avatar.length > 2_800_000) throw new Error('Profile photo is too large');
-    if (avatar && !avatar.startsWith('data:image/')) {
+    if (avatar.startsWith('/media/')) {
+      // The app sends the current photo back with other changes.
+      delete data.avatarUri;
+    } else if (avatar && !avatar.startsWith('data:image/')) {
       throw new Error('Profile photo must be a saved image (try picking again)');
+    } else {
+      data.avatarUri = avatar || null;
     }
-    data.avatarUri = avatar || null;
   }
 }
 
@@ -267,7 +272,10 @@ export async function updateUserProfile(
   },
 ) {
   validateProfileUpdate(data);
-  if (data.avatarUri && !await isPhotoAllowed(data.avatarUri)) throw new Error(PHOTO_REFUSED_MESSAGE);
+  if (data.avatarUri?.startsWith('data:')) {
+    if (!await isPhotoAllowed(data.avatarUri)) throw new Error(PHOTO_REFUSED_MESSAGE);
+    data.avatarUri = await saveDataUri(id, data.avatarUri, 'image');
+  }
 
   const currentRow = useMemoryStore
     ? memoryStore.getUser(id)
@@ -367,6 +375,7 @@ export async function updateUserProfile(
   );
   const user = result.rows[0];
   if (!user) throw new Error('User not found');
+  if (data.avatarUri) await claimUpload(id, data.avatarUri, 'image');
 
   const publicUser = toPublicUser(user);
   const token = tokenFor(user);

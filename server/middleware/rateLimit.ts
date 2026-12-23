@@ -15,6 +15,7 @@ function createLimiter(windowMs: number, max: number) {
 
 export const authRateLimiter = createLimiter(60 * 1000, 60);
 export const coinsRateLimiter = createLimiter(60 * 1000, 40);
+export const mediaRateLimiter = createLimiter(60 * 1000, 20);
 export const reportRateLimiter = createLimiter(60 * 1000, 10);
 export const verificationRateLimiter = createLimiter(60 * 1000, 5);
 export const passwordRateLimiter = createLimiter(60 * 1000, 10);
