@@ -1,5 +1,7 @@
+import fs from 'fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
+
 import { runMigrations, resetDatabaseForTests } from '../server/db/migrate.js';
 import { setUseMemoryStoreForTests } from '../server/store/memory.js';
 import {
@@ -11,42 +13,15 @@ import {
   hasUnlockedWelcome,
   unlockWelcomeBonus,
 } from '../server/services/coinService.js';
+import { lockTestDatabase, preparePostgres, TEST_DB_URL } from './helpers/postgres.js';
 import { WELCOME_COINS } from '../server/constants/coins.js';
 
-const TEST_DB_URL = process.env.TEST_DATABASE_URL
-  || 'postgresql://talkienest:talkienest@localhost:5432/talkienest_test';
+const MIGRATION_COUNT = fs.readdirSync('server/db/migrations').filter((f) => f.endsWith('.sql')).length;
 
 let pool: pg.Pool | null = null;
-let postgresAvailable = false;
 
-async function canConnect(): Promise<boolean> {
-  const probe = new pg.Pool({ connectionString: TEST_DB_URL });
-  try {
-    await probe.query('SELECT 1');
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await probe.end();
-  }
-}
-
-async function ensureTestDatabase(): Promise<void> {
-  const adminUrl = TEST_DB_URL.replace(/\/[^/]+$/, '/postgres');
-  const admin = new pg.Pool({ connectionString: adminUrl });
-  try {
-    const dbName = new URL(TEST_DB_URL).pathname.replace(/^\//, '');
-    const exists = await admin.query(
-      'SELECT 1 FROM pg_database WHERE datname = $1',
-      [dbName],
-    );
-    if (exists.rowCount === 0) {
-      await admin.query(`CREATE DATABASE ${dbName}`);
-    }
-  } finally {
-    await admin.end();
-  }
-}
+const postgresAvailable = await preparePostgres();
+let unlock: (() => Promise<void>) | null = null;
 
 async function createTestUser(): Promise<string> {
   const result = await pool!.query<{ id: string }>(
@@ -58,25 +33,18 @@ async function createTestUser(): Promise<string> {
   return result.rows[0].id;
 }
 
+afterAll(async () => {
+  if (pool) await pool.end();
+  await unlock?.();
+});
+
 describe('database migrations', () => {
   beforeAll(async () => {
-    postgresAvailable = await canConnect();
-    if (!postgresAvailable) {
-      try {
-        await ensureTestDatabase();
-        postgresAvailable = await canConnect();
-      } catch {
-        postgresAvailable = false;
-      }
-    }
     if (!postgresAvailable) return;
 
+    unlock = await lockTestDatabase();
     pool = new pg.Pool({ connectionString: TEST_DB_URL });
     setUseMemoryStoreForTests(false);
-  });
-
-  afterAll(async () => {
-    if (pool) await pool.end();
   });
 
   it.skipIf(!postgresAvailable)('applies all migrations on a fresh database', async () => {
@@ -100,7 +68,7 @@ describe('database migrations', () => {
     const migrations = await pool!.query<{ filename: string }>(
       'SELECT filename FROM schema_migrations ORDER BY filename',
     );
-    expect(migrations.rowCount).toBe(10);
+    expect(migrations.rowCount).toBe(MIGRATION_COUNT);
   });
 
   it.skipIf(!postgresAvailable)('is idempotent on an already-migrated database', async () => {
@@ -112,41 +80,11 @@ describe('database migrations', () => {
 
   it.skipIf(!postgresAvailable)('bootstraps legacy databases without re-running old migrations', async () => {
     await resetDatabaseForTests(pool!);
-    await pool!.query(`
-      CREATE TABLE users (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR(32) UNIQUE NOT NULL,
-        display_name VARCHAR(100) NOT NULL,
-        gender VARCHAR(32),
-        age INTEGER,
-        interests JSONB DEFAULT '[]'::jsonb,
-        password_hash VARCHAR(255),
-        coins_balance INTEGER DEFAULT 0,
-        is_flagged BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      )
-    `);
-    await pool!.query(`
-      CREATE TABLE coin_transactions (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-        amount INTEGER NOT NULL,
-        type VARCHAR(32) NOT NULL,
-        description TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      )
-    `);
-    await pool!.query(`ALTER TABLE users ADD COLUMN has_purchased_coins BOOLEAN DEFAULT FALSE`);
-    await pool!.query(`ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT FALSE`);
-    await pool!.query(`
-      CREATE TABLE blocked_users (
-        user_id UUID NOT NULL,
-        blocked_user_id UUID NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        PRIMARY KEY (user_id, blocked_user_id)
-      )
-    `);
-    await pool!.query(`ALTER TABLE users ADD COLUMN push_token TEXT`);
+    // A database from before schema_migrations existed: 001-006 applied by hand.
+    const dir = 'server/db/migrations';
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().slice(0, 6)) {
+      await pool!.query(fs.readFileSync(`${dir}/${file}`, 'utf8'));
+    }
 
     const applied = await runMigrations(pool!);
     expect(applied).toContain('010_admin_audit_log.sql');
@@ -156,7 +94,7 @@ describe('database migrations', () => {
     const recorded = await pool!.query<{ filename: string }>(
       'SELECT filename FROM schema_migrations ORDER BY filename',
     );
-    expect(recorded.rowCount).toBe(10);
+    expect(recorded.rowCount).toBe(MIGRATION_COUNT);
   });
 
   it.skipIf(!postgresAvailable)('sets coins_balance default to 0 for new users', async () => {

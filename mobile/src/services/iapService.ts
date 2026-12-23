@@ -146,7 +146,7 @@ export async function initIapService(): Promise<boolean> {
       await initConnection();
       connected = true;
       const products = await fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
-      cachedProducts = products ?? [];
+      cachedProducts = (products ?? []).filter((p): p is Product => p.type === 'in-app');
       await processPendingPurchases();
       return true;
     } catch {
@@ -233,7 +233,7 @@ export async function refreshStoreProducts(): Promise<Product[]> {
   if (!connected) return cachedProducts;
   try {
     const products = await fetchProducts({ skus: [...COIN_PRODUCT_IDS], type: 'in-app' });
-    cachedProducts = products ?? [];
+    cachedProducts = (products ?? []).filter((p): p is Product => p.type === 'in-app');
   } catch {
     // keep previous cache
   }
