@@ -69,7 +69,8 @@ child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
 child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
 
 let exitCode = null;
-child.on('exit', (code) => { exitCode = code; });
+// code is null when a signal ended the server.
+child.on('exit', (code) => { exitCode = code ?? 1; });
 
 try {
   if (stderr.includes('ERR_INVALID_ARG_TYPE') || stdout.includes('ERR_INVALID_ARG_TYPE')) {
