@@ -43,7 +43,7 @@ export default function ForceUpdateScreen({
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.welcomeBgTop }]}>
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <View style={[styles.iconWrap, { backgroundColor: colors.rose100 }]}>
-          <Download size={32} color={colors.primary} />
+          <Download size={32} color={colors.accent} />
         </View>
         <Text style={[styles.title, { color: colors.textDark }]}>Update required</Text>
         <Text style={[styles.body, { color: colors.textGray }]}>{message}</Text>
@@ -51,7 +51,7 @@ export default function ForceUpdateScreen({
           Your version: {versionLabel}{'\n'}
           Required: {minVersion}+
         </Text>
-        <Text style={[styles.lockNote, { color: colors.primary }]}>
+        <Text style={[styles.lockNote, { color: colors.accent }]}>
           You must update to continue. This screen cannot be skipped.
         </Text>
         {hasStoreUrl ? (

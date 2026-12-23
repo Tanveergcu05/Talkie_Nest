@@ -45,9 +45,9 @@ export default function ExtensionPromptModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={pressNo}>
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.iconWrap}>
-            <Clock3 size={26} color={colors.white} />
-          </LinearGradient>
+          <View style={styles.iconWrap}>
+            <Clock3 size={26} color={colors.accent} />
+          </View>
           <Text style={styles.title}>Need more time?</Text>
           <Text style={styles.sub}>
             {round === 0
@@ -107,24 +107,24 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderColor: colors.modalBorder,
   },
   iconWrap: {
-    width: 56, height: 56, borderRadius: 28,
+    width: 56, height: 56, borderRadius: 28, backgroundColor: colors.mutedBg,
     alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs,
   },
   title: { fontSize: fontSizes.lg, fontWeight: '800', textAlign: 'center', color: colors.modalText },
   sub: { fontSize: fontSizes.sm, lineHeight: 21, textAlign: 'center', color: colors.textGray },
-  hint: { fontSize: fontSizes.xs, color: colors.primary, fontWeight: '700', textAlign: 'center' },
+  hint: { fontSize: fontSizes.xs, color: colors.textGray, fontWeight: '700', textAlign: 'center' },
   row: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md, width: '100%' },
   noBtn: {
     flex: 1, height: 52, borderRadius: radius.full,
     borderWidth: 1.5, alignItems: 'center', justifyContent: 'center',
-    borderColor: colors.primary, backgroundColor: colors.inputBg,
+    borderColor: colors.rose200, backgroundColor: colors.inputBg,
   },
   busy: { opacity: 0.55 },
-  noText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
+  noText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
   yesWrap: { flex: 1 },
   yesBtn: {
     height: 52, borderRadius: radius.full,
     alignItems: 'center', justifyContent: 'center',
   },
-  yesText: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.white },
+  yesText: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.onPrimary },
 }));

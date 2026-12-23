@@ -28,9 +28,11 @@ import {
   isSocketConnected,
 } from '../services/socketService';
 import { getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
-import { colors } from '../theme';
-import { getChatThemeById } from '../theme/chatThemes';
-import { useAppTheme } from '../context/ThemeContext';
+import { AUTO_CHAT_THEME, resolveChatTheme } from '../theme/chatThemes';
+import { loadChatThemeId, saveChatThemeId } from '../services/chatThemeStorage';
+import TypingDots from './chat/TypingDots';
+import ChatThemePicker from './chat/ChatThemePicker';
+import { ThemeMode, useAppTheme } from '../context/ThemeContext';
 import { useNetwork } from '../context/NetworkContext';
 import { useChatMedia } from '../hooks/useChatMedia';
 import { useChatScreenProtection, useChatScreenshotAlert } from '../hooks/useChatScreenProtection';
@@ -156,7 +158,18 @@ export default function ChatScreen({
   const [messagingBlocked, setMessagingBlocked] = useState(false);
   const { mode: appThemeMode } = useAppTheme();
   const { isOnline } = useNetwork();
-  const chatTheme = useMemo(() => getChatThemeById(appThemeMode), [appThemeMode]);
+  const [chatThemeId, setChatThemeId] = useState(AUTO_CHAT_THEME);
+  const [showThemePicker, setShowThemePicker] = useState(false);
+  const chatTheme = useMemo(() => resolveChatTheme(chatThemeId, appThemeMode), [chatThemeId, appThemeMode]);
+  useEffect(() => {
+    let gone = false;
+    void loadChatThemeId().then((id) => { if (!gone) setChatThemeId(id); });
+    return () => { gone = true; };
+  }, []);
+  const pickChatTheme = (id: string) => {
+    setChatThemeId(id);
+    void saveChatThemeId(id);
+  };
   const inFlightSendIdsRef = useRef<Set<string>>(new Set());
   const giftSendingRef = useRef(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -1474,6 +1487,7 @@ export default function ChatScreen({
   };
 
   return (
+    <ThemeMode mode={chatTheme.mode}>
     <View style={[styles.container, { backgroundColor: chatTheme.bg }]}>
       <StatusBar barStyle={chatTheme.statusBar} backgroundColor={chatTheme.header} />
 
@@ -1520,6 +1534,7 @@ export default function ChatScreen({
       <TopDropdownMenu
         visible={showMenu}
         onClose={() => setShowMenu(false)}
+        onTheme={() => setShowThemePicker(true)}
         onReport={openReportModal}
         onBlock={handleBlock}
         onUnblock={() => { void handleUnblock(); }}
@@ -1554,11 +1569,7 @@ export default function ChatScreen({
           windowSize={11}
           ListFooterComponent={(isEncrypting || peerTyping) ? (
             <View style={[styles.typing, { backgroundColor: chatTheme.peerBubble, borderColor: chatTheme.border }]}>
-              <View style={styles.typingDots}>
-                <View style={styles.dot} />
-                <View style={[styles.dot, styles.dotMid]} />
-                <View style={[styles.dot, styles.dotLast]} />
-              </View>
+              <TypingDots color={chatTheme.mutedText} size={7} />
             </View>
           ) : null}
         />
@@ -1684,12 +1695,21 @@ export default function ChatScreen({
         onNo={handleExtensionNo}
       />
 
+      <ChatThemePicker
+        visible={showThemePicker}
+        themeId={chatThemeId}
+        appMode={appThemeMode}
+        onSelect={pickChatTheme}
+        onClose={() => setShowThemePicker(false)}
+      />
+
       <MessageInfoModal
         visible={showMessageInfo}
         message={infoMessage}
         onClose={() => setShowMessageInfo(false)}
       />
     </View>
+    </ThemeMode>
   );
 }
 
@@ -1704,11 +1724,7 @@ const styles = StyleSheet.create({
   typing: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 14, paddingVertical: 10,
-    borderRadius: 12, borderTopLeftRadius: 4, marginBottom: 4,
+    borderRadius: 20, borderBottomLeftRadius: 6, marginBottom: 4,
     borderWidth: 1,
   },
-  typingDots: { flexDirection: 'row', gap: 4 },
-  dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary, opacity: 0.4 },
-  dotMid: { opacity: 0.7 },
-  dotLast: { opacity: 1 },
 });

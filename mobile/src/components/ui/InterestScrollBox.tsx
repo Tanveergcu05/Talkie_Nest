@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { Text } from './AppText';
-import { colors, radius, spacing, fontSizes } from '../../theme';
+import { themedStyles, type AppColorPalette, radius, spacing, fontSizes } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 
 const ROW_HEIGHT = 34;
 const VISIBLE_ROWS = 3;
@@ -31,6 +32,8 @@ export default function InterestScrollBox({
   emptyLabel = 'No interests yet',
   compact = false,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const isDark = variant === 'dark';
   const isPlain = variant === 'plain';
   const isBare = variant === 'bare';
@@ -104,7 +107,7 @@ export default function InterestScrollBox({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   box: {
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -119,8 +122,8 @@ const styles = StyleSheet.create({
     borderColor: '#26344d',
   },
   boxPlain: {
-    backgroundColor: colors.white,
-    borderColor: '#e5e7eb',
+    backgroundColor: colors.card,
+    borderColor: colors.border,
   },
   scrollContent: { paddingBottom: spacing.xs },
   chipWrap: {
@@ -129,7 +132,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.full,
@@ -141,13 +144,13 @@ const styles = StyleSheet.create({
     borderColor: '#374151',
   },
   chipPlain: {
-    backgroundColor: '#f9fafb',
-    borderColor: '#e5e7eb',
+    backgroundColor: colors.mutedBg,
+    borderColor: colors.border,
   },
   chipText: {
     fontSize: fontSizes.xs,
     fontWeight: '700',
-    color: colors.primary,
+    color: colors.textDark,
   },
   chipTextDark: { color: '#e5e7eb' },
   chipTextPlain: { color: colors.textGray },
@@ -169,7 +172,6 @@ const styles = StyleSheet.create({
   bareWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
   },
@@ -193,7 +195,6 @@ const styles = StyleSheet.create({
   chipsOnlyWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
     gap: spacing.sm,
   },
   chipOnly: {
@@ -207,6 +208,6 @@ const styles = StyleSheet.create({
   chipOnlyText: {
     fontSize: fontSizes.xs,
     fontWeight: '700',
-    color: colors.primary,
+    color: colors.textDark,
   },
-});
+}));

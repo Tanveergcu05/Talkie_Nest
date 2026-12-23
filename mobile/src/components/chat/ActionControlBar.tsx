@@ -40,18 +40,18 @@ export default function ActionControlBar({
       compact && styles.barCompact,
     ]}>
       {!compact && continueState === 'peer_asked' && (
-        <Text style={styles.promptText}>They want to keep chatting. Continue?</Text>
+        <Text style={[styles.promptText, { color: theme.titleText }]}>They want to keep chatting. Continue?</Text>
       )}
       <View style={styles.row}>
         <TouchableOpacity
-          style={[styles.skipBtn, compact && styles.btnCompact]}
+          style={[styles.skipBtn, { backgroundColor: theme.border }, compact && styles.btnCompact]}
           onPress={onSkip}
           activeOpacity={0.6}
           accessibilityRole="button"
           accessibilityLabel="Skip this chat"
           hitSlop={{ top: 6, bottom: 6 }}
         >
-          <Text style={[styles.skipText, { color: theme.mutedText }]}>Skip</Text>
+          <Text style={[styles.skipText, { color: theme.titleText }]}>Skip</Text>
         </TouchableOpacity>
 
         {continueState === 'waiting_peer' ? (
@@ -68,7 +68,7 @@ export default function ActionControlBar({
             <Text style={[styles.waitText, { color: theme.mutedText }]} numberOfLines={1}>
               Waiting for them
             </Text>
-            <TypingDots color={colors.primary} size={compact ? 5 : 6} />
+            <TypingDots color={theme.mutedText} size={compact ? 5 : 6} />
           </View>
         ) : (
           <TouchableOpacity
@@ -84,7 +84,7 @@ export default function ActionControlBar({
               end={{ x: 1, y: 0 }}
               style={[styles.agreeBtn, compact && styles.btnCompact]}
             >
-              <Heart size={compact ? 15 : 18} color={colors.white} fill={colors.white} />
+              <Heart size={compact ? 15 : 18} color={colors.onPrimary} fill={colors.onPrimary} />
               <Text style={[styles.agreeText, compact && styles.agreeTextCompact]}>Continue</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -102,14 +102,13 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     paddingTop: 4, paddingBottom: 2,
   },
   promptText: {
-    fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary,
+    fontSize: fontSizes.sm, fontWeight: '700',
     textAlign: 'center', marginBottom: 8,
   },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   skipBtn: {
     flex: 1, height: 48, borderRadius: 999,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'transparent',
   },
   btnCompact: { height: 38 },
   skipText: { fontSize: fontSizes.sm, fontWeight: '600' },
@@ -118,7 +117,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     height: 48, borderRadius: 999,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  agreeText: { fontSize: fontSizes.md, fontWeight: '800', color: colors.white, letterSpacing: 0.3 },
+  agreeText: { fontSize: fontSizes.md, fontWeight: '800', color: colors.onPrimary, letterSpacing: 0.3 },
   agreeTextCompact: { fontSize: fontSizes.sm },
   waitPill: {
     flex: 2, height: 48, borderRadius: 999, borderWidth: 1,

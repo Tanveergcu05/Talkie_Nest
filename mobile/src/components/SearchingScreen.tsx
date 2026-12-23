@@ -3,17 +3,16 @@ import {
   View,
   StyleSheet,
   Animated,
-  Easing,
   ScrollView,
 } from 'react-native';
 import { Text } from './ui/AppText';
 import { strings } from '../i18n/strings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Compass, Radio, Users, Zap } from 'lucide-react-native';
 import { spacing, typography, type AppColorPalette, fontSizes } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
 import GradientButton from './ui/GradientButton';
+import SecondsRing from './ui/SecondsRing';
 import AppBrandLogo from './ui/AppBrandLogo';
 import {
   connectSocket, joinQueue, leaveQueue, onSocket, offSocket, getSocket,
@@ -39,12 +38,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const pulse1 = useRef(new Animated.Value(0)).current;
-  const pulse2 = useRef(new Animated.Value(0)).current;
-  const pulse3 = useRef(new Animated.Value(0)).current;
-  const spin = useRef(new Animated.Value(0)).current;
   const fadeIn = useRef(new Animated.Value(0)).current;
-  const animLoopRef = useRef<Animated.CompositeAnimation | null>(null);
   const matchedRef = useRef(false);
   const cancelledRef = useRef(false);
   const pollFailsRef = useRef(0);
@@ -57,25 +51,8 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   }, [onlineCount]);
 
   useEffect(() => {
-    const makePulse = (anim: Animated.Value, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.timing(anim, { toValue: 1, duration: 2000, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-          Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
-        ]),
-      );
-
-    animLoopRef.current = Animated.parallel([
-      makePulse(pulse1, 0),
-      makePulse(pulse2, 600),
-      makePulse(pulse3, 1200),
-      Animated.loop(
-        Animated.timing(spin, { toValue: 1, duration: 8000, easing: Easing.linear, useNativeDriver: true }),
-      ),
-      Animated.timing(fadeIn, { toValue: 1, duration: 600, useNativeDriver: true }),
-    ]);
-    animLoopRef.current.start();
+    const fade = Animated.timing(fadeIn, { toValue: 1, duration: 400, useNativeDriver: true });
+    fade.start();
 
     const finish = (result: MatchResult) => {
       if (matchedRef.current || cancelledRef.current) return;
@@ -152,12 +129,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
 
     return () => {
       cancelledRef.current = true;
-      animLoopRef.current?.stop();
-      pulse1.stopAnimation();
-      pulse2.stopAnimation();
-      pulse3.stopAnimation();
-      spin.stopAnimation();
-      fadeIn.stopAnimation();
+      fade.stop();
       if (pollTimer) clearInterval(pollTimer);
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
@@ -165,22 +137,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       leaveQueue();
       cancelMatchQueue().catch(() => {});
     };
-  }, [onMatched, pulse1, pulse2, pulse3, spin, fadeIn]);
-
-  const spinInterpolate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-
-  const renderRing = (anim: Animated.Value, size: number) => {
-    const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.4] });
-    const opacity = anim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.6, 0.3, 0] });
-    return (
-      <Animated.View
-        style={[
-          styles.ring,
-          { width: size, height: size, borderRadius: size / 2, transform: [{ scale }], opacity },
-        ]}
-      />
-    );
-  };
+  }, [onMatched, fadeIn]);
 
   const handleCancel = () => {
     cancelledRef.current = true;
@@ -216,39 +173,15 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
         keyboardShouldPersistTaps="handled"
       >
         <Animated.View style={[styles.content, { opacity: fadeIn }]}>
-          <View style={styles.onlineBanner}>
-            <Users size={16} color={colors.primary} />
-            <Text style={styles.onlineText}>
-              <Text style={styles.onlineNum}>{Math.max(liveCount, 0).toLocaleString()}</Text> {strings.searching.usersOnline}
-            </Text>
-            <View style={styles.livePill}>
-              <Zap size={10} color={colors.emerald400} />
-              <Text style={styles.liveText}>{strings.searching.live}</Text>
-            </View>
-          </View>
-
-          <View style={styles.radarWrap}>
-            {renderRing(pulse1, 180)}
-            {renderRing(pulse2, 230)}
-            {renderRing(pulse3, 280)}
-            <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.compassCircle}>
-              <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                <Compass size={40} color="#fff" />
-              </Animated.View>
-              <View style={styles.liveBadge}>
-                <Radio size={10} color={colors.emerald400} />
-              </View>
-            </LinearGradient>
-          </View>
+          <SecondsRing size={240} color={colors.primary} trackColor={colors.rose200} lit={26} spinning>
+            <Text style={styles.count} maxFontSizeMultiplier={1}>{Math.max(liveCount, 0).toLocaleString()}</Text>
+            <Text style={styles.countLabel} maxFontSizeMultiplier={1}>{strings.searching.usersOnline}</Text>
+          </SecondsRing>
 
           <Text style={styles.title}>{strings.searching.title}</Text>
           <Text style={styles.subtitle}>{strings.searching.subtitle}</Text>
 
-          <View style={styles.statusRow}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>{statusText}</Text>
-          </View>
-
+          <Text style={styles.statusText} accessibilityLiveRegion="polite">{statusText}</Text>
         </Animated.View>
       </ScrollView>
 
@@ -274,61 +207,27 @@ function createStyles(colors: AppColorPalette) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.card,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
     },
     scrollContent: { flexGrow: 1, paddingBottom: spacing.md },
     content: {
       flexGrow: 1,
       alignItems: 'center',
+      justifyContent: 'center',
       width: '100%',
       paddingHorizontal: spacing.xl,
       paddingTop: spacing.md,
       paddingBottom: spacing.md,
     },
-    onlineBanner: {
-      flexDirection: 'row', alignItems: 'center', gap: 8,
-      backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 10,
-      borderRadius: 999, marginBottom: spacing.md,
-      borderWidth: 1, borderColor: colors.rose200,
-    },
-    onlineText: { fontSize: fontSizes.sm, color: colors.textGray, fontWeight: '600' },
-    onlineNum: { fontWeight: '800', color: colors.primary },
-    livePill: {
-      flexDirection: 'row', alignItems: 'center', gap: 3,
-      backgroundColor: colors.mutedBg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
-    },
-    liveText: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.emerald600 },
-    radarWrap: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
-    ring: {
-      position: 'absolute',
-      borderWidth: 2,
-      borderColor: colors.rose200,
-    },
-    compassCircle: {
-      width: 88, height: 88, borderRadius: 44,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    liveBadge: {
-      position: 'absolute', bottom: 4, right: 4,
-      width: 22, height: 22, borderRadius: 11,
-      backgroundColor: colors.card,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    title: { ...typography.title, color: colors.textDark, textAlign: 'center' },
+    count: { fontSize: fontSizes.xxl, fontWeight: '800', color: colors.textDark, fontVariant: ['tabular-nums'] },
+    countLabel: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 2 },
+    title: { ...typography.title, letterSpacing: -0.4, color: colors.textDark, textAlign: 'center', marginTop: spacing.xxl },
     subtitle: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', marginTop: 8, lineHeight: 20, paddingHorizontal: 16 },
-    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: spacing.lg },
-    statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
-    statusText: { fontSize: fontSizes.xs, color: colors.textGray, fontWeight: '600', flexShrink: 1 },
+    statusText: { fontSize: fontSizes.sm, color: colors.textGray, marginTop: spacing.lg, textAlign: 'center' },
     cancelBtn: { marginTop: spacing.xl, width: '100%' },
     footer: {
       paddingHorizontal: spacing.xl,
       paddingTop: spacing.sm,
       gap: spacing.sm,
-      backgroundColor: colors.card,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
     },
     footerBtn: { width: '100%' },
   });

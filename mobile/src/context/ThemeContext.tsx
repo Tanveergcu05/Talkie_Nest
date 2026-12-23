@@ -7,7 +7,6 @@ import {
 import {
   AppThemeMode, loadAppThemeMode, saveAppThemeMode,
 } from '../services/appThemeStorage';
-import { saveChatThemeId } from '../services/chatThemeStorage';
 
 interface ThemeContextValue {
   mode: AppThemeMode;
@@ -21,7 +20,7 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<AppThemeMode>('light');
+  const [mode, setModeState] = useState<AppThemeMode>('dark');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -40,7 +39,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const setMode = useCallback((next: AppThemeMode) => {
     setModeState(next);
     void saveAppThemeMode(next);
-    void saveChatThemeId(next);
   }, []);
 
   const toggleMode = useCallback(() => {
@@ -61,6 +59,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       {children}
     </ThemeContext.Provider>
   );
+}
+
+/** Draws its children in one mode, whatever the app uses. A dark chat theme needs dark-mode text. */
+export function ThemeMode({ mode, children }: { mode: AppThemeMode; children: React.ReactNode }) {
+  const app = useAppTheme();
+  const value = useMemo<ThemeContextValue>(() => ({
+    ...app, mode, isDark: mode === 'dark', colors: mode === 'dark' ? darkColors : lightColors,
+  }), [app, mode]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useAppTheme(): ThemeContextValue {

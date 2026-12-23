@@ -4,7 +4,9 @@ import path from 'path';
 import { avatarGradient, avatarInitial, AVATAR_GRADIENTS, hashString } from '../mobile/src/utils/avatarGradient';
 import { genderLabel, strings } from '../mobile/src/i18n/strings';
 import { fontSizes, lightColors, darkColors, tapSlop, MIN_TAP } from '../mobile/src/theme';
-import { CHAT_THEMES } from '../mobile/src/theme/chatThemes';
+import {
+  CHAT_THEMES, DARK_CHAT_THEME, LIGHT_CHAT_THEME, PICKABLE_CHAT_THEMES, resolveChatTheme,
+} from '../mobile/src/theme/chatThemes';
 
 /** WCAG 2.x contrast ratio. */
 function contrast(a: string, b: string): number {
@@ -59,7 +61,40 @@ describe('contrast (report P2-14)', () => {
     for (const t of CHAT_THEMES) {
       expect(contrast(t.mutedText, t.bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t.mutedText, t.header)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.mutedText, t.peerBubble)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('messages are readable in every chat theme', () => {
+    for (const t of CHAT_THEMES) {
+      expect(contrast('#ffffff', t.userBubble[0]), t.id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.peerText, t.peerBubble), t.id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.titleText, t.header), t.id).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('rose words and the main button are readable in both modes', () => {
+    for (const c of [lightColors, darkColors]) {
+      expect(contrast(c.onPrimary, c.primary)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c.accent, c.card)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c.accent, c.exploreBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c.gold, c.card)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('chat themes', () => {
+  it('offers six themes on top of plain light and dark', () => {
+    expect(PICKABLE_CHAT_THEMES).toHaveLength(6);
+    expect(new Set(CHAT_THEMES.map((t) => t.id)).size).toBe(CHAT_THEMES.length);
+  });
+
+  it('follows the app until a theme is picked, also for ids saved by older builds', () => {
+    for (const id of [null, 'auto', 'light', 'dark', 'nest', 'midnight', 'gone']) {
+      expect(resolveChatTheme(id, 'dark')).toBe(DARK_CHAT_THEME);
+      expect(resolveChatTheme(id, 'light')).toBe(LIGHT_CHAT_THEME);
+    }
+    expect(resolveChatTheme('plum', 'light').id).toBe('plum');
   });
 });
 

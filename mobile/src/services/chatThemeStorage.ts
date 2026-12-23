@@ -1,14 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ChatTheme, DEFAULT_CHAT_THEME, getChatThemeById } from '../theme/chatThemes';
+import { AUTO_CHAT_THEME } from '../theme/chatThemes';
 
 const KEY = '@talkienest_chat_theme_id';
 
-export async function loadChatTheme(): Promise<ChatTheme> {
+export async function loadChatThemeId(): Promise<string> {
   try {
-    const id = await AsyncStorage.getItem(KEY);
-    return getChatThemeById(id);
+    return (await AsyncStorage.getItem(KEY)) || AUTO_CHAT_THEME;
   } catch {
-    return DEFAULT_CHAT_THEME;
+    return AUTO_CHAT_THEME;
   }
 }
 

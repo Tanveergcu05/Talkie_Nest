@@ -227,9 +227,9 @@ export function CameraModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
         <View style={styles.modalCard}>
-          <LinearGradient colors={[colors.primary, colors.orange400]} style={styles.modalIcon}>
-            <Camera size={32} color={colors.white} />
-          </LinearGradient>
+          <View style={styles.modalIcon}>
+            <Camera size={26} color={colors.accent} />
+          </View>
           <Text style={styles.modalTitle}>Send photo or video</Text>
           <Text style={styles.modalSub}>
             Sending a photo or video costs {PHOTO_COST} coins. Your camera will open to capture media.
@@ -306,9 +306,9 @@ export function GiftModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalCenter}>
         <View style={styles.modalCard}>
-          <LinearGradient colors={[colors.primary, colors.orange400]} style={styles.modalIcon}>
-            <Gift size={32} color={colors.white} />
-          </LinearGradient>
+          <View style={styles.modalIcon}>
+            <Gift size={26} color={colors.accent} />
+          </View>
           <Text style={styles.modalTitle}>Send Gift</Text>
           <Text style={styles.modalSub}>
             Coins go to {receiverLabel}&apos;s wallet. Minimum {GIFT_MIN} coins.
@@ -348,63 +348,6 @@ export function GiftModal({
           </TouchableOpacity>
         </View>
       </View>
-    </Modal>
-  );
-}
-
-export function ThemePickerModal({
-  visible,
-  activeThemeId,
-  onClose,
-  onSelectTheme,
-}: {
-  visible: boolean;
-  activeThemeId: string;
-  onClose: () => void;
-  onSelectTheme: (themeId: string | null) => void;
-}) {
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
-  // Swatches preview each mode, so they use that mode's palette regardless of the current one.
-  const options = [
-    { id: 'light', label: 'Light', hint: 'Bright chat background', swatch: lightColors.chatBg, border: lightColors.inputBorder },
-    { id: 'dark', label: 'Dark', hint: 'Easy on the eyes at night', swatch: darkColors.chatBg, border: darkColors.inputBorder },
-  ] as const;
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.modalCenter} onPress={onClose}>
-        <Pressable style={styles.themePickerCard} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.themePickerHeader}>
-            <Palette size={18} color={colors.primary} />
-            <Text style={styles.themePickerTitle}>Chat theme</Text>
-          </View>
-          <Text style={styles.themePickerSub}>Choose Light or Dark for this chat</Text>
-          <View style={styles.themeModeRow}>
-            {options.map((opt) => {
-              const active = activeThemeId === opt.id
-                || (opt.id === 'light' && activeThemeId === 'nest')
-                || (opt.id === 'dark' && activeThemeId === 'midnight');
-              return (
-                <TouchableOpacity
-                  key={opt.id}
-                  style={[styles.themeModeCard, active && styles.themeModeCardActive]}
-                  onPress={() => { onSelectTheme(opt.id); onClose(); }}
-                  activeOpacity={0.85}
-                >
-                  <View style={[styles.themeModeSwatch, { backgroundColor: opt.swatch, borderColor: opt.border }]} />
-                  <Text style={styles.themeModeLabel}>{opt.label}</Text>
-                  <Text style={styles.themeModeHint}>{opt.hint}</Text>
-                  {active && <Text style={styles.themeModeCheck}>Selected</Text>}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <Text style={styles.closeText}>Cancel</Text>
-          </TouchableOpacity>
-        </Pressable>
-      </Pressable>
     </Modal>
   );
 }
@@ -491,14 +434,14 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     width: '100%', maxWidth: 360, alignItems: 'center', gap: 12,
     borderWidth: 1, borderColor: colors.modalBorder,
   },
-  modalIcon: { width: 64, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  modalIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.mutedBg, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
   modalSub: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
   coinRow: {
     flexDirection: 'row', gap: 8, backgroundColor: colors.inputBg,
     padding: 14, borderRadius: 16, width: '100%', justifyContent: 'center',
   },
-  coinRowText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
+  coinRowText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.accent },
   claimRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: colors.successBg, padding: 12, borderRadius: 12, width: '100%',
@@ -512,36 +455,12 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   },
   presetActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   presetText: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.textGray },
-  presetTextActive: { color: colors.primary },
+  presetTextActive: { color: colors.accent },
   giftInput: {
     width: '100%', backgroundColor: colors.inputBg, borderRadius: 12, padding: 14,
     color: colors.modalText, fontSize: fontSizes.md, fontWeight: '700', textAlign: 'center',
     borderWidth: 1, borderColor: colors.inputBorder,
   },
-  themePickerCard: {
-    backgroundColor: colors.modalBg, borderRadius: 24, padding: 20,
-    width: '100%', maxWidth: 340, alignItems: 'stretch', gap: 12,
-    borderWidth: 1, borderColor: colors.modalBorder,
-  },
-  themePickerHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
-  themePickerTitle: { fontSize: fontSizes.md, fontWeight: '800', color: colors.modalText },
-  themePickerSub: {
-    fontSize: fontSizes.xs, color: colors.textGray, textAlign: 'center', marginTop: -4,
-  },
-  themeModeRow: { flexDirection: 'row', gap: 10 },
-  themeModeCard: {
-    flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 8,
-    borderRadius: 16, borderWidth: 1.5, borderColor: colors.inputBorder, backgroundColor: colors.inputBg,
-  },
-  themeModeCardActive: {
-    borderColor: colors.primary, backgroundColor: colors.primarySoft,
-  },
-  themeModeSwatch: {
-    width: 48, height: 48, borderRadius: 14, borderWidth: 2, marginBottom: 2,
-  },
-  themeModeLabel: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.modalText },
-  themeModeHint: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray, textAlign: 'center' },
-  themeModeCheck: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary, marginTop: 2 },
   closeBtn: { marginTop: 4, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16 },
   closeText: { color: colors.textGray, fontSize: fontSizes.sm, fontWeight: '600' },
   deleteCard: {
@@ -560,9 +479,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   deleteCancel: {
     width: '100%', height: 52, marginTop: 8,
     borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: colors.primary,
+    borderWidth: 1.5, borderColor: colors.rose200,
   },
-  deleteCancelText: { color: colors.primary, fontWeight: '700', fontSize: fontSizes.sm },
+  deleteCancelText: { color: colors.accent, fontWeight: '700', fontSize: fontSizes.sm },
   photoPreviewOverlay: {
     flex: 1, backgroundColor: colors.overlay,
     justifyContent: 'center', padding: 20,

@@ -119,10 +119,10 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
                     accessibilityState={{ checked: chosen }}
                     style={[
                       styles.chip,
-                      { borderColor: theme.primary, backgroundColor: chosen ? theme.primary : theme.card },
+                      { borderColor: chosen ? theme.textDark : theme.rose200, backgroundColor: chosen ? theme.textDark : theme.card },
                     ]}
                   >
-                    <Text style={[styles.chipText, { color: chosen ? '#ffffff' : theme.textDark }]}>
+                    <Text style={[styles.chipText, { color: chosen ? theme.exploreBg : theme.textDark }]}>
                       {a.displayName} · @{a.userId}
                     </Text>
                   </TouchableOpacity>
@@ -182,7 +182,7 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
         </View>
         <GradientButton label={busy ? 'Checking…' : 'Continue'} onPress={check} disabled={busy} />
         <TouchableOpacity onPress={() => { setSent(null); setError(''); }} style={styles.switchLink} disabled={busy}>
-          <Text style={[styles.switchAccent, { color: theme.primary }]}>Use another number or send again</Text>
+          <Text style={[styles.switchAccent, { color: theme.accent }]}>Use another number or send again</Text>
         </TouchableOpacity>
       </>
     );

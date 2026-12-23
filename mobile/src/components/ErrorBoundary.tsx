@@ -56,14 +56,14 @@ export default class ErrorBoundary extends Component<Props, State> {
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: '#fffaf9',
+    backgroundColor: '#0b0f17',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
     gap: 12,
   },
-  title: { fontSize: fontSizes.lg, fontWeight: '800', color: '#1e293b' },
-  msg: { fontSize: fontSizes.sm, color: '#64748b', textAlign: 'center' },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', color: '#f5f1e8' },
+  msg: { fontSize: fontSizes.sm, color: '#a9b2c0', textAlign: 'center' },
   btnWrap: { marginTop: 8, alignSelf: 'stretch', maxWidth: 280 },
   btn: {
     height: 52,
@@ -72,5 +72,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: fontSizes.sm },
+  btnText: { color: '#22060b', fontWeight: '700', fontSize: fontSizes.sm },
 });

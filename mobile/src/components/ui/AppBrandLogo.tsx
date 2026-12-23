@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Image, StyleSheet, ViewStyle } from 'react-native';
 import { Text } from './AppText';
-import { colors, fontSizes } from '../../theme';
+import { fontSizes } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 
 /**
  * Nest mark only (transparent PNG). Prefer this over logo.png which has a black
@@ -35,10 +36,11 @@ export default function AppBrandLogo({
   showText = false,
   style,
 }: Props) {
+  const { colors } = useAppTheme();
   const mode: BrandLogoVariant = variant ?? (showText ? 'full' : 'header');
 
   if (mode === 'header') {
-    const markH = Math.max(height ?? 40, 32);
+    const markH = height ?? 28;
     const markW = width ?? Math.round(markH * MARK_ASPECT);
     return (
       <View style={[styles.headerRow, style]} pointerEvents="none">
@@ -49,7 +51,7 @@ export default function AppBrandLogo({
           accessibilityRole="image"
           accessibilityLabel="TalkieNest logo"
         />
-        <Text style={styles.headerName} numberOfLines={1}>
+        <Text style={[styles.headerName, { color: colors.textDark }]} numberOfLines={1}>
           TalkieNest
         </Text>
       </View>
@@ -68,7 +70,7 @@ export default function AppBrandLogo({
           accessibilityRole="image"
           accessibilityLabel="TalkieNest"
         />
-        <Text style={styles.fullName}>TalkieNest</Text>
+        <Text style={[styles.fullName, { color: colors.textDark }]}>TalkieNest</Text>
       </View>
     );
   }
@@ -112,10 +114,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   fullName: {
-    fontSize: fontSizes.xl,
+    fontSize: fontSizes.xxl,
     fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: 0.4,
+    letterSpacing: -0.4,
   },
   headerRow: {
     flexDirection: 'row',
@@ -127,7 +128,6 @@ const styles = StyleSheet.create({
   headerName: {
     fontSize: fontSizes.lg,
     fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: 0.2,
+    letterSpacing: -0.2,
   },
 });

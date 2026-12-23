@@ -21,7 +21,7 @@ export default function HowItWorksModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalCard}>
-          <HelpCircle size={28} color={colors.primary} />
+          <HelpCircle size={28} color={colors.accent} />
           <Text style={styles.modalTitle}>How it Works</Text>
           <View style={styles.stepsList}>
             {[

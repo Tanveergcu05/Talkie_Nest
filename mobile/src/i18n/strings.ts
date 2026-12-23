@@ -88,13 +88,46 @@ const en = {
     unread: (label: string, count: number) => `${label}, ${count} unread`,
   },
 
+  home: {
+    title: 'Talk to someone new',
+    subtitle: 'You get 90 seconds. If you both like it, keep talking.',
+    seconds: 'seconds',
+    start: 'Start Searching',
+    online: (count: number) => `${count.toLocaleString()} online now`,
+    private: 'Your number stays hidden',
+    dailyReward: 'Daily reward',
+    claim: (coins: number) => `Claim +${coins}`,
+    claiming: 'Claiming…',
+    streak: (days: number) => `${days} day streak`,
+    interests: 'Interests',
+    noInterests: 'None picked yet',
+    edit: 'Edit',
+  },
+
+  profile: {
+    coins: 'Coins',
+    chats: 'Chats',
+    streak: 'Day streak',
+    interests: 'Interests',
+    edit: 'Edit profile',
+    verify: 'Get verified',
+    reviewStatus: 'Review status',
+  },
+
+  chatTheme: {
+    title: 'Chat theme',
+    auto: 'Auto',
+    subtitle: 'Only you see this. It applies to all your chats.',
+    done: 'Done',
+  },
+
   searching: {
     lookingOnline: 'Looking for someone online…',
     lookingShort: 'Looking for someone…',
     reconnecting: 'Reconnecting…',
     matchFound: 'Match found!',
-    title: 'Scanning the Nest…',
-    subtitle: 'Looking for someone to chat with…',
+    title: 'Finding someone for you',
+    subtitle: 'This usually takes a few seconds. Keep the app open.',
     usersOnline: 'users online now',
     live: 'LIVE',
     cancelSearch: 'Cancel search',

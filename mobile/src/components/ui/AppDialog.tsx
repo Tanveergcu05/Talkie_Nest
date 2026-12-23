@@ -9,10 +9,8 @@ import {
 } from 'react-native';
 import { Text } from './AppText';
 import { strings } from '../../i18n/strings';
-import { LinearGradient } from 'expo-linear-gradient';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react-native';
-import { colors, radius, spacing, fontSizes } from '../../theme';
-import { BUTTON_GRADIENT } from '../../theme/buttons';
+import { themedStyles, type AppColorPalette, radius, spacing, fontSizes } from '../../theme';
 import GradientButton from './GradientButton';
 import { useAppTheme } from '../../context/ThemeContext';
 
@@ -35,11 +33,7 @@ export interface AppDialogConfig {
   animationKey?: number | string;
 }
 
-const VARIANTS = {
-  error: { colors: BUTTON_GRADIENT, icon: AlertCircle },
-  success: { colors: ['#34d399', '#059669'] as const, icon: CheckCircle2 },
-  info: { colors: BUTTON_GRADIENT, icon: Info },
-};
+const ICONS = { error: AlertCircle, success: CheckCircle2, info: Info };
 
 export default function AppDialog({
   visible,
@@ -54,11 +48,11 @@ export default function AppDialog({
   extraActions,
   animationKey,
 }: AppDialogConfig) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const scale = useRef(new Animated.Value(0.92)).current;
   const opacity = useRef(new Animated.Value(0)).current;
-  const cfg = VARIANTS[variant];
-  const Icon = cfg.icon;
-  const { colors: theme } = useAppTheme();
+  const Icon = ICONS[variant];
 
   useEffect(() => {
     if (!visible) return;
@@ -77,7 +71,7 @@ export default function AppDialog({
       <Pressable style={styles.overlay} onPress={close}>
         <Animated.View style={[styles.cardWrap, { opacity, transform: [{ scale }] }]}>
           <Pressable
-            style={[styles.card, { backgroundColor: theme.modalBg, borderColor: theme.modalBorder }]}
+            style={styles.card}
             onPress={(e) => e.stopPropagation()}
           >
             <TouchableOpacity
@@ -87,17 +81,17 @@ export default function AppDialog({
               accessibilityRole="button"
               accessibilityLabel={strings.a11y.closeDialog}
             >
-              <X size={18} color={theme.textGray} />
+              <X size={18} color={colors.textGray} />
             </TouchableOpacity>
-            <LinearGradient colors={[...cfg.colors]} style={styles.iconWrap}>
-              <Icon size={28} color="#fff" />
-            </LinearGradient>
-            <Text style={[styles.title, { color: theme.modalText }]}>{title}</Text>
-            <Text style={[styles.message, { color: theme.textGray }]}>{message}</Text>
+            <View style={styles.iconWrap}>
+              <Icon size={26} color={variant === 'success' ? colors.emerald600 : colors.accent} />
+            </View>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.message}>{message}</Text>
             {extraActions?.map((a) => (
               <TouchableOpacity
                 key={a.label}
-                style={[styles.extraBtn, { backgroundColor: theme.modalBg }, a.destructive && styles.extraBtnDanger]}
+                style={[styles.extraBtn, a.destructive && styles.extraBtnDanger]}
                 onPress={a.onPress}
                 accessibilityRole="button"
               >
@@ -107,7 +101,7 @@ export default function AppDialog({
             <View style={styles.actions}>
               {cancelLabel ? (
                 <TouchableOpacity
-                  style={[styles.cancelBtn, { backgroundColor: theme.modalBg }]}
+                  style={styles.cancelBtn}
                   onPress={close}
                   accessibilityRole="button"
                 >
@@ -137,22 +131,22 @@ export default function AppDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   overlay: {
-    flex: 1, backgroundColor: 'rgba(15,23,42,0.55)',
+    flex: 1, backgroundColor: 'rgba(5,8,14,0.6)',
     alignItems: 'center', justifyContent: 'center', padding: spacing.xl,
   },
   cardWrap: { width: '100%', maxWidth: 340 },
   card: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl,
-    alignItems: 'center', borderWidth: 1, borderColor: colors.rose200,
+    backgroundColor: colors.modalBg, borderRadius: radius.xl, padding: spacing.xl,
+    alignItems: 'center', borderWidth: 1, borderColor: colors.modalBorder,
   },
   closeBtn: { position: 'absolute', top: spacing.md, right: spacing.md, zIndex: 2 },
   iconWrap: {
-    width: 64, height: 64, borderRadius: 20,
+    width: 56, height: 56, borderRadius: 28, backgroundColor: colors.mutedBg,
     alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md,
   },
-  title: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.textDark, textAlign: 'center' },
+  title: { fontSize: fontSizes.lg, fontWeight: '800', color: colors.modalText, textAlign: 'center' },
   message: {
     fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center',
     lineHeight: 21, marginTop: spacing.sm, marginBottom: spacing.lg,
@@ -160,17 +154,17 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm, width: '100%' },
   cancelBtn: {
     flex: 1, height: 52, borderRadius: radius.full,
-    borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card,
+    borderWidth: 1.5, borderColor: colors.modalBorder, backgroundColor: colors.modalBg,
     alignItems: 'center', justifyContent: 'center',
   },
-  cancelText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
+  cancelText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.modalText },
   extraBtn: {
     width: '100%', height: 48, borderRadius: radius.full, marginBottom: spacing.sm,
-    borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card,
+    borderWidth: 1.5, borderColor: colors.modalBorder, backgroundColor: colors.modalBg,
     alignItems: 'center', justifyContent: 'center',
   },
-  extraBtnDanger: { borderColor: '#e11d48' },
-  dangerText: { color: '#e11d48' },
+  extraBtnDanger: { borderColor: colors.dangerBorder },
+  dangerText: { color: colors.dangerText },
   dangerBtn: {
     height: 52, borderRadius: radius.full, backgroundColor: '#e11d48',
     alignItems: 'center', justifyContent: 'center',
@@ -178,7 +172,7 @@ const styles = StyleSheet.create({
   dangerBtnText: { fontSize: fontSizes.sm, fontWeight: '800', color: '#fff' },
   confirmHalf: { flex: 1 },
   confirmFull: { width: '100%' },
-});
+}));
 
 /** How a screen passes its dialog to the parts it is made of. */
 export type ShowDialog = (title: string, message: string, variant?: AppDialogConfig['variant']) => void;

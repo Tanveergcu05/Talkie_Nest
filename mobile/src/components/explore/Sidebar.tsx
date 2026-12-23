@@ -1,6 +1,5 @@
 import React, { useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronRight, LogOut, Moon, Sun, X, type LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../ui/AppText';
@@ -8,6 +7,7 @@ import { useAppTheme } from '../../context/ThemeContext';
 import { strings } from '../../i18n/strings';
 import { spacing } from '../../theme';
 import type { UserProfile } from '../../types';
+import { GradientAvatar } from '../ui/GradientAvatar';
 import { mediaUrl } from '../../utils/mediaUrl';
 import { createStyles, SIDEBAR_WIDTH } from './styles';
 
@@ -124,26 +124,24 @@ export default function Sidebar({
             accessibilityRole="button"
             accessibilityLabel="View profile"
           >
-            <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.sidebarHero}>
+            <View style={styles.sidebarHero}>
               {avatarUri ? (
                 <Image source={{ uri: mediaUrl(avatarUri) }} style={styles.sidebarAvatarImg} />
               ) : (
-                <View style={styles.sidebarAvatar}>
-                  <Text style={styles.sidebarAvatarText}>{(userProfile.fullName.trim().charAt(0) || '?').toUpperCase()}</Text>
-                </View>
+                <GradientAvatar id={userProfile.id || displayId} name={userProfile.fullName} size={48} />
               )}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.sidebarName} numberOfLines={1}>{userProfile.fullName}</Text>
                 <Text style={styles.sidebarId} numberOfLines={1}>@{displayId}</Text>
               </View>
-              <ChevronRight size={18} color={colors.white} />
-            </LinearGradient>
+              <ChevronRight size={18} color={colors.textLight} />
+            </View>
           </TouchableOpacity>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.sidebarScroll}>
             {items.map((item) => (
               <TouchableOpacity key={item.label} style={styles.sidebarItem} onPress={item.onPress} activeOpacity={0.7}>
                 <View style={styles.sidebarIconWrap}>
-                  <item.icon size={18} color={colors.primary} />
+                  <item.icon size={18} color={colors.textDark} />
                 </View>
                 <Text style={styles.sidebarItemText}>{item.label}</Text>
                 {'value' in item && item.value ? (
@@ -155,8 +153,8 @@ export default function Sidebar({
               <View style={styles.sidebarItem}>
                 <View style={styles.sidebarIconWrap}>
                   {mode === 'dark'
-                    ? <Moon size={18} color={colors.primary} />
-                    : <Sun size={18} color={colors.primary} />}
+                    ? <Moon size={18} color={colors.textDark} />
+                    : <Sun size={18} color={colors.textDark} />}
                 </View>
                 <Text style={styles.sidebarItemText}>Theme</Text>
               </View>
@@ -166,7 +164,7 @@ export default function Sidebar({
                   onPress={() => setMode('light')}
                   activeOpacity={0.85}
                 >
-                  <Sun size={14} color={mode === 'light' ? colors.white : colors.textGray} />
+                  <Sun size={14} color={mode === 'light' ? colors.exploreBg : colors.textGray} />
                   <Text style={[styles.themeToggleText, mode === 'light' && styles.themeToggleTextActive]}>Light</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -174,7 +172,7 @@ export default function Sidebar({
                   onPress={() => setMode('dark')}
                   activeOpacity={0.85}
                 >
-                  <Moon size={14} color={mode === 'dark' ? colors.white : colors.textGray} />
+                  <Moon size={14} color={mode === 'dark' ? colors.exploreBg : colors.textGray} />
                   <Text style={[styles.themeToggleText, mode === 'dark' && styles.themeToggleTextActive]}>Dark</Text>
                 </TouchableOpacity>
               </View>
@@ -185,7 +183,7 @@ export default function Sidebar({
             onPress={() => { onLogout(); close(); }}
             activeOpacity={0.7}
           >
-            <View style={[styles.sidebarIconWrap, { backgroundColor: mode === 'dark' ? '#2a1518' : '#fef2f2' }]}>
+            <View style={[styles.sidebarIconWrap, { backgroundColor: colors.dangerBg }]}>
               <LogOut size={18} color={colors.red500} />
             </View>
             <Text style={[styles.sidebarItemText, { color: colors.red500 }]}>Logout</Text>

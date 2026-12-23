@@ -1,14 +1,12 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { TouchableOpacity, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Sparkles } from 'lucide-react-native';
+import { View } from 'react-native';
 import { Text, TextInput } from '../ui/AppText';
 import type { ShowDialog } from '../ui/AppDialog';
 import { GradientAvatar } from '../ui/GradientAvatar';
 import { useAppTheme } from '../../context/ThemeContext';
 import { genderLabel } from '../../i18n/strings';
 import { ID_SEARCH_COST, lookupTalkieId, type LookupUserResult } from '../../services/matchApi';
-import { BUTTON_GRADIENT } from '../../theme/buttons';
+import GradientButton from '../ui/GradientButton';
 import { toUserMessage } from '../../utils/userFacingError';
 import { createStyles } from './styles';
 
@@ -96,24 +94,12 @@ export default function TalkieIdSearch({
         returnKeyType="search"
         onSubmitEditing={() => { void handleTalkieSearch(); }}
       />
-      <TouchableOpacity
+      <GradientButton
+        label={talkieSearching ? 'Searching…' : `Search for ${ID_SEARCH_COST} coins`}
+        variant="outline"
         onPress={() => { void handleTalkieSearch(); }}
         disabled={talkieSearching}
-        activeOpacity={0.85}
-        style={talkieSearching ? styles.userSearchPayBtnDisabled : undefined}
-      >
-        <LinearGradient
-          colors={[...BUTTON_GRADIENT]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.userSearchPayBtn}
-        >
-          <Sparkles size={16} color="#fff" />
-          <Text style={styles.userSearchPayBtnText}>
-            {talkieSearching ? 'Searching…' : `Search for ${ID_SEARCH_COST} coins`}
-          </Text>
-        </LinearGradient>
-      </TouchableOpacity>
+      />
       {!!talkieSearchError && (
         <Text style={styles.userSearchError}>{talkieSearchError}</Text>
       )}
@@ -139,23 +125,12 @@ export default function TalkieIdSearch({
               {talkieResult.online ? 'Online' : 'Offline'}
             </Text>
           </View>
-          <TouchableOpacity
+          <GradientButton
+            label={openingLookup ? '…' : 'Chat'}
+            size="sm"
             onPress={() => { void handleOpenLookupChat(); }}
             disabled={openingLookup || !onOpenPeerChat}
-            activeOpacity={0.9}
-            style={(openingLookup || !onOpenPeerChat) ? { opacity: 0.5 } : undefined}
-          >
-            <LinearGradient
-              colors={[...BUTTON_GRADIENT]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.userSearchChatBtn}
-            >
-              <Text style={styles.userSearchChatBtnText}>
-                {openingLookup ? '…' : 'Chat'}
-              </Text>
-            </LinearGradient>
-          </TouchableOpacity>
+          />
         </View>
       ) : null}
     </View>

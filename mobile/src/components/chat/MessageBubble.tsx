@@ -72,7 +72,7 @@ function MessageMeta({
     <View style={styles.metaRow}>
       <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
       {message.status === 'seen'
-        ? <CheckCheck size={13} color={colors.primary} />
+        ? <CheckCheck size={14} color={theme.titleText} />
         : <Check size={13} color={theme.mutedText} />}
     </View>
   );
@@ -128,7 +128,7 @@ function MessageBubble({
   if (message.sender === 'system') {
     return (
       <View style={styles.systemWrap}>
-        <Text style={styles.systemText}>
+        <Text style={[styles.systemText, { color: theme.mutedText, backgroundColor: theme.peerBubble }]}>
           {message.text}
         </Text>
       </View>
@@ -162,7 +162,7 @@ function MessageBubble({
             ) : (
               <View style={[styles.audioBubble, styles.peerAudioBubble, { backgroundColor: theme.peerBubble, borderColor: theme.border }]}>
                 <View style={styles.audioFallback}>
-                  <Volume2 size={16} color={colors.primary} />
+                  <Volume2 size={16} color={colors.accent} />
                   <Text style={styles.audioFallbackTextPeer}>Audio message</Text>
                 </View>
               </View>
@@ -206,9 +206,9 @@ function MessageBubble({
       >
         <View style={[styles.viewOnceCard, { backgroundColor: theme.peerBubble, borderColor: theme.border }, opened && styles.viewOnceOpened]}>
           {isVideo ? (
-            <Play size={40} color={colors.primary} fill={!opened ? colors.primary : 'transparent'} />
+            <Play size={40} color={theme.titleText} fill={!opened ? theme.titleText : 'transparent'} />
           ) : (
-            <Heart size={48} color={colors.primary} fill={!opened ? colors.primary : 'transparent'} />
+            <Heart size={48} color={theme.titleText} fill={!opened ? theme.titleText : 'transparent'} />
           )}
           <Text style={styles.viewOnceLabel}>
             {opened ? 'OPENED ✓' : isVideo ? 'VIEW ONCE VIDEO' : 'VIEW ONCE'}
@@ -227,7 +227,7 @@ function MessageBubble({
   if (text.startsWith('[AUDIO]')) {
     content = (
       <View style={styles.specialRow}>
-        <Volume2 size={16} color={specialOnLightPeer ? colors.primary : colors.onGradientAccent} />
+        <Volume2 size={16} color={specialOnLightPeer ? colors.accent : colors.onGradientAccent} />
         <View>
           <Text style={[styles.specialLabel, specialOnLightPeer && styles.specialLabelLight]}>AUDIO</Text>
           <Text style={[styles.specialBody, specialOnLightPeer && styles.specialBodyLight]}>
@@ -239,11 +239,11 @@ function MessageBubble({
   } else if (text.startsWith('[LOCATION]')) {
     content = (
       <View style={styles.specialRow}>
-        <MapPin size={16} color={specialOnLightPeer ? colors.primary : colors.cyan300} />
+        <MapPin size={16} color={specialOnLightPeer ? colors.accent : colors.cyan300} />
         <View>
           <Text style={[
             styles.specialLabel,
-            { color: specialOnLightPeer ? colors.primary : colors.cyan300 },
+            { color: specialOnLightPeer ? colors.accent : colors.cyan300 },
           ]}>
             ENCRYPTED NODE MAP
           </Text>
@@ -303,18 +303,16 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   selected: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   systemWrap: { alignItems: 'center', marginVertical: 8 },
   systemText: {
-    fontSize: fontSizes.xs,
-    paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999,
-    borderWidth: 1, fontWeight: '700',
-    color: colors.successText, backgroundColor: colors.successBg, borderColor: colors.successBorder,
+    fontSize: fontSizes.xs, lineHeight: 17, textAlign: 'center',
+    paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, overflow: 'hidden',
   },
-  userBubble: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopRightRadius: 4 },
+  userBubble: { paddingHorizontal: 16, paddingVertical: 11, borderRadius: 20, borderBottomRightRadius: 6 },
   peerBubble: {
-    paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderTopLeftRadius: 4,
+    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderBottomLeftRadius: 6,
     borderWidth: 1,
   },
-  userText: { color: colors.white, fontSize: fontSizes.sm, lineHeight: 20 },
-  peerText: { fontSize: fontSizes.sm, lineHeight: 20 },
+  userText: { color: colors.white, fontSize: fontSizes.md, lineHeight: 22 },
+  peerText: { fontSize: fontSizes.md, lineHeight: 22 },
   timestamp: { fontSize: fontSizes.xs, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
   failedHint: { fontSize: fontSizes.xs, color: colors.red500, fontWeight: '600' },
@@ -327,12 +325,12 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     backgroundColor: 'rgba(0,0,0,0.12)',
   },
   replyQuotePeer: {
-    borderLeftColor: colors.primary,
-    backgroundColor: colors.rose50,
+    borderLeftColor: colors.textLight,
+    backgroundColor: 'rgba(127,127,127,0.14)',
   },
   replyQuoteName: { fontSize: fontSizes.xs, fontWeight: '800' },
-  replyQuoteNameUser: { color: colors.onGradientAccent },
-  replyQuoteNamePeer: { color: colors.primary },
+  replyQuoteNameUser: { color: colors.white },
+  replyQuoteNamePeer: { color: colors.textDark },
   replyQuoteText: { fontSize: fontSizes.xs, marginTop: 1 },
   replyQuoteTextUser: { color: 'rgba(255,255,255,0.9)' },
   replyQuoteTextPeer: { color: colors.textGray },
@@ -359,11 +357,11 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     paddingLeft: 3,
   },
   audioBubble: {
-    paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderTopRightRadius: 4,
+    paddingHorizontal: 14, paddingVertical: 12, borderRadius: 20, borderBottomRightRadius: 6,
     minWidth: 140,
   },
   peerAudioBubble: {
-    borderTopRightRadius: 16, borderTopLeftRadius: 4, borderWidth: 1,
+    borderBottomRightRadius: 20, borderBottomLeftRadius: 6, borderWidth: 1,
   },
   audioFallback: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   audioFallbackTextUser: { color: colors.white, fontSize: fontSizes.sm, fontWeight: '700' },
@@ -384,7 +382,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   viewOnceLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.textGray, letterSpacing: 1 },
   specialRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   specialLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.onGradientAccent },
-  specialLabelLight: { color: colors.primary },
+  specialLabelLight: { color: colors.accent },
   specialBody: { fontSize: fontSizes.xs, color: colors.white },
   specialBodyLight: { color: colors.textDark },
   giftLabel: { fontSize: fontSizes.xs, fontWeight: '700', color: colors.onGradientGold },

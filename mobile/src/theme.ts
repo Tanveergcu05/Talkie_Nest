@@ -2,7 +2,10 @@ export type AppColorPalette = {
   primary: string;
   primaryDark: string;
   primaryLight: string;
+  /** Rose for words and small icons: readable on cards, unlike `primary`. */
   accent: string;
+  /** Text and icons on a `primary` fill. */
+  onPrimary: string;
   textDark: string;
   textGray: string;
   textLight: string;
@@ -54,6 +57,10 @@ export type AppColorPalette = {
   successBg: string;
   successBorder: string;
   successText: string;
+  /** Errors and destructive rows */
+  dangerBg: string;
+  dangerBorder: string;
+  dangerText: string;
   /** Always-dark backdrop for full-screen media */
   mediaBackdrop: string;
   /** AI badge / game accent */
@@ -63,116 +70,130 @@ export type AppColorPalette = {
   /** Accents drawn on top of the rose gradient bubble (same in both modes) */
   onGradientAccent: string;
   onGradientGold: string;
+  /** Kept for VIP only. Do not use it for coins, stars or decoration. */
+  gold: string;
 };
 
+/**
+ * Rose is for the one main button of a screen. Everything around it is neutral, which is why the
+ * `rose50/100/200` fills and borders (older names) are neutral too.
+ */
 export const lightColors: AppColorPalette = {
   primary: '#ff4c62',
-  primaryDark: '#ff4260',
-  primaryLight: '#ff6050',
-  /** Same as primary so outline/accent CTAs match filled capsules. */
-  accent: '#ff4c62',
-  textDark: '#111827',
-  textGray: '#4b5563',
+  primaryDark: '#ff4c62',
+  primaryLight: '#ff4c62',
+  accent: '#c92a45',
+  onPrimary: '#22060b',
+  textDark: '#16181d',
+  textGray: '#50555f',
   /** >= 4.5:1 on white, rose and grey light surfaces (report P2-14). */
-  textLight: '#636b78',
+  textLight: '#646a75',
   white: '#ffffff',
   card: '#ffffff',
-  border: '#f3f4f6',
-  mutedBg: '#f3f4f6',
-  welcomeBgTop: '#fffaf9',
-  welcomeBgMid: '#fff5f4',
-  welcomeBgBottom: '#ffeceb',
-  authBgTop: '#fff7f5',
-  authBgMid: '#fff0ed',
-  authBgBottom: '#ffe5e0',
-  exploreBg: '#fcf9f9',
+  border: '#ebe8e4',
+  mutedBg: '#f3f1ee',
+  welcomeBgTop: '#faf9f7',
+  welcomeBgMid: '#faf9f7',
+  welcomeBgBottom: '#f3f1ee',
+  authBgTop: '#faf9f7',
+  authBgMid: '#faf9f7',
+  authBgBottom: '#f5f3f0',
+  exploreBg: '#faf9f7',
   emerald400: '#34d399',
-  emerald600: '#059669',
-  chatBg: '#fcf9f9',
+  emerald600: '#047857',
+  chatBg: '#faf9f7',
   chatHeader: '#ffffff',
-  chatBorder: '#f3f4f6',
+  chatBorder: '#ebe8e4',
   chatBubblePeer: '#ffffff',
   chatInputBg: '#ffffff',
   darkCard: '#121926',
-  rose50: '#fff1f2',
-  rose100: '#ffe4e6',
-  rose200: '#ffd5d2',
-  orange400: '#fb923c',
-  yellow400: '#fbbf24',
+  rose50: '#f3f1ee',
+  rose100: '#ece9e5',
+  rose200: '#dedad4',
+  orange400: '#50555f',
+  yellow400: '#50555f',
   red400: '#f87171',
   red500: '#ef4444',
   purple300: '#c4b5fd',
   cyan300: '#67e8f9',
   modalBg: '#ffffff',
-  modalBorder: '#ffd5d2',
-  modalText: '#111827',
-  inputBg: '#f9fafb',
-  inputBorder: '#e5e7eb',
-  overlay: 'rgba(15,23,42,0.55)',
+  modalBorder: '#ebe8e4',
+  modalText: '#16181d',
+  inputBg: '#f7f5f2',
+  inputBorder: '#dedad4',
+  overlay: 'rgba(11,15,23,0.55)',
   primarySoft: 'rgba(255,76,98,0.10)',
   successBg: '#f0fdf4',
   successBorder: '#bbf7d0',
-  successText: '#059669',
+  successText: '#047857',
+  dangerBg: '#fef2f2',
+  dangerBorder: '#fecaca',
+  dangerText: '#b91c1c',
   mediaBackdrop: '#000000',
   violet600: '#7c3aed',
   goldText: '#a16207',
   onGradientAccent: '#fde68a',
   onGradientGold: '#fef08a',
+  gold: '#8a6420',
 };
 
 export const darkColors: AppColorPalette = {
   primary: '#ff4c62',
-  primaryDark: '#ff4260',
-  primaryLight: '#ff6050',
-  /** Same as primary so outline/accent CTAs match filled capsules. */
-  accent: '#ff4c62',
-  textDark: '#f3f4f6',
-  textGray: '#9ca3af',
+  primaryDark: '#ff4c62',
+  primaryLight: '#ff4c62',
+  accent: '#ff8494',
+  onPrimary: '#22060b',
+  textDark: '#f5f1e8',
+  textGray: '#a9b2c0',
   /** >= 4.5:1 on dark cards, inputs and modals (report P2-14). */
-  textLight: '#8b93a1',
+  textLight: '#8f99a9',
   white: '#ffffff',
-  card: '#111722',
-  border: '#1b2536',
-  mutedBg: '#1a2333',
+  card: '#151c29',
+  border: '#222c3d',
+  mutedBg: '#1b2433',
   welcomeBgTop: '#0b0f17',
-  welcomeBgMid: '#0f141f',
-  welcomeBgBottom: '#121826',
+  welcomeBgMid: '#0b0f17',
+  welcomeBgBottom: '#0f1520',
   authBgTop: '#0b0f17',
-  authBgMid: '#0f141f',
-  authBgBottom: '#121826',
+  authBgMid: '#0b0f17',
+  authBgBottom: '#0f1520',
   exploreBg: '#0b0f17',
   emerald400: '#34d399',
   emerald600: '#34d399',
   chatBg: '#0b0f17',
-  chatHeader: '#111722',
-  chatBorder: '#1b2536',
-  chatBubblePeer: '#18202d',
-  chatInputBg: '#1a2333',
-  darkCard: '#18202d',
-  rose50: '#1a1520',
-  rose100: '#241820',
-  rose200: '#3a2430',
-  orange400: '#fb923c',
-  yellow400: '#fbbf24',
+  chatHeader: '#0f1520',
+  chatBorder: '#222c3d',
+  chatBubblePeer: '#1b2433',
+  chatInputBg: '#1b2433',
+  darkCard: '#151c29',
+  rose50: '#1b2433',
+  rose100: '#222c3d',
+  rose200: '#2c384c',
+  orange400: '#a9b2c0',
+  yellow400: '#a9b2c0',
   red400: '#f87171',
   red500: '#ef4444',
   purple300: '#c4b5fd',
   cyan300: '#67e8f9',
-  modalBg: '#18202d',
-  modalBorder: '#26344d',
-  modalText: '#f3f4f6',
-  inputBg: '#1a2333',
-  inputBorder: '#374151',
+  modalBg: '#151c29',
+  modalBorder: '#2c384c',
+  modalText: '#f5f1e8',
+  inputBg: '#1b2433',
+  inputBorder: '#2c384c',
   overlay: 'rgba(0,0,0,0.75)',
-  primarySoft: 'rgba(244,63,94,0.15)',
+  primarySoft: 'rgba(255,76,98,0.14)',
   successBg: 'rgba(6,78,59,0.35)',
   successBorder: 'rgba(52,211,153,0.35)',
   successText: '#6ee7b7',
+  dangerBg: 'rgba(239,68,68,0.12)',
+  dangerBorder: 'rgba(248,113,113,0.35)',
+  dangerText: '#fca5a5',
   mediaBackdrop: '#000000',
   violet600: '#8b5cf6',
   goldText: '#fde047',
   onGradientAccent: '#fde68a',
   onGradientGold: '#fef08a',
+  gold: '#e9c37b',
 };
 
 /** Default light palette for modules that still import statically */
@@ -239,22 +260,22 @@ export function tapSlop(size: number): { top: number; bottom: number; left: numb
 
 export const shadows = {
   card: {
-    shadowColor: '#f43f5e',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
-    elevation: 4,
+    shadowColor: '#16181d',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 1,
   },
   button: {
     shadowColor: '#ff4c62',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
 };
 
-/** No shadow — used for cards in dark mode, where the rose glow looks muddy (report P2-16). */
+/** No shadow — used for cards in dark mode, where a shadow is not visible (report P2-16). */
 const noShadow = {
   shadowColor: 'transparent',
   shadowOffset: { width: 0, height: 0 },
@@ -263,7 +284,7 @@ const noShadow = {
   elevation: 0,
 };
 
-/** Rose card shadow in light mode, none in dark mode. */
+/** Soft card shadow in light mode, none in dark mode. */
 export function cardShadow(isDark: boolean) {
   return isDark ? noShadow : shadows.card;
 }

@@ -11,7 +11,7 @@ export async function loadAppThemeMode(): Promise<AppThemeMode> {
   } catch {
     /* ignore */
   }
-  return 'light';
+  return 'dark';
 }
 
 export async function saveAppThemeMode(mode: AppThemeMode): Promise<void> {

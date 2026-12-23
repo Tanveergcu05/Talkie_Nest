@@ -42,12 +42,12 @@ export default function GradientButton({
         accessibilityLabel={a11y}
         style={[
           styles.outline,
-          { height, borderColor: theme.primary, backgroundColor: theme.card },
+          { height, borderColor: theme.rose200, backgroundColor: theme.card },
           disabled && styles.disabled,
           style,
         ]}
       >
-        <Text style={[styles.outlineText, { color: theme.primary }, textStyle]}>{label}</Text>
+        <Text style={[styles.outlineText, { color: theme.textDark }, textStyle]}>{label}</Text>
       </TouchableOpacity>
     );
   }
@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   primaryText: {
-    color: colors.white,
+    color: colors.onPrimary,
     fontWeight: '700',
     fontSize: fontSizes.sm,
     letterSpacing: 0.3,

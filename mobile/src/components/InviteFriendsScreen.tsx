@@ -3,9 +3,8 @@ import {
   ActivityIndicator, KeyboardAvoidingView, ScrollView, Share, StyleSheet, TouchableOpacity, View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Check, Copy, Gift } from 'lucide-react-native';
+import { ArrowLeft, Check, Copy } from 'lucide-react-native';
 import { getInviteUrl, resolveApiBaseUrl } from '../config';
 import { useAppTheme } from '../context/ThemeContext';
 import { strings } from '../i18n/strings';
@@ -108,23 +107,20 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
   return (
     <KeyboardAvoidingView style={styles.root} behavior="padding">
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
-        <LinearGradient
-          colors={[colors.primaryLight, colors.primary]}
-          style={[styles.hero, { paddingTop: insets.top + spacing.lg }]}
-        >
+        <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
           <TouchableOpacity
             onPress={onClose}
-            style={[styles.back, { top: insets.top + spacing.md }]}
-            hitSlop={10}
+            style={styles.back}
             accessibilityRole="button"
             accessibilityLabel={strings.common.goBack}
           >
-            <ArrowLeft size={22} color="#fff" />
+            <ArrowLeft size={22} color={colors.textDark} />
           </TouchableOpacity>
-          <View style={styles.heroIcon}><Gift size={32} color="#fff" /></View>
+        </View>
+        <View style={styles.hero}>
           <Text style={styles.heroTitle}>{info ? t.headline(info.rewards.inviter) : t.title}</Text>
           {info ? <Text style={styles.heroSub}>{t.subline(info.rewards.friend)}</Text> : null}
-        </LinearGradient>
+        </View>
 
         {!info ? (
           <View style={styles.loading}>
@@ -133,7 +129,7 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
                 <Text style={styles.body}>{loadError}</Text>
                 <GradientButton label={t.retry} size="sm" onPress={() => { void load(); }} style={styles.retry} />
               </>
-            ) : <ActivityIndicator color={colors.primary} />}
+            ) : <ActivityIndicator color={colors.accent} />}
           </View>
         ) : (
           <View style={styles.content}>
@@ -147,7 +143,7 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
                   accessibilityRole="button"
                   accessibilityLabel={copied ? t.copied : t.copy}
                 >
-                  {copied ? <Check size={16} color={colors.primary} /> : <Copy size={16} color={colors.primary} />}
+                  {copied ? <Check size={16} color={colors.textDark} /> : <Copy size={16} color={colors.textDark} />}
                   <Text style={styles.copyText}>{copied ? t.copied : t.copy}</Text>
                 </TouchableOpacity>
               </View>
@@ -217,6 +213,7 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
                         <GradientButton
                           label={t.useCode}
                           size="sm"
+                          variant="outline"
                           onPress={() => { void submitCode(); }}
                           disabled={busy || !friendCode.trim()}
                         />
@@ -251,23 +248,19 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
 
 const createStyles = (colors: AppColorPalette) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.exploreBg },
-  hero: {
-    alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl,
-    borderBottomLeftRadius: 28, borderBottomRightRadius: 28,
+  header: { paddingHorizontal: spacing.sm },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  hero: { alignItems: 'center', paddingHorizontal: spacing.xl, paddingBottom: spacing.sm },
+  heroTitle: {
+    fontSize: fontSizes.xxl, lineHeight: 38, fontWeight: '800', letterSpacing: -0.6,
+    color: colors.textDark, textAlign: 'center',
   },
-  back: { position: 'absolute', left: spacing.lg, padding: 6, zIndex: 2 },
-  heroIcon: {
-    width: 64, height: 64, borderRadius: 20, marginBottom: spacing.md,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
-  },
-  heroTitle: { fontSize: fontSizes.xl, fontWeight: '800', color: '#fff', textAlign: 'center' },
-  heroSub: { fontSize: fontSizes.sm, color: '#fff', marginTop: 4, textAlign: 'center' },
+  heroSub: { fontSize: fontSizes.md, lineHeight: 23, color: colors.textGray, marginTop: spacing.sm, textAlign: 'center' },
   loading: { padding: spacing.xxl, alignItems: 'center' },
   retry: { marginTop: spacing.lg, alignSelf: 'center', paddingHorizontal: spacing.lg },
   content: { padding: spacing.lg, gap: spacing.md },
   card: {
     backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg,
-    borderWidth: 1, borderColor: colors.border,
   },
   label: { fontSize: fontSizes.xs, color: colors.textGray, textAlign: 'center' },
   codeRow: {
@@ -276,7 +269,7 @@ const createStyles = (colors: AppColorPalette) => StyleSheet.create({
   },
   code: { fontSize: fontSizes.xxl, fontWeight: '800', letterSpacing: 3, color: colors.textDark },
   copy: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.sm },
-  copyText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
+  copyText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
   totals: { flexDirection: 'row' },
   total: { flex: 1, alignItems: 'center' },
   totalValue: { fontSize: fontSizes.xl, fontWeight: '800', color: colors.textDark },
@@ -285,18 +278,18 @@ const createStyles = (colors: AppColorPalette) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   nextRow: { marginTop: spacing.lg },
   rowTitle: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
-  coins: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.primary },
-  track: { height: 8, borderRadius: 4, marginVertical: 6, backgroundColor: colors.rose200, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  coins: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
+  track: { height: 6, borderRadius: 3, marginVertical: 6, backgroundColor: colors.rose200, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: colors.textDark },
   small: { fontSize: fontSizes.xs, color: colors.textGray },
   body: { fontSize: fontSizes.sm, color: colors.textGray, lineHeight: 20 },
   grow: { flex: 1 },
   step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   stepNumber: {
-    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary,
+    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.mutedBg,
     alignItems: 'center', justifyContent: 'center',
   },
-  stepNumberText: { fontSize: fontSizes.sm, fontWeight: '800', color: '#fff' },
+  stepNumberText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
   useRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
   input: {
     flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderColor: colors.rose200, borderRadius: radius.md,

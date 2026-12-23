@@ -23,7 +23,7 @@ import SearchingScreen from './components/SearchingScreen';
 // when opening saved chats (separate Metro chunk request timed out / reverse dropped).
 import ChatScreen from './components/ChatScreen';
 import MatchCelebration from './components/ui/MatchCelebration';
-import { colors, spacing, radius, fontSizes } from './theme';
+import { themedStyles, type AppColorPalette, spacing, radius, fontSizes } from './theme';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { fetchIsOnline, NetworkProvider, subscribeNetwork } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
@@ -89,6 +89,7 @@ export default function TalkieNestApp() {
 
 function TalkieNestAppInner() {
   const { colors, isDark } = useAppTheme();
+  const inviteStyles = createInviteStyles(colors);
   const [bootReady, setBootReady] = useState(false);
   const [forceUpdate, setForceUpdate] = useState<ForceUpdateInfo | null>(null);
   const [credentialsSave, setCredentialsSave] = useState<{
@@ -105,7 +106,7 @@ function TalkieNestAppInner() {
   const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
   const [chatSessionLocked, setChatSessionLocked] = useState(false);
   const [inviteVisible, setInviteVisible] = useState(false);
-  /** Peer name while the ~600 ms match celebration plays (report P2-15). */
+  /** Peer name while the short match celebration plays (report P2-15). */
   const [celebrateName, setCelebrateName] = useState<string | null>(null);
   // Leaving the chat early cancels a pending celebration so it never replays on a resumed chat.
   useEffect(() => {
@@ -1064,7 +1065,12 @@ function TalkieNestAppInner() {
           />
         )}
         {currentScreen === AppScreen.CHAT && celebrateName !== null && (
-          <MatchCelebration name={celebrateName} onDone={() => setCelebrateName(null)} />
+          <MatchCelebration
+            name={celebrateName}
+            me={{ id: userProfile?.id, name: userProfile?.fullName, uri: userProfile?.avatarUri }}
+            peer={{ id: matchedFriend?.id, name: celebrateName, uri: matchedFriend?.avatarUri }}
+            onDone={() => setCelebrateName(null)}
+          />
         )}
 
         <CredentialsSaveModal
@@ -1080,7 +1086,7 @@ function TalkieNestAppInner() {
           <View style={inviteStyles.overlay}>
             <View style={inviteStyles.card}>
               <View style={inviteStyles.iconWrap}>
-                <MessageCircle size={28} color={colors.primary} />
+                <MessageCircle size={28} color={colors.accent} />
               </View>
               <Text style={inviteStyles.title}>Start a chat?</Text>
               <Text style={inviteStyles.sub}>{inviteMessage}</Text>
@@ -1096,9 +1102,7 @@ function TalkieNestAppInner() {
   );
 }
 
-const styles = StyleSheet.create({});
-
-const inviteStyles = StyleSheet.create({
+const createInviteStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.5)',
@@ -1109,7 +1113,7 @@ const inviteStyles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: colors.white,
+    backgroundColor: colors.modalBg,
     borderRadius: radius.xl,
     padding: spacing.xl,
     alignItems: 'center',
@@ -1127,4 +1131,4 @@ const inviteStyles = StyleSheet.create({
   sub: { fontSize: fontSizes.sm, color: colors.textGray, textAlign: 'center', lineHeight: 20 },
   later: { paddingVertical: spacing.sm },
   laterText: { color: colors.textGray, fontWeight: '600', fontSize: fontSizes.sm },
-});
+}));

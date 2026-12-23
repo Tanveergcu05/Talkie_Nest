@@ -8,6 +8,7 @@ import {
   Modal, Image,
   BackHandler, KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Text, TextInput } from './ui/AppText';
 import { strings, genderLabel } from '../i18n/strings';
@@ -17,11 +18,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
 
-import { LinearGradient } from 'expo-linear-gradient';
-
 import {
   Menu, Compass, User, MessageSquare, X, ShieldCheck, Sparkles, HelpCircle,
-  Settings, Star, Info, Share2, Edit3, Lock, EyeOff, VenetianMask,
+  Settings, Star, Coins, Info, Share2, Edit3, EyeOff, ChevronRight,
 } from 'lucide-react-native';
 
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
@@ -33,6 +32,8 @@ import { useAppTheme } from '../context/ThemeContext';
 import { getGenderSuffix } from '../utils/matchUtils';
 
 import GradientButton from './ui/GradientButton';
+import SecondsRing from './ui/SecondsRing';
+import { GradientAvatar } from './ui/GradientAvatar';
 import ExploreBannerAd from './ui/ExploreBannerAd';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestScrollBox from './ui/InterestScrollBox';
@@ -110,6 +111,9 @@ export default function ExploreScreen({
 }: Props) {
 
   const insets = useSafeAreaInsets();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  // The dial gives way first on small phones, so the main button stays on the screen.
+  const ringSize = Math.round(Math.min(236, screenWidth * 0.6, screenHeight * 0.28));
   const { colors, isDark } = useAppTheme();
   const cardShadowStyle = cardShadow(isDark);
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -780,7 +784,7 @@ export default function ExploreScreen({
                 : `Coins balance ${coins.toLocaleString()}. Claim your welcome bonus`
             }
           >
-            <View style={styles.coinDot} />
+            <Coins size={14} color={colors.textGray} />
             <Text style={styles.coinText}>{coins.toLocaleString()}</Text>
             {!welcomeBonusClaimed ? (
               <Text style={styles.upgradeHint}>Claim bonus</Text>
@@ -811,7 +815,7 @@ export default function ExploreScreen({
                 showDialog={showDialog}
               />
               <ChatRequestsList onAccepted={(peerId) => onOpenPeerChat?.(peerId)} />
-              <Text style={[styles.sectionTitle, { marginTop: spacing.sm }]}>Recent Chats</Text>
+              <Text style={[styles.sectionTitle, { marginTop: spacing.sm, marginBottom: spacing.md }]}>Recent chats</Text>
             </View>
           )}
           ListEmptyComponent={!chatsLoaded ? <ChatListSkeleton /> : (
@@ -841,86 +845,74 @@ export default function ExploreScreen({
       ) : (
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
         {activeTab === 'explore' && (
-          <View style={styles.section}>
-            <View style={styles.statsRow}>
+          <View style={styles.home}>
+            <View style={styles.homeHero}>
+              <SecondsRing size={ringSize} color={colors.primary} trackColor={colors.rose200} lit={90}>
+                <Text style={styles.ringNumber} maxFontSizeMultiplier={1}>90</Text>
+                <Text style={styles.ringUnit} maxFontSizeMultiplier={1}>{strings.home.seconds}</Text>
+              </SecondsRing>
+              <Text style={styles.homeTitle}>{strings.home.title}</Text>
+              <Text style={styles.homeSub}>{strings.home.subtitle}</Text>
+            </View>
+            <GradientButton
+              label={strings.home.start}
+              onPress={onStartSearching}
+              style={styles.searchBtn}
+              textStyle={styles.searchBtnText}
+              accessibilityLabel="Start Searching"
+            />
+            <View style={styles.homeFacts}>
+              {typeof onlineCount === 'number' ? (
+                <View style={styles.homeFact}>
+                  <View style={styles.onlineDot} />
+                  <Text style={styles.homeFactText}>{strings.home.online(onlineCount)}</Text>
+                </View>
+              ) : null}
+              <View style={styles.homeFact}>
+                <EyeOff size={14} color={colors.textLight} />
+                <Text style={styles.homeFactText}>{strings.home.private}</Text>
+              </View>
+            </View>
+            <View style={styles.rowCard}>
               <TouchableOpacity
-                style={[styles.statChip, dailyStatus && !dailyStatus.claimedToday && styles.statChipClaim]}
+                style={styles.row}
                 onPress={openStreakInfo}
-                activeOpacity={0.85}
+                activeOpacity={0.7}
                 disabled={claimingDaily}
                 accessibilityRole="button"
                 accessibilityLabel={
                   dailyStatus && !dailyStatus.claimedToday
                     ? `Claim daily reward, ${dailyStatus.nextReward} coins`
-                    : `${streak} day streak`
+                    : strings.home.streak(streak)
                 }
               >
-                <Star size={14} color={colors.orange400} />
-                <Text style={styles.statText}>
+                <Star size={18} color={colors.textGray} />
+                <Text style={styles.rowLabel}>{strings.home.dailyReward}</Text>
+                <Text style={dailyStatus && !dailyStatus.claimedToday ? styles.rowAction : styles.rowValue}>
                   {claimingDaily
-                    ? 'Claiming…'
+                    ? strings.home.claiming
                     : dailyStatus && !dailyStatus.claimedToday
-                      ? `Claim +${dailyStatus.nextReward} coins`
-                      : `${streak} day streak`}
+                      ? strings.home.claim(dailyStatus.nextReward)
+                      : strings.home.streak(streak)}
                 </Text>
               </TouchableOpacity>
-              {typeof onlineCount === 'number' ? (
-                <View style={styles.onlinePill} accessibilityLabel={`${onlineCount} users online`}>
-                  <View style={styles.onlineDot} />
-                  <Text style={styles.onlinePillText}>{onlineCount.toLocaleString()} online</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={styles.sectionTitle}>Find someone to talk</Text>
-            <Text style={styles.sectionSub}>Chat for 90 seconds. Easy, simple, and private.</Text>
-            <View style={[styles.matchCard, cardShadowStyle]}>
-              <View style={styles.cardGlow} />
-              <View style={styles.compassWrap}>
-                <View style={styles.pulseRing} />
-                <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.compassCircle}>
-                  <Compass size={32} color="#fff" />
-                </LinearGradient>
-              </View>
-              <Text style={styles.cardTitle}>Enter the Nest</Text>
-              <GradientButton
-                label="Start Searching"
-                onPress={onStartSearching}
-                style={styles.searchBtn}
-                accessibilityLabel="Start Searching"
-              />
-              <View
-                style={styles.privacyChipRow}
-                accessible
-                accessibilityLabel="Safe and private: chats stay private, your phone number stays hidden, chat anonymously"
+              <View style={styles.rowDivider} />
+              <TouchableOpacity
+                style={styles.row}
+                onPress={openEditProfile}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Edit interests"
               >
-                <View style={styles.privacyChip}>
-                  <Lock size={14} color={colors.emerald600} />
-                  <Text style={styles.privacyChipText} numberOfLines={2}>Private chats</Text>
-                </View>
-                <View style={styles.privacyChip}>
-                  <EyeOff size={14} color={colors.emerald600} />
-                  <Text style={styles.privacyChipText} numberOfLines={2}>Number hidden</Text>
-                </View>
-                <View style={styles.privacyChip}>
-                  <VenetianMask size={14} color={colors.emerald600} />
-                  <Text style={styles.privacyChipText} numberOfLines={2}>Anonymous</Text>
-                </View>
-              </View>
-              <View style={styles.nestInterestRow}>
-                <Text style={styles.nestInterestText} numberOfLines={1}>
+                <Compass size={18} color={colors.textGray} />
+                <Text style={styles.rowLabel}>{strings.home.interests}</Text>
+                <Text style={styles.rowValue} numberOfLines={1}>
                   {editInterests.length > 0
-                    ? `Interests: ${editInterests.slice(0, 2).join(', ')}${editInterests.length > 2 ? ` +${editInterests.length - 2}` : ''}`
-                    : 'No interests selected'}
+                    ? `${editInterests.slice(0, 2).join(', ')}${editInterests.length > 2 ? ` +${editInterests.length - 2}` : ''}`
+                    : strings.home.noInterests}
                 </Text>
-                <TouchableOpacity
-                  onPress={openEditProfile}
-                  hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit interests"
-                >
-                  <Text style={styles.nestInterestEdit}>Edit</Text>
-                </TouchableOpacity>
-              </View>
+                <ChevronRight size={16} color={colors.textLight} />
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -934,100 +926,62 @@ export default function ExploreScreen({
               autoHideMs={3200}
             />
             {profileLoading ? <ProfileSkeleton /> : (<>
-            <View style={[styles.profileHero, cardShadowStyle]}>
-              <LinearGradient
-                colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.profileCover}
-              >
-                <View style={styles.profileHeaderRow}>
-                  <TouchableOpacity
-                    style={styles.profileAvatarWrap}
-                    onPress={openEditProfile}
-                    activeOpacity={0.85}
-                  >
-                    {avatarUri ? (
-                      <Image source={{ uri: mediaUrl(avatarUri) }} style={styles.profileAvatarImg} />
-                    ) : (
-                      <View style={styles.profileAvatar}>
-                        <Text style={styles.profileAvatarText}>{(editName.trim().charAt(0) || '?').toUpperCase()}</Text>
-                      </View>
-                    )}
-                    <View style={styles.editPencilBadge}>
-                      <Edit3 size={13} color={colors.textDark} />
-                    </View>
-                  </TouchableOpacity>
-                  <View style={styles.profileIdentity}>
-                    <View style={styles.nameVerifiedRow}>
-                      <Text style={styles.profileName} numberOfLines={1}>{editName}</Text>
-                      {isVerified && (
-                        <View style={styles.profileVerifiedBadge}>
-                          <ShieldCheck size={12} color="#fff" />
-                          <Text style={styles.profileVerifiedText}>Verified</Text>
-                        </View>
-                      )}
-                      {!isVerified && verificationStatus === 'pending' && (
-                        <View style={styles.profilePendingBadge}>
-                          <Text style={styles.profilePendingText}>Pending</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.profileId} numberOfLines={1}>@{userDisplayId}</Text>
-                  </View>
-                </View>
-              </LinearGradient>
-              <View style={styles.profileBody}>
-              <View style={styles.profileMetaRow}>
-                <View style={styles.metaPill}><Text style={styles.metaPillText}>{strings.common.years(userProfile.age)}</Text></View>
-                <View style={styles.metaPill}><Text style={styles.metaPillText}>{genderLabel(userProfile.gender)}</Text></View>
-                <TouchableOpacity style={[styles.metaPill, styles.streakPill]} onPress={openStreakInfo} activeOpacity={0.85}>
-                  <Star size={10} color={colors.orange400} />
-                  <Text style={styles.metaPillText}>{streak} day streak</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.profileInterestSection}>
-                <Text style={styles.interestBoxLabel}>Your interests</Text>
-                <InterestScrollBox
-                  interests={editInterests}
-                  variant="chips"
-                  emptyLabel="No interests selected"
-                  style={styles.profileInterestBox}
-                />
-              </View>
+            <View style={styles.profileHero}>
               <TouchableOpacity
-                style={styles.editProfileTextBtn}
+                style={styles.profileAvatarWrap}
                 onPress={openEditProfile}
+                activeOpacity={0.85}
                 accessibilityRole="button"
-                accessibilityLabel="Edit profile"
+                accessibilityLabel={strings.profile.edit}
               >
-                <Edit3 size={14} color={colors.primary} />
-                <Text style={styles.editProfileTextBtnLabel}>Edit profile</Text>
-              </TouchableOpacity>
-              <View style={styles.profileActions}>
-                <TouchableOpacity style={styles.profileActionBtn} onPress={() => setShowCoinsScreen(true)}>
-                  <Sparkles size={18} color={colors.primary} />
-                  <Text style={styles.profileActionLabel}>Coins</Text>
-                  <Text style={styles.profileActionValue}>{coins.toLocaleString()}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.profileActionBtn} onPress={() => setActiveTab('chats')}>
-                  <MessageSquare size={18} color={colors.primary} />
-                  <Text style={styles.profileActionLabel}>Chats</Text>
-                  <Text style={styles.profileActionValue}>{chatHistory.length}</Text>
-                </TouchableOpacity>
-              </View>
-              {!isVerified && (
-                <View style={styles.profileBtnRow}>
-                  <GradientButton
-                    label={verificationStatus === 'pending' ? 'Review status' : 'Verify'}
-                    onPress={() => setShowVerifyScreen(true)}
-                    style={{ flex: 1 }}
-                    textStyle={styles.profileBtnText}
-                  />
+                <GradientAvatar id={userProfile.id || userDisplayId} name={editName} uri={avatarUri} size={132} />
+                <View style={styles.editPencilBadge}>
+                  <Edit3 size={15} color={colors.textDark} />
                 </View>
-              )}
-              </View>
+              </TouchableOpacity>
+              <Text style={styles.profileName} numberOfLines={1}>{editName}</Text>
+              <Text style={styles.profileId} numberOfLines={1}>
+                @{userDisplayId} · {strings.common.years(userProfile.age)} · {genderLabel(userProfile.gender)}
+              </Text>
+              {isVerified ? (
+                <View style={styles.profileBadge}>
+                  <ShieldCheck size={14} color={colors.emerald600} />
+                  <Text style={styles.profileVerifiedText}>{strings.common.verified}</Text>
+                </View>
+              ) : null}
             </View>
+            <View style={styles.statRow}>
+              <TouchableOpacity style={styles.stat} onPress={() => setShowCoinsScreen(true)} accessibilityRole="button">
+                <Text style={styles.statValue}>{coins.toLocaleString()}</Text>
+                <Text style={styles.statLabel}>{strings.profile.coins}</Text>
+              </TouchableOpacity>
+              <View style={styles.statDivider} />
+              <TouchableOpacity style={styles.stat} onPress={() => setActiveTab('chats')} accessibilityRole="button">
+                <Text style={styles.statValue}>{chatHistory.length}</Text>
+                <Text style={styles.statLabel}>{strings.profile.chats}</Text>
+              </TouchableOpacity>
+              <View style={styles.statDivider} />
+              <TouchableOpacity style={styles.stat} onPress={openStreakInfo} accessibilityRole="button">
+                <Text style={styles.statValue}>{streak}</Text>
+                <Text style={styles.statLabel}>{strings.profile.streak}</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.profileCard}>
+              <Text style={styles.profileCardTitle}>{strings.profile.interests}</Text>
+              <InterestScrollBox
+                interests={editInterests}
+                variant="chips"
+                emptyLabel={strings.home.noInterests}
+                style={styles.profileInterestBox}
+              />
+            </View>
+            {!isVerified && (
+              <GradientButton
+                label={verificationStatus === 'pending' ? strings.profile.reviewStatus : strings.profile.verify}
+                onPress={() => setShowVerifyScreen(true)}
+              />
+            )}
+            <GradientButton label={strings.profile.edit} variant="outline" onPress={openEditProfile} />
             {(isVerified || verificationStatus === 'pending' || verificationStatus === 'rejected') && (
               <VerificationSection
                 userId={userProfile.id || userProfile.userId || userProfile.fullName}
@@ -1065,7 +1019,7 @@ export default function ExploreScreen({
             accessibilityLabel={chatsUnread > 0 ? strings.tabs.unread(label, chatsUnread) : label}
           >
             <View style={styles.tabIconWrap}>
-              <Icon size={20} color={activeTab === key ? colors.primary : colors.textLight} />
+              <Icon size={20} color={activeTab === key ? colors.textDark : colors.textLight} />
               {chatsUnread > 0 && (
                 <View style={styles.tabUnreadBadge}>
                   <Text style={styles.tabUnreadText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{chatsUnread > 99 ? '99+' : chatsUnread}</Text>
@@ -1188,13 +1142,7 @@ export default function ExploreScreen({
             <Text style={styles.editIdHint}>Letters, numbers, - and _ only · 3–32 characters</Text>
             <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Profile Photo</Text>
             <TouchableOpacity style={styles.editPhotoRow} onPress={pickProfilePhoto} activeOpacity={0.85}>
-              {avatarUri ? (
-                <Image source={{ uri: mediaUrl(avatarUri) }} style={styles.editPhotoThumb} />
-              ) : (
-                <LinearGradient colors={[colors.primaryLight, colors.primary]} style={styles.editPhotoThumb}>
-                  <Text style={styles.editPhotoInitial}>{(editName.trim().charAt(0) || '?').toUpperCase()}</Text>
-                </LinearGradient>
-              )}
+              <GradientAvatar id={userProfile.id || userDisplayId} name={editName} uri={avatarUri} size={72} />
               <Text style={styles.editPhotoHint}>Tap to change photo</Text>
             </TouchableOpacity>
             <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Interests (tap to add/remove, max 5)</Text>

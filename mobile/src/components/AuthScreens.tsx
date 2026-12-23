@@ -6,6 +6,7 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Text, TextInput } from './ui/AppText';
 import { strings } from '../i18n/strings';
@@ -104,6 +105,7 @@ export function PasswordInput({
 }
 
 export function WelcomeScreen({ onNavigate }: NavProps) {
+  const { height } = useWindowDimensions();
   const { colors: theme } = useAppTheme();
   return (
     <LinearGradient
@@ -111,7 +113,7 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
       style={styles.welcomeRoot}
     >
       <View style={styles.welcomeHero}>
-        <AppBrandLogo variant="full" width={220} style={styles.welcomeLogo} />
+        <AppBrandLogo variant="full" width={Math.round(Math.min(200, height * 0.23))} style={styles.welcomeLogo} />
         <Text style={[styles.brandTag, { color: theme.textGray }]}>Private chat - simple and safe</Text>
 
         <View style={styles.heroBlock}>
@@ -127,16 +129,16 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
         <GradientButton label="Sign Up" variant="outline" onPress={() => onNavigate(AppScreen.SIGNUP)} />
         <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
           <Text style={[styles.switchText, { color: theme.textGray }]}>
-            Already have an account? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
+            Already have an account? <Text style={[styles.switchAccent, { color: theme.accent }]}>Login</Text>
           </Text>
         </TouchableOpacity>
         <Text style={[styles.termsText, { color: theme.textLight }]}>
           By continuing you agree to our{' '}
-          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>
+          <Text style={[styles.termsLink, { color: theme.accent }]} onPress={() => { void openTermsOfService(); }}>
             Terms of Service
           </Text>
           {' '}and{' '}
-          <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>
+          <Text style={[styles.termsLink, { color: theme.accent }]} onPress={() => { void openPrivacyPolicy(); }}>
             Privacy Policy
           </Text>
           .
@@ -233,13 +235,13 @@ export function QuickStartScreen({
               style={[
                 styles.chip,
                 { backgroundColor: theme.card, borderColor: theme.rose200 },
-                gender === g && { backgroundColor: theme.primary, borderColor: theme.primary },
+                gender === g && { backgroundColor: theme.textDark, borderColor: theme.textDark },
               ]}
             >
               <Text style={[
                 styles.chipText,
                 { color: theme.textGray },
-                gender === g && styles.chipTextActive,
+                gender === g && { color: theme.exploreBg },
               ]}>{g}</Text>
             </TouchableOpacity>
           ))}
@@ -256,7 +258,7 @@ export function QuickStartScreen({
           disabled={busy}
         >
           <Text style={[styles.switchText, { color: theme.textGray }]}>
-            Want a full profile? <Text style={[styles.switchAccent, { color: theme.primary }]}>Sign up instead</Text>
+            Want a full profile? <Text style={[styles.switchAccent, { color: theme.accent }]}>Sign up instead</Text>
           </Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -387,7 +389,7 @@ export function LoginScreen({
             disabled={busy}
             hitSlop={8}
           >
-            <Text style={[styles.switchAccent, { color: theme.primary, fontSize: fontSizes.sm }]}>Forgot password?</Text>
+            <Text style={[styles.switchAccent, { color: theme.accent, fontSize: fontSizes.sm }]}>Forgot password?</Text>
           </TouchableOpacity>
         </View>
 
@@ -402,7 +404,7 @@ export function LoginScreen({
           disabled={busy}
         >
           <Text style={[styles.switchText, { color: theme.textGray }]}>
-            New here? <Text style={[styles.switchAccent, { color: theme.primary }]}>Create account</Text>
+            New here? <Text style={[styles.switchAccent, { color: theme.accent }]}>Create account</Text>
           </Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -600,13 +602,13 @@ export function SignupScreen({
                 style={[
                   styles.chip,
                   { backgroundColor: theme.card, borderColor: theme.rose200 },
-                  gender === g && { backgroundColor: theme.primary, borderColor: theme.primary },
+                  gender === g && { backgroundColor: theme.textDark, borderColor: theme.textDark },
                 ]}
               >
                 <Text style={[
                   styles.chipText,
                   { color: theme.textGray },
-                  gender === g && styles.chipTextActive,
+                  gender === g && { color: theme.exploreBg },
                 ]}>{g}</Text>
               </TouchableOpacity>
             ))}
@@ -663,13 +665,13 @@ export function SignupScreen({
                         style={[
                           styles.chip,
                           { backgroundColor: theme.card, borderColor: theme.rose200 },
-                          selected && { backgroundColor: theme.primary, borderColor: theme.primary },
+                          selected && { backgroundColor: theme.textDark, borderColor: theme.textDark },
                         ]}
                       >
                         <Text style={[
                           styles.chipText,
                           { color: theme.textGray },
-                          selected && styles.chipTextActive,
+                          selected && { color: theme.exploreBg },
                         ]}>@{id}</Text>
                       </TouchableOpacity>
                     );
@@ -791,15 +793,15 @@ export function SignupScreen({
             >
               <View style={[
                 styles.checkbox,
-                { borderColor: termsError ? theme.red500 : termsAccepted ? theme.primary : theme.rose200 },
-                termsAccepted && { backgroundColor: theme.primary },
+                { borderColor: termsError ? theme.red500 : termsAccepted ? theme.textDark : theme.rose200 },
+                termsAccepted && { backgroundColor: theme.textDark },
               ]}>
-                {termsAccepted && <Text style={styles.checkboxTick}>✓</Text>}
+                {termsAccepted && <Text style={[styles.checkboxTick, { color: theme.exploreBg }]}>✓</Text>}
               </View>
               <Text style={[styles.termsConsentText, { color: theme.textGray }]}>I am 18 or older and agree to the{' '}
-                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>
+                <Text style={[styles.termsLink, { color: theme.accent }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>
                 {' '}and{' '}
-                <Text style={[styles.termsLink, { color: theme.primary }]} onPress={() => { void openPrivacyPolicy(); }}>Privacy Policy</Text>.
+                <Text style={[styles.termsLink, { color: theme.accent }]} onPress={() => { void openPrivacyPolicy(); }}>Privacy Policy</Text>.
               </Text>
             </TouchableOpacity>
             <FieldError message={termsError} />
@@ -831,7 +833,7 @@ export function SignupScreen({
             disabled={busy}
           >
             <Text style={[styles.switchText, { color: theme.textGray }]}>
-              Already have one? <Text style={[styles.switchAccent, { color: theme.primary }]}>Login</Text>
+              Already have one? <Text style={[styles.switchAccent, { color: theme.accent }]}>Login</Text>
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -888,7 +890,7 @@ const styles = StyleSheet.create({
     width: 22, height: 22, borderWidth: 1.5, borderRadius: 6,
     alignItems: 'center', justifyContent: 'center', marginTop: 1,
   },
-  checkboxTick: { color: '#ffffff', fontSize: fontSizes.sm, fontWeight: '800', lineHeight: 18 },
+  checkboxTick: { fontSize: fontSizes.sm, fontWeight: '800', lineHeight: 18 },
   termsConsentText: { flex: 1, fontSize: fontSizes.xs, lineHeight: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   chip: {
@@ -896,7 +898,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chipText: { fontSize: fontSizes.xs, fontWeight: '600' },
-  chipTextActive: { color: '#ffffff' },
   forgotLink: { alignSelf: 'flex-end', marginTop: spacing.sm },
   switchLink: { marginTop: spacing.lg, alignItems: 'center' },
   switchText: { fontSize: fontSizes.sm },

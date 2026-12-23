@@ -9,10 +9,9 @@ import {
 } from 'react-native';
 import { Text } from './ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Coins, Sparkles, Gift, TrendingUp, Minus, Star, Play } from 'lucide-react-native';
+import { ArrowLeft, Coins, Gift, TrendingUp, Minus, Star, Play } from 'lucide-react-native';
 import { spacing, radius, cardShadow, type AppColorPalette, fontSizes } from '../theme';
-import { BUTTON_GRADIENT } from '../theme/buttons';
+import GradientButton from './ui/GradientButton';
 import { AD_REWARD_COINS } from '../constants/admob';
 import { useAppTheme } from '../context/ThemeContext';
 import { toUserMessage } from '../utils/userFacingError';
@@ -53,7 +52,7 @@ function formatDate(iso: string): string {
 
 function HistoryIcon({ type, colors }: { type: CoinTransaction['type']; colors: AppColorPalette }) {
   if (type === 'welcome' || type === 'bonus') return <Gift size={16} color={colors.emerald400} />;
-  if (type === 'purchase') return <TrendingUp size={16} color={colors.primary} />;
+  if (type === 'purchase') return <TrendingUp size={16} color={colors.accent} />;
   return <Minus size={16} color={colors.orange400} />;
 }
 
@@ -269,31 +268,18 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[colors.primaryLight, colors.primary]} style={[styles.hero, { paddingTop: insets.top + spacing.lg }]}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
         <TouchableOpacity
           onPress={onClose}
-          style={[styles.backBtn, { top: insets.top + spacing.md }]}
-          hitSlop={8}
+          style={styles.backBtn}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeft size={22} color="#fff" />
+          <ArrowLeft size={22} color={colors.textDark} />
         </TouchableOpacity>
-        <View style={styles.heroIcon}>
-          <Coins size={32} color="#fff" />
-        </View>
-        <Text style={styles.heroTitle}>Coins Wallet</Text>
-        <Text style={styles.heroSub}>Gifts, photos & premium chat features</Text>
-        <View style={styles.balanceCard}>
-          <Sparkles size={18} color={colors.yellow400} />
-          {loading && !wallet ? (
-            <ActivityIndicator color="#fff" style={{ marginVertical: 8 }} />
-          ) : (
-            <Text style={styles.balanceNum}>{balanceLabel}</Text>
-          )}
-          <Text style={styles.balanceLabel}>Available Coins</Text>
-        </View>
-      </LinearGradient>
+        <Text style={styles.heroTitle}>Coins</Text>
+        <View style={styles.backBtn} />
+      </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
         <AppNotice
@@ -304,29 +290,30 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
           autoHideMs={5000}
         />
 
+        <View style={styles.balance}>
+          {loading && !wallet ? (
+            <ActivityIndicator color={colors.textGray} style={styles.balanceLoading} />
+          ) : (
+            <Text style={styles.balanceNum}>{balanceLabel}</Text>
+          )}
+          <Text style={styles.balanceLabel}>coins to spend on gifts and photos</Text>
+        </View>
+
         {showWelcomeOffer && wallet && (
           <View style={[styles.welcomeBanner, cardShadowStyle]}>
-            <Gift size={22} color={colors.primary} />
+            <Gift size={22} color={colors.textGray} />
             <View style={{ flex: 1 }}>
               {wallet.welcomeBonusUnlocked ? (
                 <>
-                  <Text style={styles.welcomeTitle}>Would you like to claim welcome bonus?</Text>
-                  <Text style={styles.welcomeSub}>Get 1,000 free coins — one time only.</Text>
-                  <TouchableOpacity
+                  <Text style={styles.welcomeTitle}>Your welcome bonus is ready</Text>
+                  <Text style={styles.welcomeSub}>1,000 free coins, one time only.</Text>
+                  <GradientButton
+                    label={claiming ? 'Claiming…' : 'Claim 1,000 coins'}
+                    size="sm"
                     onPress={handleClaimWelcome}
                     disabled={claiming}
-                    activeOpacity={0.9}
-                    style={claiming ? { opacity: 0.5 } : undefined}
-                  >
-                    <LinearGradient
-                      colors={[...BUTTON_GRADIENT]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.claimBtn}
-                    >
-                      <Text style={styles.claimBtnText}>{claiming ? 'Claiming…' : 'Claim 1,000 Coins'}</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
+                    style={styles.claimBtn}
+                  />
                 </>
               ) : (
                 <>
@@ -357,23 +344,14 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
                   <Text style={styles.welcomeSub}>
                     Claim +{dailyStatus.nextReward} free coins. Keep your streak alive for bigger rewards!
                   </Text>
-                  <TouchableOpacity
+                  <GradientButton
+                    label={claimingDaily ? 'Claiming…' : `Claim ${dailyStatus.nextReward} coins`}
+                    size="sm"
+                    variant={showWelcomeOffer && wallet?.welcomeBonusUnlocked ? 'outline' : 'primary'}
                     onPress={handleClaimDaily}
                     disabled={claimingDaily}
-                    activeOpacity={0.9}
-                    style={claimingDaily ? { opacity: 0.5 } : undefined}
-                  >
-                    <LinearGradient
-                      colors={[...BUTTON_GRADIENT]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.claimBtn}
-                    >
-                      <Text style={styles.claimBtnText}>
-                        {claimingDaily ? 'Claiming…' : `Claim ${dailyStatus.nextReward} Coins`}
-                      </Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
+                    style={styles.claimBtn}
+                  />
                 </>
               )}
             </View>
@@ -381,29 +359,20 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
         )}
 
         <View style={[styles.welcomeBanner, cardShadowStyle]}>
-          <Play size={22} color={colors.primary} />
+          <Play size={22} color={colors.textGray} />
           <View style={{ flex: 1 }}>
             <Text style={styles.welcomeTitle}>Watch ad for free coins</Text>
             <Text style={styles.welcomeSub}>
               Watch a short video and earn +{AD_REWARD_COINS} coins. Up to 5 times per day.
             </Text>
-            <TouchableOpacity
-              onPress={() => { void handleWatchAd(); }}
-              disabled={watchingAd}
-              activeOpacity={0.9}
-              style={watchingAd ? { opacity: 0.5 } : undefined}
-            >
-              <LinearGradient
-                colors={[...BUTTON_GRADIENT]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.claimBtn}
-              >
-                <Text style={styles.claimBtnText}>
-                  {watchingAd ? 'Loading ad…' : `Watch ad (+${AD_REWARD_COINS})`}
-                </Text>
-              </LinearGradient>
-            </TouchableOpacity>
+            <GradientButton
+                    label={watchingAd ? 'Loading ad…' : `Watch ad (+${AD_REWARD_COINS})`}
+                    size="sm"
+                    variant="outline"
+                    onPress={() => { void handleWatchAd(); }}
+                    disabled={watchingAd}
+                    style={styles.claimBtn}
+                  />
           </View>
         </View>
 
@@ -447,12 +416,12 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
                 disabled={buying !== null || packsLocked}
                 activeOpacity={0.85}
               >
-                {pkg.popular && <Text style={styles.popularBadge}>BEST VALUE</Text>}
+                {pkg.popular && <Text style={styles.popularBadge}>Best value</Text>}
                 <View style={styles.packageRow}>
                   {buying === pkg.productId ? (
-                    <ActivityIndicator color={colors.primary} size="small" />
+                    <ActivityIndicator color={colors.accent} size="small" />
                   ) : (
-                    <Coins size={22} color={packsLocked ? colors.textLight : colors.primary} />
+                    <Coins size={22} color={packsLocked ? colors.textLight : colors.textDark} />
                   )}
                   <Text style={styles.packageAmount}>{pkg.amount} coins</Text>
                   <Text style={styles.packagePrice}>
@@ -466,7 +435,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
 
         <Text style={styles.sectionTitle}>Transaction History</Text>
         {loading && history.length === 0 ? (
-          <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
         ) : history.length === 0 ? (
           <View style={styles.emptyHistory}>
             <Text style={styles.emptyText}>No transactions yet</Text>
@@ -496,45 +465,29 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
 function createStyles(colors: AppColorPalette) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.exploreBg },
-    hero: {
-      paddingBottom: spacing.xxl,
-      paddingHorizontal: spacing.lg, alignItems: 'center',
-      borderBottomLeftRadius: 28, borderBottomRightRadius: 28,
+    header: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingHorizontal: spacing.sm, paddingBottom: spacing.xs,
     },
-    backBtn: { position: 'absolute', left: spacing.lg, padding: 6, zIndex: 2 },
-    heroIcon: {
-      width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)',
-      alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md,
+    backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    heroTitle: { fontSize: fontSizes.md, fontWeight: '700', color: colors.textDark },
+    balance: { alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.xl },
+    balanceLoading: { height: 60 },
+    balanceNum: {
+      fontSize: fontSizes.xxl * 1.5, lineHeight: 60, fontWeight: '800', letterSpacing: -1.5,
+      color: colors.textDark, fontVariant: ['tabular-nums'],
     },
-    heroTitle: { fontSize: fontSizes.xl, fontWeight: '800', color: '#fff' },
-    heroSub: { fontSize: fontSizes.sm, color: 'rgba(255,255,255,0.85)', marginTop: 4, textAlign: 'center' },
-    balanceCard: {
-      marginTop: spacing.lg, backgroundColor: 'rgba(255,255,255,0.15)',
-      borderRadius: radius.lg, paddingVertical: spacing.lg, paddingHorizontal: spacing.xxl,
-      alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
-      minWidth: 160,
-    },
-    balanceNum: { fontSize: fontSizes.xxl, fontWeight: '800', color: '#fff' },
-    balanceLabel: { fontSize: fontSizes.xs, color: 'rgba(255,255,255,0.8)', fontWeight: '600' },
+    balanceLabel: { fontSize: fontSizes.sm, color: colors.textGray },
     body: { flex: 1 },
     bodyContent: { padding: spacing.lg, paddingBottom: 40 },
     welcomeBanner: {
       flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start',
       backgroundColor: colors.card, padding: spacing.lg, borderRadius: radius.lg,
-      marginBottom: spacing.lg, borderWidth: 1, borderColor: colors.rose200,
+      marginBottom: spacing.md,
     },
     welcomeTitle: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
     welcomeSub: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 4, lineHeight: 18 },
-    claimBtn: {
-      marginTop: 10,
-      height: 40,
-      paddingHorizontal: 18,
-      borderRadius: radius.full,
-      alignSelf: 'flex-start',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    claimBtnText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
+    claimBtn: { marginTop: spacing.md, alignSelf: 'flex-start' },
     sectionTitle: { fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark, marginBottom: spacing.xs, marginTop: spacing.sm },
     payNote: {
       fontSize: fontSizes.xs, color: colors.textGray, marginBottom: spacing.md, lineHeight: 17,
@@ -555,10 +508,10 @@ function createStyles(colors: AppColorPalette) {
       flexDirection: 'row', alignItems: 'center', gap: spacing.md,
     },
     packageLocked: { opacity: 0.55 },
-    packagePopular: { borderColor: colors.primary, borderWidth: 2 },
+    packagePopular: { borderColor: colors.textDark, borderWidth: 1.5 },
     popularBadge: {
-      fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary,
-      backgroundColor: colors.rose50, paddingHorizontal: 6, paddingVertical: 2,
+      fontSize: fontSizes.xs, fontWeight: '700', color: colors.textDark,
+      backgroundColor: colors.mutedBg, paddingHorizontal: 6, paddingVertical: 2,
       borderRadius: 4, marginBottom: 8, alignSelf: 'flex-start',
     },
     packageAmount: { flex: 1, fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark },

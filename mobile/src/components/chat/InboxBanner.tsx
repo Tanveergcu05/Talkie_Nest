@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { colors, fontSizes } from '../../theme';
+import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import { Text } from '../ui/AppText';
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
 
 /** A message from someone else arrived while this chat is open. */
 export default function InboxBanner({ name, preview, count, onOpen, onDismiss }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   return (
     <TouchableOpacity
       style={styles.banner}
@@ -42,7 +45,7 @@ export default function InboxBanner({ name, preview, count, onOpen, onDismiss }:
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -53,13 +56,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.modalBg,
     borderWidth: 1,
-    borderColor: 'rgba(244,63,94,0.35)',
+    borderColor: colors.modalBorder,
   },
   textCol: { flex: 1, minWidth: 0 },
-  name: { color: '#fff', fontSize: fontSizes.sm, fontWeight: '800' },
-  preview: { color: '#94a3b8', fontSize: fontSizes.xs, marginTop: 2 },
+  name: { color: colors.modalText, fontSize: fontSizes.sm, fontWeight: '800' },
+  preview: { color: colors.textGray, fontSize: fontSizes.xs, marginTop: 2 },
   badge: {
     minWidth: 22,
     height: 22,
@@ -69,7 +72,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
+  badgeText: { color: colors.onPrimary, fontSize: fontSizes.xs, fontWeight: '800' },
   close: { padding: 4 },
-  closeText: { color: '#94a3b8', fontSize: fontSizes.sm, fontWeight: '700' },
-});
+  closeText: { color: colors.textGray, fontSize: fontSizes.sm, fontWeight: '700' },
+}));

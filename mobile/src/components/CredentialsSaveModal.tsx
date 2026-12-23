@@ -126,7 +126,7 @@ export default function CredentialsSaveModal({
       <View style={styles.overlay}>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <View style={[styles.iconWrap, { backgroundColor: colors.rose100 }]}>
-            <ShieldAlert size={28} color={colors.primary} />
+            <ShieldAlert size={28} color={colors.accent} />
           </View>
           <Text style={[styles.title, { color: colors.textDark }]}>Save your login</Text>
           <Text style={[styles.sub, { color: colors.textGray }]}>
@@ -140,7 +140,7 @@ export default function CredentialsSaveModal({
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{displayName}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyName(); }} hitSlop={7}
                 accessibilityRole="button" accessibilityLabel={copied === 'name' ? strings.a11y.copied : strings.a11y.copyName}>
-                {copied === 'name' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
+                {copied === 'name' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.textDark} />}
               </TouchableOpacity>
             </View>
           </View>
@@ -151,7 +151,7 @@ export default function CredentialsSaveModal({
               <Text style={[styles.value, { color: colors.textDark }]} selectable>@{talkieId}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyId(); }} hitSlop={7}
                 accessibilityRole="button" accessibilityLabel={copied === 'id' ? strings.a11y.copied : strings.a11y.copyTalkieId}>
-                {copied === 'id' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
+                {copied === 'id' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.textDark} />}
               </TouchableOpacity>
             </View>
           </View>
@@ -162,29 +162,29 @@ export default function CredentialsSaveModal({
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{password}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyPassword(); }} hitSlop={7}
                 accessibilityRole="button" accessibilityLabel={copied === 'password' ? strings.a11y.copied : strings.a11y.copyPassword}>
-                {copied === 'password' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}
+                {copied === 'password' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.textDark} />}
               </TouchableOpacity>
             </View>
           </View>
 
           <View style={styles.actionsRow}>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.primary, backgroundColor: colors.card }]}
+              style={[styles.secondaryBtn, { borderColor: colors.rose200, backgroundColor: colors.card }]}
               onPress={() => { void handleCopyBoth(); }}
               activeOpacity={0.85}
             >
-              <Copy size={16} color={colors.primary} />
-              <Text style={[styles.secondaryText, { color: colors.primary }]}>
+              <Copy size={16} color={colors.textDark} />
+              <Text style={[styles.secondaryText, { color: colors.textDark }]}>
                 {copied === 'both' ? 'Copied' : 'Copy all'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.primary, backgroundColor: colors.card }]}
+              style={[styles.secondaryBtn, { borderColor: colors.rose200, backgroundColor: colors.card }]}
               onPress={() => { void handleShare(); }}
               activeOpacity={0.85}
             >
-              <Share2 size={16} color={colors.primary} />
-              <Text style={[styles.secondaryText, { color: colors.primary }]}>Share / Save</Text>
+              <Share2 size={16} color={colors.textDark} />
+              <Text style={[styles.secondaryText, { color: colors.textDark }]}>Share / Save</Text>
             </TouchableOpacity>
           </View>
 
@@ -198,9 +198,9 @@ export default function CredentialsSaveModal({
             <View style={[
               styles.checkbox,
               { borderColor: colors.rose200, backgroundColor: colors.card },
-              savedChecked && { backgroundColor: colors.primary, borderColor: colors.primary },
+              savedChecked && { backgroundColor: colors.textDark, borderColor: colors.textDark },
             ]}>
-              {savedChecked ? <Check size={14} color="#fff" /> : null}
+              {savedChecked ? <Check size={14} color={colors.exploreBg} /> : null}
             </View>
             <Text style={[styles.checkLabel, { color: colors.textDark }]}>
               I saved my Talkie ID and password

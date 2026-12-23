@@ -62,7 +62,7 @@ export default function SkipUndoSnackbar({ durationMs, theme, compact, onUndo }:
           accessibilityRole="button"
           accessibilityLabel="Undo skip"
         >
-          <Text style={[styles.undoText, { color: dark ? colors.primary : colors.primaryLight }]}>UNDO</Text>
+          <Text style={[styles.undoText, { color: dark ? '#c92a45' : '#ff8494' }]}>UNDO</Text>
         </TouchableOpacity>
         <View style={styles.track}>
           <Animated.View style={[styles.fill, { backgroundColor: colors.primary }, barStyle]} />

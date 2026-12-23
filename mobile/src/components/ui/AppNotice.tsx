@@ -2,7 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, ViewStyle } from 'react-native';
 import { Text } from './AppText';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react-native';
-import { colors, radius, spacing, fontSizes } from '../../theme';
+import { themedStyles, type AppColorPalette, radius, spacing, fontSizes } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 
 export type NoticeVariant = 'error' | 'success' | 'info';
 
@@ -15,26 +16,13 @@ interface Props {
   autoHideMs?: number;
 }
 
-const VARIANTS = {
-  error: {
-    bg: '#fff1f2',
-    border: '#fecdd3',
-    text: '#be123c',
-    icon: AlertCircle,
-  },
-  success: {
-    bg: '#f0fdf4',
-    border: '#bbf7d0',
-    text: '#047857',
-    icon: CheckCircle2,
-  },
-  info: {
-    bg: '#fff7ed',
-    border: '#fed7aa',
-    text: '#c2410c',
-    icon: Info,
-  },
-};
+const ICONS = { error: AlertCircle, success: CheckCircle2, info: Info };
+
+function toneFor(variant: NoticeVariant, colors: AppColorPalette) {
+  if (variant === 'error') return { bg: colors.dangerBg, border: colors.dangerBorder, text: colors.dangerText };
+  if (variant === 'success') return { bg: colors.successBg, border: colors.successBorder, text: colors.successText };
+  return { bg: colors.mutedBg, border: colors.border, text: colors.textDark };
+}
 
 export default function AppNotice({
   message,
@@ -44,10 +32,12 @@ export default function AppNotice({
   onHide,
   autoHideMs = 0,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(-8)).current;
-  const cfg = VARIANTS[variant];
-  const Icon = cfg.icon;
+  const cfg = toneFor(variant, colors);
+  const Icon = ICONS[variant];
 
   useEffect(() => {
     if (!message || !visible) {
@@ -90,7 +80,7 @@ export default function AppNotice({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -107,4 +97,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 17,
   },
-});
+}));

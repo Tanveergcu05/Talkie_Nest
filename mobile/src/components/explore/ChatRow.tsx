@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { ChevronRight, UserCheck } from 'lucide-react-native';
+import { UserCheck } from 'lucide-react-native';
 import { Text } from '../ui/AppText';
 import { GradientAvatar } from '../ui/GradientAvatar';
 import SwipeToDeleteRow from '../ui/SwipeToDeleteRow';
@@ -81,7 +81,7 @@ export default function ChatRow({
         }}
       >
         <View style={styles.chatAvatarWrap}>
-          <GradientAvatar id={session.friendId} name={session.friendName} size={44} />
+          <GradientAvatar id={session.friendId} name={session.friendName} size={52} />
           {isOnline ? <View style={styles.chatPresenceDot} /> : null}
         </View>
         <View style={{ flex: 1 }}>
@@ -92,6 +92,7 @@ export default function ChatRow({
             {isBlocked ? (
               <Text style={styles.chatBlockedBadge}>Blocked</Text>
             ) : null}
+            {!!dateLabel && <Text style={styles.chatDate}>{dateLabel}</Text>}
           </View>
           <Text style={[styles.chatPreview, unread > 0 && styles.chatPreviewUnread]} numberOfLines={1}>
             {isBlocked ? 'You blocked this user' : (
@@ -102,16 +103,11 @@ export default function ChatRow({
               </>
             )}
           </Text>
-          {!!dateLabel && (
-            <Text style={styles.chatDate}>{dateLabel}</Text>
-          )}
         </View>
         {unread > 0 && !isBlocked ? (
           <View style={styles.chatRowUnreadBadge}>
             <Text style={styles.chatRowUnreadText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{unread > 99 ? '99+' : unread}</Text>
           </View>
-        ) : !isBlocked ? (
-          <ChevronRight size={16} color={colors.textLight} />
         ) : null}
       </TouchableOpacity>
       {isBlocked ? (
@@ -122,7 +118,7 @@ export default function ChatRow({
           }}
           hitSlop={8}
         >
-          <UserCheck size={14} color={colors.emerald400} />
+          <UserCheck size={14} color={colors.emerald600} />
           <Text style={styles.chatUnblockText}>Unblock</Text>
         </TouchableOpacity>
       ) : null}

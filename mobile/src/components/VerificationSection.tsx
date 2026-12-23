@@ -12,7 +12,8 @@ import { Text, TextInput } from './ui/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { ShieldCheck, Camera, IdCard, Phone, Clock, XCircle, Check, Images } from 'lucide-react-native';
-import { colors, spacing, radius, fontSizes } from '../theme';
+import { themedStyles, type AppColorPalette, spacing, radius, fontSizes } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
 import { BUTTON_GRADIENT } from '../theme/buttons';
 import GradientButton from './ui/GradientButton';
 import AppNotice from './ui/AppNotice';
@@ -52,6 +53,8 @@ function VerifyNavCapsule({
   filled: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useAppTheme();
+  const navStyles = createNavStyles(colors);
   return (
     <TouchableOpacity
       style={navStyles.btn}
@@ -78,7 +81,7 @@ function VerifyNavCapsule({
   );
 }
 
-const navStyles = StyleSheet.create({
+const createNavStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   btn: { flex: 1, minWidth: 0 },
   inner: {
     height: 52,
@@ -89,12 +92,12 @@ const navStyles = StyleSheet.create({
   },
   outline: {
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.rose200,
     backgroundColor: colors.card,
   },
-  textFilled: { color: '#fff', fontWeight: '700', fontSize: fontSizes.sm },
-  textOutline: { color: colors.primary, fontWeight: '700', fontSize: fontSizes.sm },
-});
+  textFilled: { color: colors.onPrimary, fontWeight: '700', fontSize: fontSizes.sm },
+  textOutline: { color: colors.textDark, fontWeight: '700', fontSize: fontSizes.sm },
+}));
 
 interface Props {
   userId: string;
@@ -110,6 +113,8 @@ export default function VerificationSection({
   verificationStatus = null,
   onSubmitted,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [step, setStep] = useState<Step>(1);
   const [phone, setPhone] = useState(''); // national digits after country code (3XXXXXXXXX)
   /** false = +92 prefix mode; true = user entering 03… local format */
@@ -359,7 +364,7 @@ export default function VerificationSection({
     return (
       <View style={[styles.card, styles.verifiedCard]}>
         <View style={styles.verifiedRow}>
-          <ShieldCheck size={22} color={colors.emerald400} />
+          <ShieldCheck size={22} color={colors.emerald600} />
           <View style={styles.verifiedTextWrap}>
             <Text style={styles.verifiedTitle}>Profile Verified</Text>
             <Text style={styles.verifiedSub}>Your Verified badge shows in chat and on your profile.</Text>
@@ -374,7 +379,7 @@ export default function VerificationSection({
       <View style={[styles.card, styles.pendingCard]}>
         <View style={styles.verifiedRow}>
           <View style={styles.pendingIcon}>
-            <Clock size={22} color="#b45309" />
+            <Clock size={22} color={colors.textGray} />
           </View>
           <View style={styles.verifiedTextWrap}>
             <Text style={styles.pendingTitle}>Verification pending</Text>
@@ -390,13 +395,13 @@ export default function VerificationSection({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <ShieldCheck size={18} color={colors.primary} />
+        <ShieldCheck size={18} color={colors.accent} />
         <Text style={styles.title}>Get Verified</Text>
       </View>
 
       {status === 'rejected' && (
         <View style={styles.rejectedBanner}>
-          <XCircle size={16} color="#b91c1c" />
+          <XCircle size={16} color={colors.dangerText} />
           <Text style={styles.rejectedText}>
             Your last submission was not approved. Please try again with clear photos.
           </Text>
@@ -431,7 +436,7 @@ export default function VerificationSection({
                         backgroundColor: prevDone
                           ? colors.emerald600
                           : (active || done)
-                            ? colors.primary
+                            ? colors.textDark
                             : colors.rose200,
                       },
                     ]}
@@ -443,7 +448,7 @@ export default function VerificationSection({
                         borderLeftColor: prevDone
                           ? colors.emerald600
                           : (active || done)
-                            ? colors.primary
+                            ? colors.textDark
                             : colors.rose200,
                       },
                     ]}
@@ -471,9 +476,9 @@ export default function VerificationSection({
                   ]}
                 >
                   {done ? (
-                    <Check size={14} color="#fff" strokeWidth={3} />
+                    <Check size={14} color={colors.exploreBg} strokeWidth={3} />
                   ) : (
-                    <Icon size={14} color={active ? '#fff' : colors.textGray} />
+                    <Icon size={14} color={active ? colors.exploreBg : colors.textGray} />
                   )}
                 </View>
                 <Text
@@ -597,7 +602,7 @@ export default function VerificationSection({
 
           {loading ? (
             <View style={styles.loadingWrap}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.accent} />
               <Text style={styles.loadingText}>Sending code... this can take up to 40 seconds.</Text>
             </View>
           ) : (
@@ -630,7 +635,7 @@ export default function VerificationSection({
               <Image source={{ uri: idCardFrontPreviewUri }} style={styles.idPreview} resizeMode="cover" />
             ) : (
               <>
-                <IdCard size={24} color={colors.primary} />
+                <IdCard size={24} color={colors.accent} />
                 <Text style={styles.uploadHint}>Camera or gallery</Text>
               </>
             )}
@@ -642,7 +647,7 @@ export default function VerificationSection({
               <Image source={{ uri: idCardBackPreviewUri }} style={styles.idPreview} resizeMode="cover" />
             ) : (
               <>
-                <IdCard size={24} color={colors.primary} />
+                <IdCard size={24} color={colors.accent} />
                 <Text style={styles.uploadHint}>Camera or gallery</Text>
               </>
             )}
@@ -690,14 +695,14 @@ export default function VerificationSection({
               />
             ) : (
               <>
-                <Camera size={24} color={colors.primary} />
+                <Camera size={24} color={colors.accent} />
                 <Text style={styles.uploadHint}>Camera or gallery</Text>
               </>
             )}
           </TouchableOpacity>
 
           {loading ? (
-            <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.md }} />
+            <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.md }} />
           ) : (
             <View style={styles.navRow}>
               <VerifyNavCapsule
@@ -741,7 +746,7 @@ export default function VerificationSection({
               }}
             >
               <View style={[styles.sheetOptionIcon, { backgroundColor: colors.rose50 }]}>
-                <Camera size={20} color={colors.primary} />
+                <Camera size={20} color={colors.accent} />
               </View>
               <View style={styles.sheetOptionTextWrap}>
                 <Text style={styles.sheetOptionTitle}>Take photo</Text>
@@ -757,7 +762,7 @@ export default function VerificationSection({
               }}
             >
               <View style={[styles.sheetOptionIcon, { backgroundColor: colors.rose50 }]}>
-                <Images size={20} color={colors.primary} />
+                <Images size={20} color={colors.accent} />
               </View>
               <View style={styles.sheetOptionTextWrap}>
                 <Text style={styles.sheetOptionTitle}>Choose from gallery</Text>
@@ -779,9 +784,9 @@ export default function VerificationSection({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderRadius: radius.xl,
     padding: spacing.md,
     borderWidth: 1,
@@ -794,7 +799,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheetCard: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.lg,
@@ -851,34 +856,34 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: radius.full,
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.rose200,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sheetCancelText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.primary },
-  verifiedCard: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
-  pendingCard: { backgroundColor: '#fffbeb', borderColor: '#fde68a' },
+  sheetCancelText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
+  verifiedCard: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
+  pendingCard: { backgroundColor: colors.card, borderColor: colors.border },
   pendingIcon: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#fef3c7',
+    backgroundColor: colors.mutedBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pendingTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: '#92400e' },
+  pendingTitle: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
   rejectedBanner: {
     flexDirection: 'row',
     gap: 8,
     alignItems: 'flex-start',
-    backgroundColor: '#fef2f2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#fecaca',
+    borderColor: colors.dangerBorder,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
-  rejectedText: { flex: 1, fontSize: fontSizes.xs, color: '#991b1b', lineHeight: 18, fontWeight: '600' },
+  rejectedText: { flex: 1, fontSize: fontSizes.xs, color: colors.dangerText, lineHeight: 18, fontWeight: '600' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   title: { fontSize: fontSizes.md, fontWeight: '800', color: colors.textDark },
   stepper: {
@@ -904,8 +909,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepperDotActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: colors.textDark,
+    borderColor: colors.textDark,
   },
   stepperDotDone: {
     backgroundColor: colors.emerald600,
@@ -955,7 +960,7 @@ const styles = StyleSheet.create({
     color: colors.textGray,
     textAlign: 'center',
   },
-  stepperLabelActive: { color: colors.primary },
+  stepperLabelActive: { color: colors.textDark },
   stepperLabelDone: { color: colors.emerald600 },
   privacyNoteText: { fontSize: fontSizes.xs, color: colors.textGray, lineHeight: 17, marginBottom: spacing.sm },
   phoneHint: { fontSize: fontSizes.xs, color: colors.textLight, marginTop: 6, lineHeight: 17 },
@@ -1047,5 +1052,5 @@ const styles = StyleSheet.create({
   backLink: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   backLinkText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textGray },
   devHint: { fontSize: fontSizes.xs, color: colors.emerald600, fontWeight: '700', marginTop: 6 },
-});
+}));
 

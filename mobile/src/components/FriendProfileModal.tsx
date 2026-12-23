@@ -14,7 +14,8 @@ import { strings, genderLabel } from '../i18n/strings';
 import { X, ShieldCheck, Ban, UserCheck } from 'lucide-react-native';
 import { PublicUserProfile } from '../types';
 import { mediaUrl } from '../utils/mediaUrl';
-import { colors, spacing, radius, fontSizes } from '../theme';
+import { themedStyles, type AppColorPalette, spacing, radius, fontSizes } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../theme/chatThemes';
 import InterestScrollBox from './ui/InterestScrollBox';
 import { GradientAvatar } from './ui/GradientAvatar';
@@ -45,6 +46,8 @@ export default function FriendProfileModal({
   onBlock,
   onUnblock,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const isDark = theme.mode === 'dark';
 
@@ -63,7 +66,7 @@ export default function FriendProfileModal({
           style={[
             styles.card,
             {
-              backgroundColor: isDark ? theme.header : colors.white,
+              backgroundColor: theme.header,
               borderColor: isDark ? theme.border : 'transparent',
               borderTopWidth: isDark ? 1 : 0,
             },
@@ -89,17 +92,17 @@ export default function FriendProfileModal({
                   onError={() => setAvatarFailed(true)}
                 />
               ) : (
-                <GradientAvatar id={profile.id || profile.userId} name={profile.displayName} size={96} />
+                <GradientAvatar id={profile.id || profile.userId} name={profile.displayName} size={128} />
               )}
               {loading && (
                 <View style={styles.avatarLoading}>
-                  <ActivityIndicator size="small" color={colors.primary} />
+                  <ActivityIndicator size="small" color={colors.accent} />
                 </View>
               )}
               {peerOnline === true && (
                 <View style={[
                   styles.avatarOnlineBadge,
-                  { borderColor: isDark ? theme.header : colors.white },
+                  { borderColor: theme.header },
                 ]} />
               )}
             </View>
@@ -143,16 +146,16 @@ export default function FriendProfileModal({
                     onPress={onUnblock}
                     activeOpacity={0.85}
                   >
-                    <UserCheck size={16} color={colors.emerald400} />
+                    <UserCheck size={16} color={colors.successText} />
                     <Text style={[styles.actionText, styles.unblockText]}>Unblock</Text>
                   </TouchableOpacity>
                 ) : (
                   <TouchableOpacity
-                    style={[styles.actionBtn, styles.blockBtn, isDark && { backgroundColor: 'rgba(248,113,113,0.12)', borderColor: 'rgba(248,113,113,0.35)' }]}
+                    style={[styles.actionBtn, styles.blockBtn]}
                     onPress={onBlock}
                     activeOpacity={0.85}
                   >
-                    <Ban size={16} color={colors.red400} />
+                    <Ban size={16} color={colors.dangerText} />
                     <Text style={[styles.actionText, styles.blockText]}>Block</Text>
                   </TouchableOpacity>
                 )}
@@ -165,7 +168,7 @@ export default function FriendProfileModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.45)',
@@ -181,33 +184,33 @@ const styles = StyleSheet.create({
   content: { alignItems: 'center', padding: spacing.xl, paddingTop: spacing.md },
   avatarWrap: {
     position: 'relative',
-    width: 96,
-    height: 96,
+    width: 128,
+    height: 128,
     marginBottom: spacing.md,
   },
-  avatar: { width: 96, height: 96, borderRadius: 48 },
+  avatar: { width: 128, height: 128, borderRadius: 64 },
   avatarLoading: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.18)',
-    borderRadius: 48,
+    borderRadius: 64,
   },
   avatarOnlineBadge: {
     position: 'absolute',
-    right: 4,
-    bottom: 4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    right: 8,
+    bottom: 8,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: colors.emerald400,
     borderWidth: 2.5,
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' },
-  name: { fontSize: fontSizes.lg, fontWeight: '800' },
+  name: { fontSize: fontSizes.xl, fontWeight: '800' },
   onlineText: { fontSize: fontSizes.xs, fontWeight: '700' },
-  onlineOnText: { color: colors.emerald400 },
-  onlineOffText: { color: '#9ca3af' },
+  onlineOnText: { color: colors.emerald600 },
+  onlineOffText: { color: colors.textLight },
   verifiedBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: colors.emerald400, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.full,
@@ -233,9 +236,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     borderWidth: 1.5,
   },
-  blockBtn: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
-  unblockBtn: { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' },
+  blockBtn: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+  unblockBtn: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
   actionText: { fontSize: fontSizes.sm, fontWeight: '700' },
-  blockText: { color: colors.red400 },
-  unblockText: { color: colors.emerald400 },
-});
+  blockText: { color: colors.dangerText },
+  unblockText: { color: colors.successText },
+}));

@@ -71,7 +71,7 @@ export default function ReportReasonModal({
                     <Text style={[styles.optionText, active && styles.optionTextActive]}>
                       {reason.label}
                     </Text>
-                    {active ? <Check size={16} color={colors.primary} /> : null}
+                    {active ? <Check size={16} color={colors.accent} /> : null}
                   </TouchableOpacity>
                 );
               })}
@@ -79,7 +79,7 @@ export default function ReportReasonModal({
           </ScrollView>
 
           {submitting ? (
-            <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.md }} />
+            <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.md }} />
           ) : (
             <>
               <GradientButton
@@ -166,7 +166,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     color: colors.modalText,
   },
   optionTextActive: {
-    color: colors.primary,
+    color: colors.accent,
   },
   submit: {
     width: '100%',

@@ -5,6 +5,7 @@ import { strings } from '../../i18n/strings';
 import Animated, {
   cancelAnimation,
   Easing,
+  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -13,7 +14,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { GradientAvatar } from '../ui/GradientAvatar';
-import { ArrowLeft, MoreVertical, ShieldCheck } from 'lucide-react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { ArrowLeft, BadgeCheck, MoreVertical } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { themedStyles, type AppColorPalette, fontSizes, MAX_FONT_SCALE_TIGHT } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -26,6 +28,11 @@ const URGENT_SECONDS = 15;
 /** Haptic ticks inside the urgent window (first one is a warning pattern). */
 const HAPTIC_TICKS = new Set([15, 10, 5, 4, 3, 2, 1]);
 
+const TIMER_SIZE = 44;
+const TIMER_RADIUS = (TIMER_SIZE - 5) / 2;
+const TIMER_LENGTH = 2 * Math.PI * TIMER_RADIUS;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
 interface Props {
   friendName: string;
   /** Stable peer id — picks the avatar gradient. */
@@ -34,7 +41,7 @@ interface Props {
   talkieId?: string;
   avatarUri?: string;
   secondsLeft: number;
-  /** Full length of the current window (90s, or the +5 min extension). Drives the progress bar. */
+  /** Full length of the current window (90s, or the +5 min extension). Drives the ring. */
   totalSeconds: number;
   isSafeZone: boolean;
   showMenu: boolean;
@@ -76,14 +83,14 @@ export default function ChatHeader({
   const urgent = !isSafeZone && secondsLeft <= URGENT_SECONDS;
   const reduceMotion = useReducedMotion();
 
-  // ── Progress bar (UI thread): scaleX from 1 → 0 over the window ──
+  // ── Ring around the seconds (UI thread): empties over the window ──
   const ratio = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
   const progress = useSharedValue(ratio);
   const lastSecondsRef = useRef(secondsLeft);
   useEffect(() => {
     const prev = lastSecondsRef.current;
     lastSecondsRef.current = secondsLeft;
-    // A normal 1s tick glides linearly so the bar never looks steppy;
+    // A normal 1s tick glides linearly so the ring never looks steppy;
     // jumps (extension, resync) animate quickly instead.
     const isTick = prev - secondsLeft === 1;
     progress.value = withTiming(ratio, {
@@ -91,8 +98,8 @@ export default function ChatHeader({
       easing: isTick ? Easing.linear : Easing.out(Easing.quad),
     });
   }, [ratio, secondsLeft, progress, reduceMotion]);
-  const progressStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleX: progress.value }],
+  const ringProps = useAnimatedProps(() => ({
+    strokeDashoffset: TIMER_LENGTH * (1 - progress.value),
   }));
 
   // ── Pulse in the last 15 seconds (UI thread) ──
@@ -142,9 +149,9 @@ export default function ChatHeader({
         accessibilityRole="button"
         accessibilityLabel={otherUnreadCount > 0 ? strings.a11y.backWithUnread(otherUnreadCount) : strings.common.back}
       >
-        <ArrowLeft size={22} color={colors.textGray} />
+        <ArrowLeft size={22} color={theme.titleText} />
         {otherUnreadCount > 0 && (
-          <View style={styles.unreadBadge}>
+          <View style={[styles.unreadBadge, { borderColor: theme.header }]}>
             <Text style={styles.unreadBadgeText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{unreadLabel}</Text>
           </View>
         )}
@@ -160,7 +167,7 @@ export default function ChatHeader({
       >
         <View style={styles.avatarWrap}>
           <GradientAvatar id={peerId} name={friendName} uri={avatarUri} size={40} />
-          {peerOnline === true && <View style={styles.onlineBadge} />}
+          {peerOnline === true && <View style={[styles.onlineBadge, { borderColor: theme.header }]} />}
         </View>
 
         <View style={styles.nameCol}>
@@ -168,39 +175,55 @@ export default function ChatHeader({
             <Text style={[styles.friendName, { color: theme.titleText }]} numberOfLines={1}>{friendName}</Text>
             {isAi && (
               <View style={styles.aiBadge} accessibilityLabel="AI chat partner">
-                <Text style={styles.verifiedBadgeText}>AI</Text>
+                <Text style={styles.aiBadgeText}>AI</Text>
               </View>
             )}
             {isVerified && !isAi && (
-              <View style={styles.verifiedBadge}>
-                <ShieldCheck size={12} color={colors.white} />
-                <Text style={styles.verifiedBadgeText}>Verified</Text>
+              <View accessible accessibilityLabel={strings.common.verified}>
+                <BadgeCheck size={16} color={colors.emerald600} />
               </View>
             )}
           </View>
-          {showTalkieId ? (
-            <Text style={styles.talkieId} numberOfLines={1}>@{talkieId}</Text>
-          ) : null}
-          {isAi ? (
-            <Text style={[styles.statusText, styles.onlineText]}>AI chat partner · not a real person</Text>
-          ) : peerOnline !== undefined && (
-            <Text style={[styles.statusText, peerOnline ? styles.onlineText : styles.offlineText]}>
-              {peerOnline ? 'Online' : 'Offline'}
-            </Text>
-          )}
+          <Text style={[styles.statusText, { color: theme.mutedText }]} numberOfLines={1}>
+            {isAi ? 'AI chat partner · not a real person' : (
+              <>
+                {peerOnline !== undefined && (
+                  <Text style={peerOnline ? styles.onlineText : undefined}>
+                    {peerOnline ? strings.common.online : strings.common.offline}
+                  </Text>
+                )}
+                {peerOnline !== undefined && showTalkieId ? ' · ' : ''}
+                {showTalkieId ? `@${talkieId}` : ''}
+              </>
+            )}
+          </Text>
         </View>
       </TouchableOpacity>
 
       {!isSafeZone && (
         <Animated.View
-          style={[styles.timerBadge, urgent && styles.timerUrgent, pulseStyle]}
+          style={[styles.timer, pulseStyle]}
           accessible
           accessibilityRole="timer"
           accessibilityLabel={`${secondsLeft} seconds left`}
         >
-          <View style={[styles.timerDot, urgent && styles.timerDotUrgent]} />
-          <Text style={[styles.timerText, urgent && styles.timerTextUrgent]}>
-            {formatTimer(secondsLeft)}
+          <Svg width={TIMER_SIZE} height={TIMER_SIZE} style={styles.timerRing}>
+            <Circle
+              cx={TIMER_SIZE / 2} cy={TIMER_SIZE / 2} r={TIMER_RADIUS}
+              stroke={theme.border} strokeWidth={3} fill="none"
+            />
+            <AnimatedCircle
+              cx={TIMER_SIZE / 2} cy={TIMER_SIZE / 2} r={TIMER_RADIUS}
+              stroke={urgent ? colors.red500 : colors.primary} strokeWidth={3} strokeLinecap="round" fill="none"
+              strokeDasharray={TIMER_LENGTH}
+              animatedProps={ringProps}
+            />
+          </Svg>
+          <Text
+            style={[styles.timerText, { color: urgent ? colors.dangerText : theme.titleText }]}
+            maxFontSizeMultiplier={1}
+          >
+            {secondsLeft > 99 ? formatTimer(secondsLeft) : secondsLeft}
           </Text>
         </Animated.View>
       )}
@@ -213,20 +236,9 @@ export default function ChatHeader({
         accessibilityLabel={strings.a11y.chatOptions}
         accessibilityState={{ expanded: showMenu }}
       >
-        <MoreVertical size={22} color={colors.textGray} />
+        <MoreVertical size={22} color={theme.titleText} />
       </TouchableOpacity>
     </View>
-    {!isSafeZone && (
-      <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
-        <Animated.View
-          style={[
-            styles.progressFill,
-            { backgroundColor: urgent ? colors.red500 : colors.primary },
-            progressStyle,
-          ]}
-        />
-      </View>
-    )}
     </View>
   );
 }
@@ -234,16 +246,6 @@ export default function ChatHeader({
 const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   container: {
     borderBottomWidth: 1,
-  },
-  progressTrack: {
-    height: 3,
-    width: '100%',
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: 3,
-    width: '100%',
-    transformOrigin: 'left',
   },
   header: {
     minHeight: 56,
@@ -271,10 +273,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: colors.chatHeader,
   },
   unreadBadgeText: {
-    color: colors.white,
+    color: colors.onPrimary,
     fontSize: fontSizes.xs,
     fontWeight: '800',
     lineHeight: 14,
@@ -300,7 +301,6 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderRadius: 6,
     backgroundColor: colors.emerald400,
     borderWidth: 2,
-    borderColor: colors.chatHeader,
   },
   nameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -309,27 +309,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     fontWeight: '700',
     flexShrink: 1,
   },
-  talkieId: {
-    fontSize: fontSizes.xs,
-    fontWeight: '600',
-    color: colors.textLight,
-    marginTop: 1,
-  },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: colors.emerald400,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 999,
-    flexShrink: 0,
-  },
-  verifiedBadgeText: {
-    color: colors.white,
-    fontSize: fontSizes.xs,
-    fontWeight: '800',
-  },
+  aiBadgeText: { color: colors.white, fontSize: fontSizes.xs, fontWeight: '800' },
   aiBadge: {
     backgroundColor: colors.violet600,
     paddingHorizontal: 6,
@@ -337,23 +317,9 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderRadius: 999,
     flexShrink: 0,
   },
-  statusText: { fontSize: fontSizes.xs, fontWeight: '600', marginTop: 1 },
-  onlineText: { color: colors.emerald400 },
-  offlineText: { color: colors.textLight },
-  timerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: colors.rose50,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.rose200,
-  },
-  timerDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary },
-  timerUrgent: { borderColor: colors.red500 },
-  timerDotUrgent: { backgroundColor: colors.red500 },
-  timerText: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.primary, fontVariant: ['tabular-nums'] },
-  timerTextUrgent: { color: colors.red500 },
+  statusText: { fontSize: fontSizes.xs, marginTop: 1 },
+  onlineText: { color: colors.emerald600, fontWeight: '600' },
+  timer: { width: TIMER_SIZE, height: TIMER_SIZE, alignItems: 'center', justifyContent: 'center' },
+  timerRing: { position: 'absolute', transform: [{ rotate: '-90deg' }] },
+  timerText: { fontSize: fontSizes.sm, fontWeight: '800', fontVariant: ['tabular-nums'] },
 }));

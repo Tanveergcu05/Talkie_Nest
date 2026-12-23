@@ -55,7 +55,7 @@ export default function ChatInputBar({
       {showPlusMenu && (
         <View style={[styles.plusMenu, { backgroundColor: theme.inputBg, borderColor: theme.border }]}>
           <View style={styles.plusHeader}>
-            <Sparkles size={14} color={colors.primary} />
+            <Sparkles size={14} color={colors.accent} />
             <Text style={[styles.plusTitle, { color: theme.titleText }]}>Premium Tools</Text>
             <Text style={[styles.plusCoins, { color: theme.mutedText }]}>{coinBalance} Coins</Text>
           </View>
@@ -64,14 +64,14 @@ export default function ChatInputBar({
               style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={onOpenGift}
             >
-              <Gift size={20} color={colors.yellow400} />
+              <Gift size={20} color={theme.titleText} />
               <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Gift</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.plusItem, { backgroundColor: theme.bg, borderColor: theme.border }]}
               onPress={() => onSendSpecial('[GAME]', TRUTH_DARES[Math.floor(Math.random() * TRUTH_DARES.length)])}
             >
-              <Gamepad2 size={20} color={colors.violet600} />
+              <Gamepad2 size={20} color={theme.titleText} />
               <Text style={[styles.plusItemText, { color: theme.mutedText }]}>Game</Text>
             </TouchableOpacity>
           </View>
@@ -86,10 +86,10 @@ export default function ChatInputBar({
       />
 
       {replyTo && (
-        <View style={[styles.replyBar, { backgroundColor: theme.bg, borderLeftColor: colors.primary }]}>
-          <Reply size={14} color={colors.primary} />
+        <View style={[styles.replyBar, { backgroundColor: theme.bg, borderLeftColor: theme.userBubble[0] }]}>
+          <Reply size={14} color={theme.mutedText} />
           <View style={styles.replyBody}>
-            <Text style={styles.replyName}>
+            <Text style={[styles.replyName, { color: theme.titleText }]}>
               {replyTo.sender === 'user' ? 'You' : 'Them'}
             </Text>
             <Text style={[styles.replyText, { color: theme.mutedText }]} numberOfLines={1}>
@@ -104,21 +104,21 @@ export default function ChatInputBar({
             accessibilityRole="button"
             accessibilityLabel={strings.a11y.cancelReply}
           >
-            <X size={16} color={colors.textGray} />
+            <X size={16} color={theme.mutedText} />
           </TouchableOpacity>
         </View>
       )}
 
       <View style={styles.inputRow}>
         <TouchableOpacity
-          style={[styles.plusBtn, { backgroundColor: theme.bg, borderColor: theme.border }, showPlusMenu && styles.plusBtnActive]}
+          style={[styles.plusBtn, { backgroundColor: theme.inputBg }]}
           onPress={onTogglePlusMenu}
           hitSlop={2}
           accessibilityRole="button"
           accessibilityLabel={strings.a11y.attachMenu}
           accessibilityState={{ expanded: showPlusMenu }}
         >
-          <Plus size={20} color={showPlusMenu ? colors.primary : colors.textGray} />
+          <Plus size={20} color={showPlusMenu ? theme.titleText : theme.mutedText} />
         </TouchableOpacity>
         <View style={styles.textInputWrap}>
           <TextInput
@@ -140,11 +140,11 @@ export default function ChatInputBar({
             accessibilityRole="button"
             accessibilityLabel={strings.a11y.openCamera}
           >
-            <Camera size={18} color={colors.primary} />
+            <Camera size={18} color={theme.mutedText} />
           </TouchableOpacity>
         </View>
         <TouchableOpacity
-          style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
+          style={[styles.sendBtn, { backgroundColor: theme.userBubble[0] }, !canSend && styles.sendBtnDisabled]}
           onPress={onSend}
           disabled={!canSend}
           hitSlop={2}
@@ -161,7 +161,6 @@ export default function ChatInputBar({
 
 const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   bar: {
-    borderTopWidth: 1,
     padding: 12,
   },
   plusMenu: {
@@ -184,26 +183,25 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderLeftWidth: 3,
   },
   replyBody: { flex: 1 },
-  replyName: { fontSize: fontSizes.xs, fontWeight: '800', color: colors.primary },
+  replyName: { fontSize: fontSizes.xs, fontWeight: '800' },
   replyText: { fontSize: fontSizes.xs, marginTop: 1 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   plusBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1,
+    width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center',
   },
-  plusBtnActive: { borderColor: colors.rose200 },
   textInputWrap: { flex: 1, position: 'relative' },
   textInput: {
-    minHeight: 40, maxHeight: 100,
-    borderRadius: 999,
-    paddingLeft: 16, paddingRight: 40, paddingVertical: Platform.OS === 'ios' ? 10 : 8,
+    minHeight: 44, maxHeight: 110,
+    borderRadius: 22,
+    paddingLeft: 16, paddingRight: 40, paddingVertical: Platform.OS === 'ios' ? 12 : 10,
     fontSize: fontSizes.sm,
     borderWidth: 1,
   },
-  cameraBtn: { position: 'absolute', right: 12, top: 10 },
+  cameraBtn: { position: 'absolute', right: 13, top: 13 },
   sendBtn: {
-    width: 40, height: 40, borderRadius: 12,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
+    width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center',
   },
   sendBtnDisabled: { opacity: 0.4 },
 }));

@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, ScrollView, TouchableOpacity, StyleSheet, ViewStyle } from 'react-native';
 import { Text } from './AppText';
-import { colors, radius, spacing, fontSizes } from '../../theme';
+import { themedStyles, type AppColorPalette, radius, spacing, fontSizes } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 
 const ROW_HEIGHT = 36;
 const VISIBLE_ROWS = 3;
@@ -26,6 +27,8 @@ export default function InterestEditScrollBox({
   fill = false,
   style,
 }: Props) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   return (
     <View style={[fill && styles.fillWrap, style]}>
       <View style={[styles.box, fill && styles.boxFill, fieldError && styles.boxError]}>
@@ -70,7 +73,7 @@ export default function InterestEditScrollBox({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create({
   fillWrap: { flex: 1, minHeight: 160 },
   box: {
     borderRadius: radius.lg,
@@ -96,17 +99,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: radius.full,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.rose200,
   },
   chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: colors.textDark,
+    borderColor: colors.textDark,
   },
   chipDisabled: { opacity: 0.4 },
   chipText: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray },
-  chipTextActive: { color: colors.white },
+  chipTextActive: { color: colors.exploreBg },
   chipTextDisabled: { color: colors.textLight },
   hint: {
     fontSize: fontSizes.xs,
@@ -122,4 +125,4 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginLeft: 4,
   },
-});
+}));

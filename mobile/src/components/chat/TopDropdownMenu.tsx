@@ -3,13 +3,14 @@ import { View, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
 import { Text } from '../ui/AppText';
 import { strings } from '../../i18n/strings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ShieldAlert, Ban, UserCheck } from 'lucide-react-native';
+import { Palette, ShieldAlert, Ban, UserCheck } from 'lucide-react-native';
 import { cardShadow, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 interface Props {
   visible: boolean;
   onClose: () => void;
+  onTheme: () => void;
   onReport: () => void;
   onBlock: () => void;
   onUnblock?: () => void;
@@ -20,6 +21,7 @@ interface Props {
 export default function TopDropdownMenu({
   visible,
   onClose,
+  onTheme,
   onReport,
   onBlock,
   onUnblock,
@@ -45,9 +47,17 @@ export default function TopDropdownMenu({
       ]}>
         <TouchableOpacity
           style={styles.item}
+          onPress={() => { onTheme(); onClose(); }}
+          accessibilityRole="button"
+        >
+          <Palette size={18} color={colors.textGray} />
+          <Text style={[styles.itemText, styles.blockText]}>{strings.chatTheme.title}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.item}
           onPress={() => { onReport(); onClose(); }}
         >
-          <ShieldAlert size={14} color={colors.red400} />
+          <ShieldAlert size={18} color={colors.dangerText} />
           <Text style={[styles.itemText, styles.reportText]}>Report</Text>
         </TouchableOpacity>
         {isBlockedByMe ? (
@@ -55,7 +65,7 @@ export default function TopDropdownMenu({
             style={styles.item}
             onPress={() => { onUnblock?.(); onClose(); }}
           >
-            <UserCheck size={14} color={colors.emerald400} />
+            <UserCheck size={18} color={colors.emerald600} />
             <Text style={[styles.itemText, styles.unblockText]}>Unblock</Text>
           </TouchableOpacity>
         ) : (
@@ -63,7 +73,7 @@ export default function TopDropdownMenu({
             style={styles.item}
             onPress={() => { onBlock(); onClose(); }}
           >
-            <Ban size={14} color={colors.textLight} />
+            <Ban size={18} color={colors.textGray} />
             <Text style={[styles.itemText, styles.blockText]}>Block</Text>
           </TouchableOpacity>
         )}
@@ -79,15 +89,15 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     backgroundColor: 'transparent',
   },
   menu: {
-    position: 'absolute', right: 12, width: 180,
+    position: 'absolute', right: 12, width: 208,
     borderRadius: 16,
     borderWidth: 1, padding: 8, zIndex: 100,
     backgroundColor: colors.modalBg,
     borderColor: colors.modalBorder,
   },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12 },
-  itemText: { fontSize: fontSizes.xs, fontWeight: '600' },
-  reportText: { color: colors.red400 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, minHeight: 44, borderRadius: 12 },
+  itemText: { fontSize: fontSizes.sm, fontWeight: '600' },
+  reportText: { color: colors.dangerText },
   blockText: { color: colors.modalText },
-  unblockText: { color: colors.emerald400 },
+  unblockText: { color: colors.emerald600 },
 }));

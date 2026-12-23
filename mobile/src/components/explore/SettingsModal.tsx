@@ -51,7 +51,7 @@ export default function SettingsModal({
       <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, styles.settingsModalCard]}>
-            <Settings size={28} color={colors.primary} />
+            <Settings size={28} color={colors.accent} />
             <Text style={styles.modalTitle}>Settings</Text>
             <ScrollView
               style={styles.settingsScroll}
