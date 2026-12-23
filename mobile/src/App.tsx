@@ -57,7 +57,7 @@ import {
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
 import { recordRefused, recordSent, sendWaitingMessages } from './services/outbox';
 import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
-import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
+import { checkCachedForceUpdate, checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
 import { installCrashGuard } from './services/crashGuard';
 import { getRandomBytes } from 'expo-crypto';
@@ -270,10 +270,14 @@ function TalkieNestAppInner() {
 
     (async () => {
       try {
-        await resolveApiBaseUrl().catch(() => {});
+        // Without a server, open after a few seconds with what the phone remembers.
+        const found = await Promise.race([
+          resolveApiBaseUrl().then(() => true, () => false),
+          new Promise<boolean>((r) => setTimeout(() => r(false), 5000)),
+        ]);
 
         // Force update check first — block entire app if below min version
-        const update = await checkForceUpdate().catch(() => null);
+        const update = await (found ? checkForceUpdate() : checkCachedForceUpdate()).catch(() => null);
         if (cancelled) return;
         if (update?.required) {
           setForceUpdate(update);
@@ -286,8 +290,17 @@ function TalkieNestAppInner() {
         if (cancelled) return;
 
         // Without internet, open with what the phone remembers instead of asking to log in again.
-        const profile = await fetchMe().catch(getOfflineUser);
+        const signedIn = !!await getToken();
+        const profile = found
+          ? await fetchMe().catch(getOfflineUser)
+          : signedIn ? await getOfflineUser() : null;
         if (cancelled) return;
+        if (!found) {
+          checkForceUpdate().then((late) => { if (!cancelled && late?.required) setForceUpdate(late); }).catch(() => {});
+          fetchMe().then((fresh) => {
+            if (!cancelled && fresh) setUserProfile((now) => (now?.id === fresh.id ? fresh : now));
+          }).catch(() => {});
+        }
 
         // Re-show credentials modal after process death until user confirms save
         if (pending) {
@@ -306,11 +319,7 @@ function TalkieNestAppInner() {
           // Do not enter EXPLORE until credentials are acknowledged
         } else if (profile) {
           setUserProfile(profile);
-          try {
-            await connectSocket();
-          } catch {
-            // offline UI still works
-          }
+          connectSocket().catch(() => {});
           setCurrentScreen(AppScreen.EXPLORE);
           getNotificationsEnabled().then((enabled) => {
             if (enabled) registerForPushNotifications().catch(() => {});
