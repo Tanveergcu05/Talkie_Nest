@@ -2,7 +2,7 @@ import { logger } from '../logging/logger.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { query } from '../db/pool.js';
 import { useMemoryStore } from '../store/memory.js';
-import { deleteReleasedMedia, moveStoredMediaToFiles } from './mediaStorage.js';
+import { deleteReleasedMedia, deleteUnfinishedUploads, moveStoredMediaToFiles } from './mediaStorage.js';
 import { sealStoredVerificationPictures } from './verificationService.js';
 
 /** The privacy policy promises this number. */
@@ -27,6 +27,7 @@ export function startDataRetention(): void {
   };
   run(sealStoredVerificationPictures);
   run(moveStoredMediaToFiles);
+  run(deleteUnfinishedUploads);
   run(deleteOldData);
   setInterval(() => run(deleteReleasedMedia), MEDIA_CLEANUP_MS).unref();
   setInterval(() => run(deleteOldData), DAY_MS).unref();

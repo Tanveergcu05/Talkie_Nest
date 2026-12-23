@@ -2,7 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 export const MEDIA_LIMITS = {
   imageMaxBytes: 4 * 1024 * 1024,
-  videoMaxBytes: 12 * 1024 * 1024,
+  videoMaxBytes: 60 * 1024 * 1024,
   videoMaxDurationSec: 30,
   audioMaxBytes: 5 * 1024 * 1024,
   audioMaxDurationSec: 60,
@@ -70,12 +70,13 @@ export async function validateChatVideo(
   if (!mime || !VIDEO_MIME.has(mime)) {
     throw new Error('Videos must be MP4, MOV, or 3GP.');
   }
-  if (durationSec != null && durationSec > MEDIA_LIMITS.videoMaxDurationSec) {
+  // Cameras stop a little after the limit.
+  if (durationSec != null && durationSec >= MEDIA_LIMITS.videoMaxDurationSec + 1) {
     throw new Error(`Video must be ${MEDIA_LIMITS.videoMaxDurationSec} seconds or shorter.`);
   }
   const size = await getUriByteSize(uri);
   if (size > MEDIA_LIMITS.videoMaxBytes) {
-    throw new Error(`Video is too large (max ${formatMb(MEDIA_LIMITS.videoMaxBytes)}).`);
+    throw new Error(`Video is too large (max ${formatMb(MEDIA_LIMITS.videoMaxBytes)}). Record a shorter one.`);
   }
 }
 

@@ -57,6 +57,7 @@ import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './
 import { getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
+import { installCrashGuard } from './services/crashGuard';
 import AppDialogHost from './components/ui/AppDialogHost';
 import {
   savePendingCredentials,
@@ -252,6 +253,10 @@ function TalkieNestAppInner() {
       void shutdownIapService();
     };
   }, []);
+
+  useEffect(() => {
+    if (bootReady) installCrashGuard();
+  }, [bootReady]);
 
   // Re-check force update whenever app returns to foreground (admin can flip it live)
   useEffect(() => {

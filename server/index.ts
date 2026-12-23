@@ -124,6 +124,9 @@ export async function createAppServer() {
   app.use(httpLogger);
   app.use(cors(corsOptions));
 
+  // Before the JSON parsers: an upload is the file itself, whatever type it claims.
+  app.use(mediaRoutes);
+
   // Photos inside JSON: ID card pictures and profile photos. Everything else is small.
   const largeJson = express.json({ limit: '20mb' });
   app.use(['/api/auth/verify', '/api/auth/me', '/api/coins/send-media', '/api/coins/send-image'], largeJson);
@@ -133,8 +136,6 @@ export async function createAppServer() {
 
   app.use(healthRoutes);
   app.use(legalRoutes);
-
-  app.use(mediaRoutes);
 
   app.use('/api/app', appConfigRoutes);
 

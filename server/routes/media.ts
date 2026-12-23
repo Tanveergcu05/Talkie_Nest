@@ -1,8 +1,8 @@
-import express, { Router } from 'express';
+import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { mediaRateLimiter } from '../middleware/rateLimit.js';
-import { findMedia, MAX_UPLOAD_BYTES, saveUpload } from '../services/mediaStorage.js';
+import { findMedia, saveUpload } from '../services/mediaStorage.js';
 import { useMemoryStore } from '../store/memory.js';
 
 const router = Router();
@@ -12,14 +12,14 @@ router.post(
   '/api/media/:kind(image|video|audio)',
   authMiddleware,
   mediaRateLimiter,
-  express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
   async (req, res) => {
     try {
       if (useMemoryStore) return res.status(503).json({ error: 'Uploads need the database.' });
-      if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'media required' });
       const kind = req.params.kind as 'image' | 'video' | 'audio';
-      res.json({ mediaRef: await saveUpload(req.user!.id, req.body, kind) });
+      res.json({ mediaRef: await saveUpload(req.user!.id, req, kind) });
     } catch (err) {
+      // What is left of the upload is not read, so this connection cannot be used again.
+      if (!req.complete) res.set('Connection', 'close');
       sendRouteError(res, err, 'Upload failed', 500, req);
     }
   },

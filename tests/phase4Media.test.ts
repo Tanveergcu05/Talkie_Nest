@@ -1,6 +1,6 @@
 /** Phase 4: photos and videos are files, private, and gone when nothing uses them. */
 import { existsSync } from 'fs';
-import { rm } from 'fs/promises';
+import { readdir, rm } from 'fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { env } from '../server/config/env.js';
 import { pool } from '../server/db/pool.js';
@@ -78,7 +78,8 @@ describe.skipIf(!ready)('phase 4: media files', () => {
     expect((await upload(u, 'image', MP4)).status).toBe(400);
     expect((await upload(u, 'image', Buffer.alloc(0))).status).toBe(400);
     expect((await upload(u, 'image', Buffer.concat([JPEG, Buffer.alloc(5 * 1024 * 1024)]))).status).toBe(400);
-    expect((await upload(u, 'video', Buffer.alloc(13 * 1024 * 1024))).status).toBeGreaterThanOrEqual(400);
+    expect((await upload(u, 'video', Buffer.concat([MP4, Buffer.alloc(61 * 1024 * 1024)]))).status).toBeGreaterThanOrEqual(400);
+    expect((await readdir(env.mediaDir)).filter((f) => f.endsWith('.part'))).toEqual([]);
     expect((await upload(u, 'other', JPEG)).status).toBe(404);
   });
 

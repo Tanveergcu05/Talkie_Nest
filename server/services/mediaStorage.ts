@@ -1,6 +1,9 @@
 import { randomBytes } from 'crypto';
-import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
+import { createWriteStream } from 'fs';
+import { mkdir, open, readdir, readFile, rename, stat, unlink } from 'fs/promises';
 import path from 'path';
+import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
 import { env } from '../config/env.js';
 import { query } from '../db/pool.js';
 import { logger } from '../logging/logger.js';
@@ -12,10 +15,11 @@ import type { MediaKind } from '../utils/mediaValidation.js';
 const UNUSED_HOURS = 1;
 const MAX_BYTES: Record<MediaKind, number> = {
   image: 4 * 1024 * 1024,
-  video: 12 * 1024 * 1024,
+  // 30 seconds from a phone camera
+  video: 60 * 1024 * 1024,
   audio: 5 * 1024 * 1024,
 };
-export const MAX_UPLOAD_BYTES = MAX_BYTES.video;
+const UNFINISHED = '.part';
 
 const NAME = /^[a-f0-9]{48}\.[a-z0-9]{3,4}$/;
 const root = path.resolve(env.mediaDir);
@@ -47,22 +51,62 @@ export function detectFileType(data: Buffer, wanted?: MediaKind): FileType | nul
   return null;
 }
 
-/** Saves a file that is not in use yet. The long random name is what keeps it private. */
-export async function saveUpload(ownerId: string, data: Buffer, wanted: MediaKind): Promise<string> {
-  const type = detectFileType(data, wanted);
-  if (type?.kind !== wanted) throw new Error(`Invalid ${wanted} file`);
-  if (data.length > MAX_BYTES[wanted]) throw new Error('Media too large');
+async function readStart(file: string): Promise<Buffer> {
+  const handle = await open(file, 'r');
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(16), 0, 16, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
 
-  const name = `${randomBytes(24).toString('hex')}.${type.ext}`;
+/** Fails as soon as too much has arrived, so that a huge upload never fills the disk. */
+async function* limited(source: AsyncIterable<Buffer>, max: number, count: { bytes: number }) {
+  for await (const chunk of source) {
+    count.bytes += chunk.length;
+    if (count.bytes > max) throw new Error('Media too large');
+    yield chunk;
+  }
+}
+
+/** Saves a file that is not in use yet. The long random name is what keeps it private. */
+export async function saveUpload(ownerId: string, source: Buffer | Readable, wanted: MediaKind): Promise<string> {
+  const id = randomBytes(24).toString('hex');
+  const part = mediaPath(id + UNFINISHED);
+  const count = { bytes: 0 };
   await mkdir(root, { recursive: true });
-  // The row comes first: a crash in between then leaves a row to clean up, not a lost file.
-  await query(
-    `INSERT INTO media_files (name, owner_id, content_type, bytes, delete_at)
-     VALUES ($1, $2, $3, $4, NOW() + make_interval(hours => $5))`,
-    [name, ownerId, type.contentType, data.length, UNUSED_HOURS],
-  );
-  await writeFile(mediaPath(name), data, { mode: 0o600 });
-  return `/media/${name}`;
+  try {
+    await pipeline(
+      limited(Buffer.isBuffer(source) ? Readable.from([source]) : source, MAX_BYTES[wanted], count),
+      createWriteStream(part, { mode: 0o600 }),
+    );
+    const type = detectFileType(await readStart(part), wanted);
+    if (type?.kind !== wanted) throw new Error(`Invalid ${wanted} file`);
+
+    const name = `${id}.${type.ext}`;
+    // The row comes first: a crash in between then leaves a row to clean up, not a lost file.
+    await query(
+      `INSERT INTO media_files (name, owner_id, content_type, bytes, delete_at)
+       VALUES ($1, $2, $3, $4, NOW() + make_interval(hours => $5))`,
+      [name, ownerId, type.contentType, count.bytes, UNUSED_HOURS],
+    );
+    await rename(part, mediaPath(name));
+    return `/media/${name}`;
+  } catch (err) {
+    await unlink(part).catch(() => {});
+    throw err;
+  }
+}
+
+/** Uploads that were cut off because the server stopped. */
+export async function deleteUnfinishedUploads(): Promise<void> {
+  if (useMemoryStore) return;
+  for (const name of await readdir(root).catch(() => [])) {
+    if (!name.endsWith(UNFINISHED)) continue;
+    const { mtimeMs } = await stat(mediaPath(name));
+    if (Date.now() - mtimeMs > UNUSED_HOURS * 3_600_000) await unlink(mediaPath(name));
+  }
 }
 
 export async function saveDataUri(ownerId: string, uri: string, wanted: MediaKind): Promise<string> {
