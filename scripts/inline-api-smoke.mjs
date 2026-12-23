@@ -88,7 +88,7 @@ export async function runInlineApiSmoke(baseUrl, options = {}) {
       const { res, body } = await fetchJson('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
-          displayName: `LaunchGate ${suffix}`,
+          fullName: `LaunchGate ${suffix}`,
           gender: 'Male',
           age: 25,
           interests: ['Music'],
