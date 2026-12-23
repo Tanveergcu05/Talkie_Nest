@@ -23,7 +23,8 @@ import {
   socketLog,
 } from './socketLogger.js';
 
-/** Throttle invite spam per user */
+/** An invite covers the screen, so nobody gets one more often than this. */
+const INVITE_INTERVAL_MS = 3 * 60_000;
 const lastInviteAt = new Map<string, number>();
 
 function inboxPreview(text: string, type?: string, mediaType?: string): string {
@@ -139,22 +140,20 @@ async function broadcastPresence(io: Server) {
   });
 }
 
-/** Notify free users (not in chat) that someone is available / inviting */
-async function sendChatInvites(io: Server, exceptUserId?: string) {
+/** Tell free users that this person is searching right now, so that connecting really finds someone. */
+async function announceSearch(io: Server, searcherId: string) {
   const freeIds = await matchService.getFreeUserIds();
-  if (freeIds.length < 2) return;
 
   const now = Date.now();
   for (const id of freeIds) {
-    if (exceptUserId && id === exceptUserId) continue;
-    const last = lastInviteAt.get(id) ?? 0;
-    if (now - last < 8000) continue; // throttle 8s
-
+    if (id === searcherId) continue;
+    if (now - (lastInviteAt.get(id) ?? 0) < INVITE_INTERVAL_MS) continue;
     if (!(await matchService.isUserConnected(id))) continue;
+    if (await chatService.isBlockedEitherWay(searcherId, id)) continue;
 
     lastInviteAt.set(id, now);
     io.to(matchService.userRoom(id)).emit('chat_invite', {
-      message: 'A user is online and wants to chat',
+      message: 'Someone is looking for a chat right now',
       freeCount: freeIds.length,
     });
   }
@@ -183,17 +182,6 @@ async function notifyOfflineUsersViaPush(onlineFreeIds: string[]) {
 
 async function freeUser(io: Server, userId: string) {
   await matchService.setUserFree(userId);
-  if (await matchService.isUserConnected(userId)) {
-    const freeIds = await matchService.getFreeUserIds();
-    const others = freeIds.filter((id) => id !== userId);
-    if (others.length > 0) {
-      io.to(matchService.userRoom(userId)).emit('chat_invite', {
-        message: 'Someone is inviting you to chat',
-        freeCount: freeIds.length,
-      });
-      lastInviteAt.set(userId, Date.now());
-    }
-  }
   await broadcastPresence(io);
 }
 
@@ -276,14 +264,6 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await matchService.setUserOnline(userId, socket.id);
         await matchService.setUserFree(userId);
         await broadcastPresence(io);
-        await sendChatInvites(io, userId);
-        const freeIds = await matchService.getFreeUserIds();
-        if (freeIds.filter((id) => id !== userId).length > 0) {
-          socket.emit('chat_invite', {
-            message: 'A user is online and available to chat',
-            freeCount: freeIds.length,
-          });
-        }
       } catch (err) {
         logSocketError(socket, err, 'connection_setup');
       }
@@ -303,7 +283,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await deliverMatch(io, userId, result);
       } else {
         socket.emit('queue_waiting', { message: 'Waiting for someone...' });
-        await sendChatInvites(io, userId);
+        await announceSearch(io, userId);
       }
       await broadcastPresence(io);
     }));

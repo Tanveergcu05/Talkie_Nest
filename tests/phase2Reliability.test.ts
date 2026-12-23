@@ -90,6 +90,37 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
     });
   });
 
+  describe('chat invites', () => {
+    it('come only when somebody is really searching, and not again and again', async () => {
+      const [seeker, idle] = [await newUser(), await newUser()];
+      const idleSocket = await connect(idle);
+      const seekerSocket = await connect(seeker);
+      idleSocket.emit('set_free');
+      await settle();
+      expect(saw(idleSocket, 'chat_invite')).toHaveLength(0);
+      expect(saw(seekerSocket, 'chat_invite')).toHaveLength(0);
+
+      seekerSocket.emit('join_queue');
+      await waitFor(() => saw(idleSocket, 'chat_invite').length === 1, 'the invite');
+      seekerSocket.emit('leave_queue');
+      seekerSocket.emit('join_queue');
+      await settle();
+      expect(saw(idleSocket, 'chat_invite')).toHaveLength(1);
+      expect(saw(seekerSocket, 'chat_invite')).toHaveLength(0);
+    });
+
+    it('do not go to somebody who blocked the person searching', async () => {
+      const [seeker, blocker] = [await newUser(), await newUser()];
+      await pool.query('INSERT INTO blocked_users (user_id, blocked_user_id) VALUES ($1, $2)', [blocker.id, seeker.id]);
+      const blockerSocket = await connect(blocker);
+      const seekerSocket = await connect(seeker);
+      seekerSocket.emit('join_queue');
+      await waitFor(() => saw(seekerSocket, 'queue_waiting').length === 1, 'the queue');
+      await settle();
+      expect(saw(blockerSocket, 'chat_invite')).toHaveLength(0);
+    });
+  });
+
   describe('matching', () => {
     it('tells a waiting socket user at once when somebody matches over HTTP', async () => {
       const [waiting, polling] = [await newUser(), await newUser()];

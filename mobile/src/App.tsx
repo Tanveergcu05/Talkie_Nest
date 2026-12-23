@@ -156,7 +156,7 @@ function TalkieNestAppInner() {
         const screen = screenRef.current;
         if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
         if (screen !== AppScreen.EXPLORE) setCurrentScreen(AppScreen.EXPLORE);
-        setInviteMessage(data.message || 'A user is online and wants to chat');
+        setInviteMessage(data.message || 'Someone is looking for a chat right now');
         setInviteVisible(true);
         break;
       }
@@ -370,7 +370,7 @@ function TalkieNestAppInner() {
       // No invites while in chat or already searching
       if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
       if (screen !== AppScreen.EXPLORE) return;
-      const msg = data.message || 'A user is online and wants to chat';
+      const msg = data.message || 'Someone is looking for a chat right now';
       setInviteMessage(msg);
       setInviteVisible(true);
       void presentLocalNotification({
@@ -1036,7 +1036,7 @@ function TalkieNestAppInner() {
               <View style={inviteStyles.iconWrap}>
                 <MessageCircle size={28} color={colors.primary} />
               </View>
-              <Text style={inviteStyles.title}>Chat invite</Text>
+              <Text style={inviteStyles.title}>Start a chat?</Text>
               <Text style={inviteStyles.sub}>{inviteMessage}</Text>
               <GradientButton label="Connect now" onPress={acceptInvite} style={{ width: '100%' }} />
               <TouchableOpacity onPress={dismissInvite} style={inviteStyles.later}>

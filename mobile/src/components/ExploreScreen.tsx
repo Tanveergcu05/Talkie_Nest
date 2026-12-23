@@ -894,7 +894,7 @@ export default function ExploreScreen({
               <View
                 style={styles.privacyChipRow}
                 accessible
-                accessibilityLabel="Safe and private: chats stay private, your name stays protected, chat anonymously"
+                accessibilityLabel="Safe and private: chats stay private, your phone number stays hidden, chat anonymously"
               >
                 <View style={styles.privacyChip}>
                   <Lock size={14} color={colors.emerald600} />
@@ -902,7 +902,7 @@ export default function ExploreScreen({
                 </View>
                 <View style={styles.privacyChip}>
                   <EyeOff size={14} color={colors.emerald600} />
-                  <Text style={styles.privacyChipText} numberOfLines={2}>Name hidden</Text>
+                  <Text style={styles.privacyChipText} numberOfLines={2}>Number hidden</Text>
                 </View>
                 <View style={styles.privacyChip}>
                   <VenetianMask size={14} color={colors.emerald600} />
