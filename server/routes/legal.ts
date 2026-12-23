@@ -83,9 +83,9 @@ function privacyBody(reqHost?: string): string {
     <li>To send notifications you allowed and to improve reliability.</li>
   </ul>
 
-  <h2>AI Chat</h2>
+${env.aiFallbackEnabled ? `  <h2>AI Chat</h2>
   <p>If you choose to chat with the AI while no one is available, your messages in that chat may be sent to Google Gemini to write the replies. The app always shows that you are talking to an AI.</p>
-
+` : ''}
   <h2>Ads</h2>
   <p>The app shows ads from Google AdMob. We ask for non-personalised ads. AdMob may use your device's advertising ID, IP address and general ad activity to show and measure ads and to prevent fraud. When you watch an ad for coins, Google tells our server that the ad was watched.</p>
 

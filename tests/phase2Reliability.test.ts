@@ -152,7 +152,13 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       socket.emit('join_queue');
       await waitFor(() => saw(socket, 'queue_waiting').length > 0, 'waiting state');
       expect(saw(socket, 'match_found')).toEqual([]);
-      expect((await post(u, '/api/match/ai-fallback')).body.mode).toBe('ai_test');
+      expect((await post(u, '/api/match/ai-fallback')).status).toBe(404);
+      env.aiFallbackEnabled = true;
+      try {
+        expect((await post(u, '/api/match/ai-fallback')).body.mode).toBe('ai_test');
+      } finally {
+        env.aiFallbackEnabled = false;
+      }
     });
   });
 

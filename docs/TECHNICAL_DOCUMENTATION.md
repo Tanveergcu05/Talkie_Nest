@@ -904,7 +904,7 @@ interface MatchResult {
 | `REDIS_URL` | `redis://localhost:6379` | Redis connection |
 | `JWT_SECRET` | `change-me-in-production-...` | JWT signing secret |
 | `JWT_EXPIRES_IN` | `7d` | Token TTL |
-| `AI_FALLBACK_ENABLED` | `true` | Enable AI matching |
+| `AI_FALLBACK_ENABLED` | `false` | AI chat partner, always labelled as AI. The app does not offer it at the moment |
 | `MATCH_WINDOW_SECONDS` | `90` | Chat countdown timer |
 | `MATCH_QUEUE_TIMEOUT_SECONDS` | `5` | Queue timeout (defined, lightly used) |
 | `RECONNECT_GRACE_SECONDS` | `5` | Reconnect grace period (defined, lightly used) |

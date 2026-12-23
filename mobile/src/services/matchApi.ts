@@ -142,34 +142,6 @@ export async function cancelMatchQueue(): Promise<void> {
   await apiFetch('/api/match/cancel', { method: 'POST', body: '{}' });
 }
 
-export async function requestAiFallback(): Promise<MatchResult> {
-  return apiFetch<MatchResult>('/api/match/ai-fallback', { method: 'POST', body: '{}' });
-}
-
-/** Always works — solo testing when server/socket unavailable. */
-export function createLocalMatch(interests: string[] = ['Travel', 'Coffee', 'Music']): MatchResult {
-  const girlNames = ['Louna', 'Aliza', 'Sonia', 'Saba', 'Noreen', 'Hira', 'Zara', 'Ayesha'];
-  const boyNames = ['Ahmed', 'Bilal', 'Omar', 'Hamza', 'Zain', 'Hassan', 'Rayyan', 'Ali'];
-  const gender = Math.random() < 0.5 ? 'Female' : 'Male';
-  const pool = gender === 'Female' ? girlNames : boyNames;
-  const name = pool[Math.floor(Math.random() * pool.length)];
-  const peerInterests = interests.length ? interests.slice(0, 3) : ['Music', 'Travel', 'Coffee'];
-  return {
-    roomId: '',
-    chatId: `local-${Date.now()}`,
-    mode: 'ai_test',
-    peer: {
-      id: `peer-${Date.now()}`,
-      name,
-      age: 22 + Math.floor(Math.random() * 8),
-      gender,
-      interests: peerInterests,
-      displayId: name,
-    },
-    expiresAt: new Date(Date.now() + 90_000).toISOString(),
-  };
-}
-
 export function isMatchResult(value: MatchResult | { status: string }): value is MatchResult {
   return 'roomId' in value && 'peer' in value;
 }

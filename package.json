@@ -47,6 +47,7 @@
     "verify:boot": "node scripts/ci-boot-smoke.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:bots": "tsx scripts/test-bots.ts",
     "db:migrate": "tsx server/db/migrate.ts",
     "db:ensure": "node scripts/ensure-local-db.mjs",
     "db:start": "node scripts/start-portable-postgres.mjs && node scripts/ensure-local-db.mjs",
