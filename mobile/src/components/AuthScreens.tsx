@@ -717,7 +717,7 @@ export function SignupScreen({
               placeholder="Repeat password"
               returnKeyType="next"
               onFocus={() => scrollToField('confirm')}
-              onSubmitEditing={() => { /* age is optional next — user taps when ready */ }}
+              onSubmitEditing={() => ageRef.current?.focus()}
               borderColor={
                 confirmError
                   ? theme.red500
