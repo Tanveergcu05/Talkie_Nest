@@ -95,6 +95,14 @@ describe('saved chats on the phone', () => {
     expect((await history.getChatHistory()).map((c) => c.friendId)).toEqual(['b']);
   });
 
+  it('a deleted chat comes back when the two people meet again, also before anyone writes', async () => {
+    await history.saveChatSession(session('a', [message('1')]));
+    await history.deleteChatSession('friend-a', 'a');
+    await history.saveChatSession(session('a', []));
+    expect((await history.getChatHistory()).map((c) => c.friendId)).toEqual(['a']);
+    expect(await history.isChatHidden('a')).toBe(false);
+  });
+
   it('another account on the same phone does not see the previous chats', async () => {
     await profile.rememberUser({ id: 'u1', fullName: 'One' } as never);
     await history.saveChatSession(session('a', [message('1')]));

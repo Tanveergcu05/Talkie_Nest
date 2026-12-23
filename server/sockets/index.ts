@@ -82,7 +82,7 @@ async function rejectIfMessagingBlocked(
  */
 async function notifyPeerInbox(
   io: Server,
-  chat: { id: string; user_a_id: string; user_b_id: string | null },
+  chat: { id: string; user_a_id: string; user_b_id: string | null; is_locked: boolean },
   senderId: string,
   roomId: string,
   message: Record<string, unknown>,
@@ -104,6 +104,7 @@ async function notifyPeerInbox(
     io.to(matchService.userRoom(peerId)).emit('inbox_message', {
       roomId,
       chatId: chat.id,
+      isLocked: chat.is_locked,
       fromUserId: senderId,
       fromName,
       fromGender: sender?.gender || undefined,

@@ -15,7 +15,6 @@ import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../t
 import { fetchChatReply } from '../services/chatApi';
 import {
   saveChatSession,
-  deleteChatSession,
   sessionIdForFriend,
   firstValidIso,
   lastMessageAtFromMessages,
@@ -262,10 +261,10 @@ export default function ChatScreen({
     const conversation = durable.filter(
       (m) => m.sender === 'user' || m.sender === 'matched',
     );
-    if (conversation.length === 0) return;
     const lastMessageAt = firstValidIso(
       lastMessageAtFromMessages(conversation),
       conversation[conversation.length - 1]?.createdAt,
+      new Date().toISOString(),
     );
     const cleaned = savedSessionId
       ? stripSafeZoneNotices(dedupeSafeZoneNotices(durable))
@@ -286,12 +285,6 @@ export default function ChatScreen({
     });
   }, [sessionId, matchedFriend, isAiChat, savedSessionId]);
 
-  /** Drop ephemeral chats that never reached Safe Zone. */
-  const discardEphemeralSession = useCallback(async () => {
-    if (isSafeZoneRef.current) return;
-    await deleteChatSession(sessionId, matchedFriend.id).catch(() => {});
-  }, [sessionId, matchedFriend.id]);
-
   const endChatSession = useCallback((reason: string, autoLeave = false) => {
     if (sessionEndHandledRef.current) return;
     sessionEndHandledRef.current = true;
@@ -301,14 +294,13 @@ export default function ChatScreen({
       pendingSkipTimerRef.current = null;
     }
     setPendingSkip(false);
-    void discardEphemeralSession();
     if (autoLeave) {
       setMessages((prev) => [...prev, systemNotice(reason)]);
       setTimeout(() => onSkip(), 2200);
       return;
     }
     showDialog('Chat ended', reason, 'info', onSkip);
-  }, [onSkip, showDialog, discardEphemeralSession]);
+  }, [onSkip, showDialog]);
 
   const addExtensionNotice = useCallback(() => {
     setMessages((prev) => [...prev, systemNotice(EXTENSION_NOTICE)]);
@@ -316,10 +308,9 @@ export default function ChatScreen({
 
   const handleExit = useCallback(async () => {
     if (isSafeZoneRef.current) await persistSession();
-    else await discardEphemeralSession();
     const keepConnection = isSafeZoneRef.current && !!roomId && !isAiChat;
     onExit(keepConnection);
-  }, [persistSession, discardEphemeralSession, onExit, roomId, isAiChat]);
+  }, [persistSession, onExit, roomId, isAiChat]);
 
   const scrollToEnd = useCallback(() => {
     setTimeout(() => {
@@ -725,8 +716,7 @@ export default function ChatScreen({
     ackTimeoutsRef.current.forEach((t) => clearTimeout(t));
     ackTimeoutsRef.current.clear();
     if (isSafeZoneRef.current) void persistSession();
-    else void discardEphemeralSession();
-  }, [persistSession, discardEphemeralSession]);
+  }, [persistSession]);
 
   useEffect(() => { scrollToEnd(); }, [messages, isEncrypting, peerTyping, keyboardHeight, scrollToEnd]);
 
@@ -1197,7 +1187,6 @@ export default function ChatScreen({
       pendingSkipTimerRef.current = null;
     }
     if (roomId) sendDecision(roomId, 'skip');
-    void discardEphemeralSession();
     onSkip();
   };
   const handleSkipRef = useRef(handleSkip);

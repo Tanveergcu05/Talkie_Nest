@@ -241,6 +241,19 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
     });
   });
 
+  it('says whether the chat of a new message is already kept', async () => {
+    const [ann, bea] = [await newUser(), await newUser()];
+    const { roomId } = await createChat(ann.id, bea.id);
+    const [annSocket, beaSocket] = [await connect(ann), await connect(bea)];
+    await joinRoom(annSocket, roomId);
+    annSocket.emit('send_message', { roomId, text: 'first' });
+    await waitFor(() => saw(beaSocket, 'inbox_message').length === 1, 'the first message');
+    await pool.query('UPDATE chats SET is_locked = TRUE WHERE room_id = $1', [roomId]);
+    annSocket.emit('send_message', { roomId, text: 'second' });
+    await waitFor(() => saw(beaSocket, 'inbox_message').length === 2, 'the second message');
+    expect(saw(beaSocket, 'inbox_message').map((e) => e.data.isLocked)).toEqual([false, true]);
+  });
+
   it('blocks phone numbers, also when split over messages, but not normal numbers', async () => {
     const [a, b] = [await newUser(), await newUser()];
     const { roomId } = await createChat(a.id, b.id);

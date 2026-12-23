@@ -399,7 +399,7 @@ function TalkieNestAppInner() {
     };
 
     const onInbox = (data: InboxMessagePayload) => {
-      if (!data?.fromUserId || !data.roomId) return;
+      if (!data?.fromUserId || !data.roomId || data.isLocked === false) return;
       const active = matchedFriendRef.current;
       // Already viewing this chat — ChatScreen handles the message
       if (
