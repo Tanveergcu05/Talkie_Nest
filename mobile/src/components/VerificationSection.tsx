@@ -263,7 +263,7 @@ export default function VerificationSection({
         setDevCode(res.devCode);
         setOtp(res.devCode);
         setNotice(res.provider === 'dev'
-          ? 'Dev code ready (Firebase not connected yet).'
+          ? 'Code sent. Test server: the code is filled in for you.'
           : 'Code sent.');
       } else if (__DEV__ && knownTest) {
         setDevCode(knownTest);
@@ -503,7 +503,7 @@ export default function VerificationSection({
       {step === 1 && (
         <>
           <Text style={styles.privacyNoteText}>
-            Step 1: Enter your phone number and verify with the OTP code.
+            Step 1: Verify your phone number with a code. You also need it to reset a forgotten password.
           </Text>
           <Text style={styles.label}>Phone Number</Text>
           <View style={styles.inputWrap}>

@@ -46,6 +46,7 @@ export function PasswordInput({
   returnKeyType,
   maxLength = 64,
   borderColor,
+  isNew = false,
   theme,
 }: {
   value: string;
@@ -57,6 +58,8 @@ export function PasswordInput({
   returnKeyType?: 'next' | 'done';
   maxLength?: number;
   borderColor?: string;
+  /** A password being chosen, so the phone must not fill in a saved one. */
+  isNew?: boolean;
   theme: AppColorPalette;
 }) {
   const [visible, setVisible] = useState(false);
@@ -78,6 +81,7 @@ export function PasswordInput({
           },
         ]}
         secureTextEntry={!visible}
+        autoComplete={isNew ? 'new-password' : 'current-password'}
         autoCapitalize="none"
         maxLength={maxLength}
         returnKeyType={returnKeyType}
@@ -337,6 +341,7 @@ export function LoginScreen({
               if (authError) setAuthError('');
             }}
             placeholder="Talkie ID or display name"
+            autoComplete="username"
             placeholderTextColor={theme.textLight}
             style={[
               styles.input,
@@ -378,7 +383,7 @@ export function LoginScreen({
         </View>
 
         <GradientButton
-          label={busy ? 'Signing in…' : 'Enter the Nest'}
+          label={busy ? 'Signing in…' : 'Log in'}
           onPress={handleLogin}
           disabled={busy}
         />
@@ -475,7 +480,7 @@ export function SignupScreen({
     let ok = true;
 
     if (!fullName.trim()) {
-      setFullNameError('Please enter your full name.');
+      setFullNameError('Please enter a display name.');
       ok = false;
     } else setFullNameError('');
 
@@ -548,7 +553,7 @@ export function SignupScreen({
           automaticallyAdjustKeyboardInsets
         >
           <Text style={[styles.authTitle, { color: theme.textDark }]}>Create account</Text>
-          <Text style={[styles.authSub, { color: theme.textGray }]}>Add your details</Text>
+          <Text style={[styles.authSub, { color: theme.textGray, marginBottom: spacing.lg }]}>Add your details</Text>
 
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display name</Text>
@@ -627,7 +632,7 @@ export function SignupScreen({
             {idSuggestions.length > 0 && (
               <>
                 <Text style={[styles.idHint, { color: theme.textLight, marginBottom: 6 }]}>
-                  Suggestions from your name — tap one, or type your own:
+                  Tap a suggestion or type your own:
                 </Text>
                 <View style={styles.chipRow}>
                   {idSuggestions.map((id) => {
@@ -659,7 +664,7 @@ export function SignupScreen({
               </>
             )}
             <Text style={[styles.idHint, { color: theme.textLight }]}>
-              Optional — leave blank for auto ID (TN-#####-M/F/N), or choose/type your own (3–32 chars).
+              You log in with this ID. Leave it empty and we make one for you.
             </Text>
             <FieldError message={talkieIdError} />
           </View>
@@ -667,6 +672,7 @@ export function SignupScreen({
           <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.password = e.nativeEvent.layout.y; }}>
             <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password (min 8 characters)</Text>
             <PasswordInput
+              isNew
               inputRef={passwordRef}
               value={password}
               onChangeText={(t) => {
@@ -687,6 +693,7 @@ export function SignupScreen({
           <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.confirm = e.nativeEvent.layout.y; }}>
             <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Confirm Password</Text>
             <PasswordInput
+              isNew
               inputRef={confirmPasswordRef}
               value={confirmPassword}
               onChangeText={(t) => {
@@ -736,7 +743,7 @@ export function SignupScreen({
               importantForAutofill="no"
               editable={!busy}
             />
-            <Text style={[styles.idHint, { color: theme.textLight }]}>Must be 18+. Enter your own age — nothing is pre-filled.</Text>
+            <Text style={[styles.idHint, { color: theme.textLight }]}>You must be 18 or older.</Text>
             <FieldError message={ageError} />
 
             <TouchableOpacity

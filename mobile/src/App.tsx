@@ -599,15 +599,30 @@ function TalkieNestAppInner() {
         await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
         setCredentialsSave({ talkieId, password, displayName, profile: saved });
       } else {
+        // Enter first: closing the dialog any way must not leave them on the sign-up form.
+        await enterApp(saved);
         showAppDialog(
           'Account created',
-          `Your Talkie ID is ${talkieId}.\n\nLog in with your display name (${displayName}) + password — not Talkie ID.`,
-          [{ text: 'Continue', onPress: () => { void enterApp(saved); } }],
+          `Your Talkie ID is ${talkieId}.\n\nNext time, log in with this Talkie ID and your password. Verify your phone in Profile, so you can get back in if you forget the password.`,
+          [{ text: 'Continue' }],
           'success',
         );
       }
     } catch (err) {
-      showAppDialog('Signup failed', toUserMessage(err, 'Could not create account. Try again.'), undefined, 'error');
+      const message = toUserMessage(err, 'Could not create account. Try again.');
+      if (/already taken/i.test(message)) {
+        showAppDialog(
+          'Talkie ID already taken',
+          'Choose another Talkie ID. If this account is yours, log in instead.',
+          [
+            { text: 'Change ID', style: 'cancel' },
+            { text: 'Log in', onPress: () => setCurrentScreen(AppScreen.LOGIN) },
+          ],
+          'error',
+        );
+        return;
+      }
+      showAppDialog('Signup failed', message, undefined, 'error');
     } finally {
       authInFlightRef.current = false;
     }
