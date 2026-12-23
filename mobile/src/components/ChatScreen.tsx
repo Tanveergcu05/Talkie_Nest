@@ -14,11 +14,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
 import {
+  dropSentDrafts,
   saveChatSession,
   sessionIdForFriend,
   firstValidIso,
   lastMessageAtFromMessages,
 } from '../services/chatHistoryService';
+import { isWaitingToSend } from '../services/outbox';
 import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
   onSocket, offSocket, reportUser, blockUser, unblockUser, fetchBlockStatus,
@@ -155,7 +157,6 @@ export default function ChatScreen({
   const { mode: appThemeMode } = useAppTheme();
   const { isOnline } = useNetwork();
   const chatTheme = useMemo(() => getChatThemeById(appThemeMode), [appThemeMode]);
-  const flushingRef = useRef(false);
   const inFlightSendIdsRef = useRef<Set<string>>(new Set());
   const giftSendingRef = useRef(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -174,6 +175,9 @@ export default function ChatScreen({
   const sessionEndHandledRef = useRef(false);
   const ackTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const ACK_TIMEOUT_MS = 12_000;
+  const MAX_SEND_ATTEMPTS = 3;
+  const sendAttemptsRef = useRef<Map<string, number>>(new Map());
+  const sendWaitingRef = useRef<() => void>(() => {});
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     if (!initialMessages?.length) return roomId ? [] : [];
     if (savedSessionId) return stripSafeZoneNotices(initialMessages);
@@ -233,6 +237,7 @@ export default function ChatScreen({
 
   const markMessageFailed = useCallback((tempId: string, notice?: string) => {
     clearAckTimeout(tempId);
+    sendAttemptsRef.current.delete(tempId);
     inFlightSendIdsRef.current.delete(tempId);
     setMessages((prev) => prev.map((m) => (
       (m.id === tempId || m.clientTempId === tempId) && m.status === 'pending'
@@ -248,8 +253,16 @@ export default function ChatScreen({
   const scheduleAckTimeout = useCallback((tempId: string) => {
     clearAckTimeout(tempId);
     inFlightSendIdsRef.current.add(tempId);
+    const attempts = (sendAttemptsRef.current.get(tempId) ?? 0) + 1;
+    sendAttemptsRef.current.set(tempId, attempts);
     const t = setTimeout(() => {
-      markMessageFailed(tempId, 'Message not delivered. Tap to retry.');
+      if (attempts >= MAX_SEND_ATTEMPTS) {
+        markMessageFailed(tempId, 'Message not delivered. Tap to retry.');
+        return;
+      }
+      // Our copy or the answer got lost. Sending again is safe: the server stores it once.
+      inFlightSendIdsRef.current.delete(tempId);
+      sendWaitingRef.current();
     }, ACK_TIMEOUT_MS);
     ackTimeoutsRef.current.set(tempId, t);
   }, [clearAckTimeout, markMessageFailed]);
@@ -386,27 +399,13 @@ export default function ChatScreen({
 
     let mounted = true;
     const flushPendingSends = () => {
-      if (!mounted || flushingRef.current || isAiChat) return;
+      if (!mounted || isAiChat) return;
       const queued = messagesRef.current.filter((m) => {
-        if (m.sender !== 'user' || (m.type && m.type !== 'text')) return false;
-        if (m.status !== 'pending' && m.status !== 'failed') return false;
-        const tempId = m.clientTempId || m.id;
-        // Skip messages already waiting on an in-flight emit / ack
-        if (m.status === 'pending' && inFlightSendIdsRef.current.has(tempId)) return false;
-        return true;
+        // Skip messages already waiting for the server's answer
+        return isWaitingToSend(m) && !inFlightSendIdsRef.current.has(m.clientTempId || m.id);
       });
-      if (queued.length === 0) return;
-      flushingRef.current = true;
-      // Re-queue as pending (WhatsApp-style) then emit
-      setMessages((prev) => prev.map((m) => (
-        queued.some((q) => q.id === m.id)
-          ? { ...m, status: 'pending' as const, clientTempId: m.clientTempId || m.id }
-          : m
-      )));
       for (const m of queued) {
         const tempId = m.clientTempId || m.id;
-        if (inFlightSendIdsRef.current.has(tempId)) continue;
-        clearAckTimeout(tempId);
         const sent = sendSocketMessage(
           roomId,
           m.text,
@@ -418,8 +417,8 @@ export default function ChatScreen({
         );
         if (sent) scheduleAckTimeout(tempId);
       }
-      flushingRef.current = false;
     };
+    sendWaitingRef.current = flushPendingSends;
     const rejoin = () => {
       if (!mounted) return;
       joinRoom(roomId);
@@ -431,6 +430,7 @@ export default function ChatScreen({
         clearTimeout(t);
         ackTimeoutsRef.current.delete(id);
       }
+      inFlightSendIdsRef.current.clear();
     };
     connectSocket().then(rejoin).catch(() => {});
     // After offline → online, re-join + auto-send queued messages
@@ -488,7 +488,7 @@ export default function ChatScreen({
                 : (m.status || old.status),
           });
         }
-        return Array.from(map.values()).sort(compareChatMessagesByTime);
+        return dropSentDrafts(Array.from(map.values())).sort(compareChatMessagesByTime);
       });
       if (!isAiChat) {
         const peerIds = data.messages.filter((m) => m.sender === 'matched').map((m) => m.id);
@@ -573,6 +573,7 @@ export default function ChatScreen({
       if (tempId) {
         clearAckTimeout(tempId);
         inFlightSendIdsRef.current.delete(tempId);
+        sendAttemptsRef.current.delete(tempId);
       }
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) {

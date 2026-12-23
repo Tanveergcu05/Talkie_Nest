@@ -44,7 +44,9 @@ export function safeSocketHandler(
   return (...args: unknown[]) => {
     Promise.resolve(handler(...args)).catch((err) => {
       logSocketError(socket, err, event);
-      socket.emit('error_message', { error: 'Something went wrong. Please try again.' });
+      // The phone marks the message this was about as not sent.
+      const clientTempId = (args[0] as { clientTempId?: unknown } | undefined)?.clientTempId;
+      socket.emit('error_message', { error: 'Something went wrong. Please try again.', clientTempId });
     });
   };
 }

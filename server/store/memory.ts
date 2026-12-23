@@ -106,6 +106,7 @@ export interface MemMessage {
   read_at: string | null;
   created_at: string;
   reply_to?: MessageReplyTo | null;
+  client_temp_id?: string | null;
 }
 
 const users = new Map<string, MemUser>();
@@ -702,12 +703,13 @@ export const memoryStore = {
     contentType = 'text',
     isViewOnce = false,
     replyTo: MessageReplyTo | null = null,
+    clientTempId: string | null = null,
   ) {
     const msg: MemMessage = {
       id: randomUUID(), chat_id: chatId, sender_id: senderId, body,
       content_type: contentType, is_view_once: isViewOnce, is_deleted: false,
       deleted_for: null, read_at: null, created_at: new Date().toISOString(),
-      reply_to: replyTo,
+      reply_to: replyTo, client_temp_id: clientTempId,
     };
     messages.push(msg);
     return msg;
@@ -749,6 +751,7 @@ export const memoryStore = {
         status: m.sender_id === userId
           ? (m.read_at ? 'seen' as const : 'sent' as const)
           : undefined,
+        clientTempId: m.sender_id === userId ? m.client_temp_id ?? undefined : undefined,
         createdAt: m.created_at,
       }));
   },

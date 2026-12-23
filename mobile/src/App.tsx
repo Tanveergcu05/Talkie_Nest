@@ -25,14 +25,14 @@ import ChatScreen from './components/ChatScreen';
 import MatchCelebration from './components/ui/MatchCelebration';
 import { colors, spacing, radius, fontSizes } from './theme';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
-import { NetworkProvider, subscribeNetwork } from './context/NetworkContext';
+import { fetchIsOnline, NetworkProvider, subscribeNetwork } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
 import { resolveApiBaseUrl } from './config';
 import { toUserMessage } from './utils/userFacingError';
 import { loginUser, registerUser, fetchMe } from './services/authApi';
 import { offerToSaveLogin } from './services/savedLogin';
 import {
-  connectSocket, disconnectSocket, onSocket, offSocket, setFree,
+  connectSocket, disconnectSocket, getSocket, isSocketConnected, onSocket, offSocket, setFree,
 } from './services/socketService';
 import { matchResultToFriend, reconnectToPeerDetailed, sendChatRequest } from './services/matchApi';
 import { unblockUser } from './services/socketService';
@@ -55,6 +55,7 @@ import {
   appendInboxToHistory, InboxMessagePayload,
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
+import { recordRefused, recordSent, sendWaitingMessages } from './services/outbox';
 import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
@@ -114,6 +115,8 @@ function TalkieNestAppInner() {
   const [onlineCount, setOnlineCount] = useState(0);
   const [exploreIntent, setExploreIntent] = useState<ExploreIntent | null>(null);
   const [unreadMap, setUnreadMap] = useState<UnreadMap>({});
+  /** Goes up when a saved chat changed while the list may be showing. */
+  const [chatsVersion, setChatsVersion] = useState(0);
   const [inboxBanner, setInboxBanner] = useState<{
     friendId: string;
     name: string;
@@ -335,10 +338,21 @@ function TalkieNestAppInner() {
   const loggedIn = !!userProfile;
   useEffect(() => {
     if (!loggedIn) return;
-    const reconnect = () => { connectSocket().catch(() => {}); };
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let left = false;
+    const reconnect = () => {
+      clearTimeout(retry);
+      connectSocket().catch(() => {
+        // A socket retries by itself. Without one, no server was found yet: look again.
+        if (!left && !getSocket()) retry = setTimeout(reconnect, 10_000);
+      });
+    };
+    if (!getSocket()) reconnect();
     const stopNetwork = subscribeNetwork((online) => { if (online) reconnect(); });
     const appState = AppState.addEventListener('change', (state) => { if (state === 'active') reconnect(); });
     return () => {
+      left = true;
+      clearTimeout(retry);
       stopNetwork();
       appState.remove();
     };
@@ -448,6 +462,23 @@ function TalkieNestAppInner() {
       })();
     };
 
+    // Texts written without internet, in chats that are not open. An open chat sends its own.
+    const onConnect = () => {
+      const openRoom = screenRef.current === AppScreen.CHAT ? matchedFriendRef.current?.roomId : undefined;
+      void sendWaitingMessages(openRoom).catch(() => {});
+    };
+    const refreshChatList = () => setChatsVersion((v) => v + 1);
+    const onAck = (ack: Parameters<typeof recordSent>[0]) => {
+      void recordSent(ack).then(refreshChatList).catch(() => {});
+    };
+    const onRefused = (data: { clientTempId?: string }) => {
+      if (data?.clientTempId) void recordRefused(data.clientTempId).then(refreshChatList).catch(() => {});
+    };
+
+    onSocket('connect', onConnect);
+    if (isSocketConnected()) onConnect();
+    onSocket('message_ack', onAck as (...args: unknown[]) => void);
+    onSocket('error_message', onRefused as (...args: unknown[]) => void);
     onSocket('chat_invite', onInvite as (...args: unknown[]) => void);
     onSocket('presence_update', onPresence as (...args: unknown[]) => void);
     onSocket('match_found', onMatch as (...args: unknown[]) => void);
@@ -457,6 +488,9 @@ function TalkieNestAppInner() {
     getUnreadMap().then(setUnreadMap).catch(() => {});
 
     return () => {
+      offSocket('connect', onConnect);
+      offSocket('message_ack', onAck as (...args: unknown[]) => void);
+      offSocket('error_message', onRefused as (...args: unknown[]) => void);
       offSocket('chat_invite', onInvite as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
@@ -748,7 +782,10 @@ function TalkieNestAppInner() {
     let wasBlocked = false;
 
     if (!session.isAiChat && session.friendId) {
-      const outcome = await reconnectToPeerDetailed(session.friendId);
+      // Without internet the saved chat opens at once; its room is joined after reconnecting.
+      const outcome = await fetchIsOnline()
+        ? await reconnectToPeerDetailed(session.friendId)
+        : { ok: false as const, blocked: false };
       if (outcome.ok) {
         const reconnected = outcome.result;
         roomId = reconnected.roomId;
@@ -972,6 +1009,7 @@ function TalkieNestAppInner() {
             userProfile={userProfile}
             onlineCount={onlineCount}
             unreadMap={unreadMap}
+            chatsVersion={chatsVersion}
             onStartSearching={() => {
               setFree();
               setCurrentScreen(AppScreen.SEARCHING);

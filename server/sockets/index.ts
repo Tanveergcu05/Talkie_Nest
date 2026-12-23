@@ -351,7 +351,15 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       }
     }));
 
-    socket.on('send_message', safeSocketHandler(socket, 'send_message', async ({ roomId, text, type, replyTo, clientTempId }: {
+    // One after the other: many messages arrive at once when a phone comes back online.
+    let lastSend: Promise<unknown> = Promise.resolve();
+    const inOrder = <T>(handler: (data: T) => Promise<void>) => (data: T) => {
+      const done = lastSend.then(() => handler(data));
+      lastSend = done.catch(() => {});
+      return done;
+    };
+
+    socket.on('send_message', safeSocketHandler(socket, 'send_message', inOrder(async ({ roomId, text, type, replyTo, clientTempId }: {
       roomId: string;
       text: string;
       type?: string;
@@ -359,6 +367,15 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       clientTempId?: string;
     }) => {
       const tempId = typeof clientTempId === 'string' ? clientTempId.slice(0, 80) : undefined;
+      const chat = typeof roomId === 'string' ? await chatService.getChatByRoom(roomId) : null;
+      const isParticipant = !!chat && chatService.isChatParticipant(chat, userId);
+      const alreadySent = isParticipant && tempId
+        ? await chatService.findSentMessage(chat.id, userId, tempId)
+        : null;
+      if (alreadySent) {
+        socket.emit('message_ack', { ...alreadySent, roomId, clientTempId: tempId });
+        return;
+      }
       if (typeof text !== 'string' || !text.trim()) {
         socket.emit('error_message', { error: 'Message is empty', clientTempId: tempId });
         return;
@@ -376,12 +393,11 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await chatService.fileSafetyReport(userId, text);
         return;
       }
-      const chat = await chatService.getChatByRoom(roomId);
       if (!chat) {
         socket.emit('error_message', { error: 'Chat not available. Try again.', clientTempId: tempId });
         return;
       }
-      if (!chatService.isChatParticipant(chat, userId)) {
+      if (!isParticipant) {
         socket.emit('error_message', { error: 'Not authorized for this room', clientTempId: tempId });
         return;
       }
@@ -395,7 +411,16 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
           senderId: replyTo.sender === 'user' ? userId : chatService.peerIdFromChat(chat, userId),
         }
         : null;
-      const msg = await chatService.saveMessage(chat.id, userId, maskAbuse(text), 'text', type === 'view-once', replySnippet);
+      const msg = await chatService.saveMessage(chat.id, userId, maskAbuse(text), 'text', type === 'view-once', replySnippet, tempId)
+        .catch((err) => {
+          // The phone's previous connection stored this message a moment ago.
+          if ((err as { code?: string }).code === '23505') return null;
+          throw err;
+        });
+      if (!msg) {
+        socket.emit('message_ack', { ...await chatService.findSentMessage(chat.id, userId, tempId!), roomId, clientTempId: tempId });
+        return;
+      }
       const payload = { ...msg, sender: 'user' as const, roomId, clientTempId: tempId };
       socket.emit('message_ack', payload);
       const forPeer = {
@@ -415,7 +440,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         socket.emit('typing', { roomId, active: false });
         if (aiMsg) socket.emit('new_message', { ...aiMsg, roomId });
       }
-    }));
+    })));
 
     socket.on('typing', safeSocketHandler(socket, 'typing', async ({ roomId, active }: { roomId: string; active: boolean }) => {
       // Joining a room already checked that this user belongs to the chat.
