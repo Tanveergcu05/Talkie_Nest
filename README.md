@@ -55,6 +55,7 @@ Talkie_Nest/
 
 | Document | Description |
 |----------|-------------|
+| [Go live](docs/GO-LIVE.md) | Server, domain, HTTPS, backup, Play Store: step by step |
 | [Setup Guide](docs/SETUP.md) | Installation, environment, development workflows |
 | [Architecture](docs/ARCHITECTURE.md) | System design, modules, data flow |
 | [API Reference](docs/API.md) | REST endpoints aur Socket.io events |

@@ -122,6 +122,7 @@ export default ({ config }: ConfigContext) => ({
     ...(isStoreBuild ? [] : ['./plugins/withEmbeddedDebugBundle.js']),
     './plugins/withReleaseSigning.js',
     './plugins/withAlignedNdk.js',
+    './plugins/withPlainAutofill.js',
     [
       'expo-build-properties',
       {

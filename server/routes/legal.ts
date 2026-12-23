@@ -165,6 +165,40 @@ function termsBody(reqHost?: string): string {
 `;
 }
 
+/** Google Play asks for a page that tells people how to delete their account without the app. */
+function deleteAccountBody(): string {
+  const support = env.supportEmail;
+  return `
+  <h1>Delete your TalkieNest account</h1>
+  <h2>In the app</h2>
+  <p>Menu → Settings → Delete Account. Enter your password and type DELETE. The account is deleted at once.</p>
+  <h2>Without the app</h2>
+  <p>Write to <a href="mailto:${support}?subject=Delete%20my%20account">${support}</a> with your Talkie ID. We will ask you to confirm that the account is yours, and delete it within 30 days.</p>
+  <h2>What is deleted</h2>
+  <p>Your profile, photos, chats, coins, phone number and verification data. Unused coins cannot be refunded.</p>
+  <h2>What may stay</h2>
+  <p>Payment records that the law requires, and copies kept for an open safety report, for at most ${REPORT_EVIDENCE_DAYS} days.</p>
+`;
+}
+
+/** Google Play requires published child safety standards from social apps. */
+function childSafetyBody(): string {
+  const support = env.supportEmail;
+  return `
+  <h1>TalkieNest child safety standards</h1>
+  <p>TalkieNest, operated by Multiversed, Pakistan, is only for adults aged 18 and older. We do not tolerate child sexual abuse and exploitation (CSAE) in any form, including sexual images of minors, grooming, sextortion and trafficking.</p>
+  <h2>What we do</h2>
+  <ul>
+    <li>Accounts are refused below 18, and accounts of minors are removed.</li>
+    <li>Text messages are checked automatically. Messages recognised as sexualising minors are not delivered, and our moderators are told. Automatic checks do not find everything, so please report what you see.</li>
+    <li>Accounts involved in CSAE are banned permanently.</li>
+    <li>We report child sexual abuse material to the National Cyber Crime Investigation Agency of Pakistan and other authorities as the law requires.</li>
+  </ul>
+  <h2>How to report</h2>
+  <p>In a chat, open the menu and choose Report. You can also write to our child safety contact at <a href="mailto:${support}?subject=Child%20safety">${support}</a>. If a child is in danger now, call the police first.</p>
+`;
+}
+
 router.get('/privacy-policy', (req, res) => {
   const host = req.get('x-forwarded-host') || req.get('host') || undefined;
   res.type('html').send(legalPage('TalkieNest Privacy Policy', privacyBody(host)));
@@ -173,6 +207,19 @@ router.get('/privacy-policy', (req, res) => {
 router.get('/terms-of-service', (req, res) => {
   const host = req.get('x-forwarded-host') || req.get('host') || undefined;
   res.type('html').send(legalPage('TalkieNest Terms of Service', termsBody(host)));
+});
+
+router.get('/delete-account', (_req, res) => {
+  res.type('html').send(legalPage('Delete your TalkieNest account', deleteAccountBody()));
+});
+
+router.get('/child-safety', (_req, res) => {
+  res.type('html').send(legalPage('TalkieNest child safety standards', childSafetyBody()));
+});
+
+/** Tells advertisers that this AdMob account may sell the app's ads. */
+router.get('/app-ads.txt', (_req, res) => {
+  res.type('text').send('google.com, pub-5878879886685002, DIRECT, f08c47fec0942fa0\n');
 });
 
 export default router;

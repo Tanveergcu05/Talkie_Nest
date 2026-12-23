@@ -54,36 +54,18 @@ import {
   appendInboxToHistory, InboxMessagePayload,
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
-import { getOfflineUser, rememberUser } from './services/profileStorage';
+import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
 import { installCrashGuard } from './services/crashGuard';
+import { getRandomBytes } from 'expo-crypto';
+import { generateQuickStartPassword } from './utils/quickStartPassword';
 import AppDialogHost from './components/ui/AppDialogHost';
 import {
   savePendingCredentials,
   loadPendingCredentials,
   clearPendingCredentials,
 } from './services/credentialsSaveStorage';
-
-function generateQuickStartPassword(): string {
-  const alphanum = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const len = 10;
-  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
-  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
-    const bytes = new Uint8Array(len);
-    cryptoObj.getRandomValues(bytes);
-    let out = '';
-    for (let i = 0; i < len; i += 1) {
-      out += alphanum[bytes[i]! % alphanum.length];
-    }
-    return out;
-  }
-  let password = '';
-  for (let i = 0; i < len; i += 1) {
-    password += alphanum[Math.floor(Math.random() * alphanum.length)];
-  }
-  return password;
-}
 
 const AUTH_SCREENS = [
   AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.FORGOT_PASSWORD, AppScreen.SIGNUP, AppScreen.QUICKSTART,
@@ -156,7 +138,7 @@ function TalkieNestAppInner() {
         const screen = screenRef.current;
         if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
         if (screen !== AppScreen.EXPLORE) setCurrentScreen(AppScreen.EXPLORE);
-        setInviteMessage(data.message || 'A user is online and wants to chat');
+        setInviteMessage(data.message || 'Someone is looking for a chat right now');
         setInviteVisible(true);
         break;
       }
@@ -370,7 +352,7 @@ function TalkieNestAppInner() {
       // No invites while in chat or already searching
       if (screen === AppScreen.CHAT || screen === AppScreen.SEARCHING) return;
       if (screen !== AppScreen.EXPLORE) return;
-      const msg = data.message || 'A user is online and wants to chat';
+      const msg = data.message || 'Someone is looking for a chat right now';
       setInviteMessage(msg);
       setInviteVisible(true);
       void presentLocalNotification({
@@ -417,7 +399,7 @@ function TalkieNestAppInner() {
     };
 
     const onInbox = (data: InboxMessagePayload) => {
-      if (!data?.fromUserId || !data.roomId) return;
+      if (!data?.fromUserId || !data.roomId || data.isLocked === false) return;
       const active = matchedFriendRef.current;
       // Already viewing this chat — ChatScreen handles the message
       if (
@@ -502,6 +484,7 @@ function TalkieNestAppInner() {
       await shutdownIapService().catch(() => {});
       disconnectSocket();
       await clearToken();
+      await forgetUser().catch(() => {});
     }
     setCurrentScreen(screen);
   }, []);
@@ -518,6 +501,7 @@ function TalkieNestAppInner() {
       disconnectSocket();
       void shutdownIapService().catch(() => {});
       void clearToken().finally(() => { leaving = false; });
+      void forgetUser().catch(() => {});
       setCurrentScreen(AppScreen.LOGIN);
       showAppDialog('Signed out', 'Your session has ended. Please sign in again.');
     };
@@ -552,7 +536,7 @@ function TalkieNestAppInner() {
 
   const handleQuickStart = useCallback(async (name: string, gender: string) => {
     // Auto-generated password — must be copied/saved in CredentialsSaveModal before entering app
-    const password = generateQuickStartPassword();
+    const password = generateQuickStartPassword(getRandomBytes);
     authInFlightRef.current = true;
     try {
       const saved = await registerUser({
@@ -576,10 +560,10 @@ function TalkieNestAppInner() {
 
   const finishCredentialsSave = useCallback(async () => {
     if (!credentialsSave) return;
-    const { profile, displayName, password } = credentialsSave;
+    const { profile, talkieId, password } = credentialsSave;
     setCredentialsSave(null);
     await clearPendingCredentials().catch(() => {});
-    // Prefer live session; otherwise re-login with saved display name + password
+    // Prefer live session; otherwise log in again with the new account
     try {
       const me = await fetchMe();
       if (me) {
@@ -590,7 +574,7 @@ function TalkieNestAppInner() {
       // fall through
     }
     try {
-      const loggedIn = await loginUser(displayName, password);
+      const loggedIn = await loginUser(talkieId, password);
       await enterApp(loggedIn);
     } catch {
       await enterApp(profile);
@@ -615,15 +599,30 @@ function TalkieNestAppInner() {
         await savePendingCredentials({ talkieId, password, displayName }).catch(() => {});
         setCredentialsSave({ talkieId, password, displayName, profile: saved });
       } else {
+        // Enter first: closing the dialog any way must not leave them on the sign-up form.
+        await enterApp(saved);
         showAppDialog(
           'Account created',
-          `Your Talkie ID is ${talkieId}.\n\nLog in with your display name (${displayName}) + password — not Talkie ID.`,
-          [{ text: 'Continue', onPress: () => { void enterApp(saved); } }],
+          `Your Talkie ID is ${talkieId}.\n\nNext time, log in with this Talkie ID and your password. Verify your phone in Profile, so you can get back in if you forget the password.`,
+          [{ text: 'Continue' }],
           'success',
         );
       }
     } catch (err) {
-      showAppDialog('Signup failed', toUserMessage(err, 'Could not create account. Try again.'), undefined, 'error');
+      const message = toUserMessage(err, 'Could not create account. Try again.');
+      if (/already taken/i.test(message)) {
+        showAppDialog(
+          'Talkie ID already taken',
+          'Choose another Talkie ID. If this account is yours, log in instead.',
+          [
+            { text: 'Change ID', style: 'cancel' },
+            { text: 'Log in', onPress: () => setCurrentScreen(AppScreen.LOGIN) },
+          ],
+          'error',
+        );
+        return;
+      }
+      showAppDialog('Signup failed', message, undefined, 'error');
     } finally {
       authInFlightRef.current = false;
     }
@@ -1036,7 +1035,7 @@ function TalkieNestAppInner() {
               <View style={inviteStyles.iconWrap}>
                 <MessageCircle size={28} color={colors.primary} />
               </View>
-              <Text style={inviteStyles.title}>Chat invite</Text>
+              <Text style={inviteStyles.title}>Start a chat?</Text>
               <Text style={inviteStyles.sub}>{inviteMessage}</Text>
               <GradientButton label="Connect now" onPress={acceptInvite} style={{ width: '100%' }} />
               <TouchableOpacity onPress={dismissInvite} style={inviteStyles.later}>

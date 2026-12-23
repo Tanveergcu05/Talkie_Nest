@@ -8,6 +8,7 @@ import * as admin from '../server/services/adminService.js';
 import * as chat from '../server/services/chatService.js';
 import * as coins from '../server/services/coinService.js';
 import { deleteOldData } from '../server/services/dataRetention.js';
+import { openChatWithPeer } from '../server/services/matchService.js';
 import { sealStoredVerificationPictures, submitVerification } from '../server/services/verificationService.js';
 import { open, seal } from '../server/utils/secretBox.js';
 import { api } from './helpers/appFactory.js';
@@ -173,6 +174,15 @@ describe.skipIf(!ready)('phase 3', () => {
   });
 
   describe('chat requests', () => {
+    it('two people opening their chat at the same moment get one room', async () => {
+      const [ann, bea] = [await newUser(), await newUser()];
+      const opened = await Promise.all(Array.from({ length: 10 }, (_, i) => (
+        i % 2 ? openChatWithPeer(ann.id, bea.id) : openChatWithPeer(bea.id, ann.id)
+      )));
+      expect(new Set(opened.map((o) => o?.roomId)).size).toBe(1);
+      expect(opened.filter((o) => o?.created)).toHaveLength(1);
+    });
+
     it('a stranger must ask, and the chat opens only after a yes', async () => {
       const [a, b] = [await newUser(), await newUser()];
       const [sa, sb] = [await connect(a), await connect(b)];
@@ -303,6 +313,13 @@ describe.skipIf(!ready)('phase 3', () => {
   });
 
   describe('moderation and reports', () => {
+    it('files refused messages for moderators, but not without end', async () => {
+      const user = await newUser();
+      for (let i = 0; i < 8; i += 1) await chat.fileSafetyReport(user.id, `refused ${i}`);
+      const { rows } = await pool.query('SELECT 1 FROM reports WHERE reported_user_id = $1', [user.id]);
+      expect(rows).toHaveLength(5);
+    });
+
     it('abusive words arrive as stars, and names with them are refused', async () => {
       const [a, b] = [await newUser(), await newUser()];
       const { roomId } = await createChat(a.id, b.id);

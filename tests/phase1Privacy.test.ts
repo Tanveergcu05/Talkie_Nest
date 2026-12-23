@@ -10,7 +10,7 @@ import { MIN_AGE } from '../server/constants/account.js';
 import { AD_REWARD_COINS, WELCOME_COINS } from '../server/constants/coins.js';
 import { COIN_PRODUCT_IDS, getCoinsForProduct } from '../server/constants/products.js';
 import { pool } from '../server/db/pool.js';
-import { createFailureLimiter } from '../server/middleware/rateLimit.js';
+import { createFailureLimiter, loginFailureKey } from '../server/middleware/rateLimit.js';
 import { getRedis } from '../server/redis/client.js';
 import { updateUserProfile } from '../server/services/authService.js';
 import { saveMessage } from '../server/services/chatService.js';
@@ -244,6 +244,13 @@ describe.skipIf(!servicesAvailable)('phase 1: privacy, coins and security', () =
 });
 
 describe('failed attempt limiter', () => {
+  it('counts every way to write a Talkie ID as the same account', () => {
+    const key = (displayName: string) => loginFailureKey({ ip: '1.1.1.1', body: { displayName } });
+    expect(new Set(['TN-00042-M', 'TN-00042', ' tn-00042-m '].map(key)).size).toBe(1);
+    expect(key('TN-00043')).not.toBe(key('TN-00042'));
+    expect(key('Ali Test')).toBe(key('ali test'));
+  });
+
   it('blocks after too many failures and does not count successes', async () => {
     const limited = express();
     limited.get('/', createFailureLimiter(3, (s) => s === 401, () => 'one-client', () => false), (req, res) => {

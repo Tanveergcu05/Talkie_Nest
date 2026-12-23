@@ -41,7 +41,7 @@ export default function ChatRow({
   const { colors, isDark } = useAppTheme();
   const cardShadowStyle = cardShadow(isDark);
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const lastMsg = session.messages[session.messages.length - 1];
+  const lastMsg = session.messages.filter((m) => m.sender !== 'system').at(-1);
   const preview = chatLastPreview(lastMsg);
   const dateLabel = formatChatListDate(
     lastMsg?.createdAt,

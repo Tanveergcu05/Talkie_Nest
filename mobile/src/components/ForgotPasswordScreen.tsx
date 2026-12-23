@@ -137,6 +137,7 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
         <View style={styles.fieldGroup}>
           {label('New password')}
           <PasswordInput
+            isNew
             value={password}
             onChangeText={(t) => setPassword(sanitizePasswordInput(t))}
             placeholder="New password"
@@ -147,6 +148,7 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
         <View style={styles.fieldGroup}>
           {label('Repeat new password')}
           <PasswordInput
+            isNew
             value={repeat}
             onChangeText={(t) => setRepeat(sanitizePasswordInput(t))}
             placeholder="Repeat new password"

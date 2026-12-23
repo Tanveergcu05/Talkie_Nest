@@ -60,12 +60,14 @@ export default function ChangePasswordModal({ visible, onClose }: { visible: boo
           <Text style={[styles.title, { color: colors.textDark }]}>Change password</Text>
           <PasswordInput value={current} onChangeText={setCurrent} placeholder="Current password" theme={colors} />
           <PasswordInput
+            isNew
             value={next}
             onChangeText={(t) => setNext(sanitizePasswordInput(t))}
             placeholder="New password"
             theme={colors}
           />
           <PasswordInput
+            isNew
             value={repeat}
             onChangeText={(t) => setRepeat(sanitizePasswordInput(t))}
             placeholder="Repeat new password"

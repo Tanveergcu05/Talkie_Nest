@@ -39,6 +39,7 @@ content = content
   .replace(/REPLACE_WITH_32_CHAR_RANDOM_HEX/g, admin)
   .replace(/REPLACE_WITH_STRONG_DB_PASSWORD/g, pgPass)
   .replace(/REPLACE_WITH_STRONG_REDIS_PASSWORD/g, redisPass)
+  .replace(/^DOCUMENT_ENCRYPTION_KEY=$/m, `DOCUMENT_ENCRYPTION_KEY=${randomBytes(32).toString('hex')}`)
   .replace(/api\.yourdomain\.com/g, domain.replace(/^https?:\/\//, ''))
   .replace(/https:\/\/api\.yourdomain\.com/g, httpsUrl);
 

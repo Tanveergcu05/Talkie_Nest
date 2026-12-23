@@ -38,7 +38,7 @@ export default function AboutModal({
               <Text style={styles.aboutPoint}>• Safe Zone when both people want to continue</Text>
               <Text style={styles.aboutPoint}>• Profile verification for trusted chats</Text>
               <Text style={styles.aboutPoint}>• Report & block tools to stay in control</Text>
-              <Text style={styles.aboutPoint}>• Your Talkie ID stays private unless you share it</Text>
+              <Text style={styles.aboutPoint}>• Your phone number and email are never shown</Text>
             </View>
             <Text style={styles.aboutMission}>
               Our goal is simple: real conversations, less risk, and privacy first.

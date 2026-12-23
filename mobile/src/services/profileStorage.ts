@@ -29,6 +29,12 @@ export async function rememberUser(profile: UserProfile): Promise<void> {
   await AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify(profile));
 }
 
+/** Signed out: only the account's id stays, to tell whether the saved chats belong to the next person. */
+export async function forgetUser(): Promise<void> {
+  const last = await readLastUser();
+  if (last) await AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: last.id }));
+}
+
 /** Offline cache mirrors server profile fields — server is source of truth when present. */
 export interface LocalProfileExtras {
   avatarUri?: string;

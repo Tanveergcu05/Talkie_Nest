@@ -70,37 +70,6 @@ testers and the 14-day counter carry over.
 The AAB contains all ABIs (arm64-v8a, armeabi-v7a, x86, x86_64). Play splits it per
 device, so each phone downloads only its own ABI and screen density.
 
-## 4. Backend deploy (needed for the new app features)
+## 4. Server
 
-No database migrations are needed for these changes. Deploy the `main` branch the same
-way as before (Docker or PM2, see `docs/DEPLOYMENT.md`):
-
-```bash
-git pull origin main
-npm ci
-npm run build
-# Docker:
-npm run deploy:prod        # Windows host; Linux VPS: npm run deploy:full:sh
-                           # or: docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
-# PM2:
-NODE_ENV=production pm2 restart ecosystem.config.cjs --env production
-npm run smoke:test         # then: curl https://<your-live-api>/health
-```
-
-What the deploy turns on:
-
-| Change | Server file | Without the deploy |
-| --- | --- | --- |
-| Password policy 8–64 chars, symbols allowed | `server/utils/passwordPolicy.ts` | Server still rejects passwords over 12 chars or with symbols, even though the app allows them |
-| Login with Talkie ID **or** display name (duplicate names fixed) | `server/services/authService.ts`, `server/store/memory.ts` | Login by Talkie ID fails; users with a duplicate display name may not log in |
-| Batch presence `POST /api/match/presence` | `server/routes/match.ts`, `server/services/matchService.ts` | App falls back to one request per chat (works, slower) |
-
-Quick checks after deploy:
-
-```bash
-# presence endpoint exists (expect 401 without a token, not 404)
-curl -i -X POST https://<your-live-api>/api/match/presence -H 'content-type: application/json' -d '{"ids":[]}'
-```
-
-Then in the app: sign up with a 14+ character password containing a symbol, log out,
-and log in with the Talkie ID.
+See `docs/GO-LIVE.md`. Deploy the server before the app that needs it: migrations run at startup.

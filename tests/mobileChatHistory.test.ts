@@ -73,6 +73,15 @@ describe('saved chats on the phone', () => {
     expect((await history.getChatHistory())[0].messages.map((m) => m.id)).toEqual(['1', '2']);
   });
 
+  it('a notice keeps its place when newer messages are saved', async () => {
+    const { systemNotice } = await import('../mobile/src/utils/chatConstants');
+    const notice = systemNotice('Would you like to continue chat?');
+    const later = { ...message('photo'), createdAt: new Date(Date.now() + 60_000).toISOString() };
+    await history.saveChatSession(session('a', [message('1'), notice as never]));
+    await history.saveChatSession(session('a', [later]));
+    expect((await history.getChatHistory())[0].messages.map((m) => m.id)).toEqual(['1', notice.id, 'photo']);
+  });
+
   it('keeps the newest 500 messages of a chat', async () => {
     await history.saveChatSession(session('a', Array.from({ length: 600 }, (_, i) => message(`m${i}`, 't', i))));
     const { messages } = (await history.getChatHistory())[0];
@@ -84,6 +93,23 @@ describe('saved chats on the phone', () => {
     await history.saveChatSession(session('b', [message('2')]));
     await history.deleteChatSession('friend-a', 'a');
     expect((await history.getChatHistory()).map((c) => c.friendId)).toEqual(['b']);
+  });
+
+  it('a deleted chat comes back when the two people meet again, also before anyone writes', async () => {
+    await history.saveChatSession(session('a', [message('1')]));
+    await history.deleteChatSession('friend-a', 'a');
+    await history.saveChatSession(session('a', []));
+    expect((await history.getChatHistory()).map((c) => c.friendId)).toEqual(['a']);
+    expect(await history.isChatHidden('a')).toBe(false);
+  });
+
+  it('after signing out only the id stays, and the same person finds the chats again', async () => {
+    await profile.rememberUser({ id: 'u1', fullName: 'One' } as never);
+    await history.saveChatSession(session('a', [message('1')]));
+    await profile.forgetUser();
+    expect(await profile.getOfflineUser()).toEqual({ id: 'u1' });
+    await profile.rememberUser({ id: 'u1', fullName: 'One' } as never);
+    expect(await history.getChatHistory()).toHaveLength(1);
   });
 
   it('another account on the same phone does not see the previous chats', async () => {

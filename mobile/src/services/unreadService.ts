@@ -49,6 +49,8 @@ export function totalUnread(map: UnreadMap): number {
 export interface InboxMessagePayload {
   roomId: string;
   chatId?: string;
+  /** False while the chat is still timed: it is not in the Chats tab yet. */
+  isLocked?: boolean;
   fromUserId: string;
   fromName?: string;
   fromGender?: string;

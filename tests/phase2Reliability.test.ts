@@ -90,6 +90,37 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
     });
   });
 
+  describe('chat invites', () => {
+    it('come only when somebody is really searching, and not again and again', async () => {
+      const [seeker, idle] = [await newUser(), await newUser()];
+      const idleSocket = await connect(idle);
+      const seekerSocket = await connect(seeker);
+      idleSocket.emit('set_free');
+      await settle();
+      expect(saw(idleSocket, 'chat_invite')).toHaveLength(0);
+      expect(saw(seekerSocket, 'chat_invite')).toHaveLength(0);
+
+      seekerSocket.emit('join_queue');
+      await waitFor(() => saw(idleSocket, 'chat_invite').length === 1, 'the invite');
+      seekerSocket.emit('leave_queue');
+      seekerSocket.emit('join_queue');
+      await settle();
+      expect(saw(idleSocket, 'chat_invite')).toHaveLength(1);
+      expect(saw(seekerSocket, 'chat_invite')).toHaveLength(0);
+    });
+
+    it('do not go to somebody who blocked the person searching', async () => {
+      const [seeker, blocker] = [await newUser(), await newUser()];
+      await pool.query('INSERT INTO blocked_users (user_id, blocked_user_id) VALUES ($1, $2)', [blocker.id, seeker.id]);
+      const blockerSocket = await connect(blocker);
+      const seekerSocket = await connect(seeker);
+      seekerSocket.emit('join_queue');
+      await waitFor(() => saw(seekerSocket, 'queue_waiting').length === 1, 'the queue');
+      await settle();
+      expect(saw(blockerSocket, 'chat_invite')).toHaveLength(0);
+    });
+  });
+
   describe('matching', () => {
     it('tells a waiting socket user at once when somebody matches over HTTP', async () => {
       const [waiting, polling] = [await newUser(), await newUser()];
@@ -208,6 +239,19 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       await match.joinQueue(a.id);
       expect(await match.joinQueue(b.id)).toBeNull();
     });
+  });
+
+  it('says whether the chat of a new message is already kept', async () => {
+    const [ann, bea] = [await newUser(), await newUser()];
+    const { roomId } = await createChat(ann.id, bea.id);
+    const [annSocket, beaSocket] = [await connect(ann), await connect(bea)];
+    await joinRoom(annSocket, roomId);
+    annSocket.emit('send_message', { roomId, text: 'first' });
+    await waitFor(() => saw(beaSocket, 'inbox_message').length === 1, 'the first message');
+    await pool.query('UPDATE chats SET is_locked = TRUE WHERE room_id = $1', [roomId]);
+    annSocket.emit('send_message', { roomId, text: 'second' });
+    await waitFor(() => saw(beaSocket, 'inbox_message').length === 2, 'the second message');
+    expect(saw(beaSocket, 'inbox_message').map((e) => e.data.isLocked)).toEqual([false, true]);
   });
 
   it('blocks phone numbers, also when split over messages, but not normal numbers', async () => {
