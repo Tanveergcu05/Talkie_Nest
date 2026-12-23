@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { env } from '../config/env.js';
@@ -104,6 +105,90 @@ async function createChat(
   return { roomId, chatId: result.rows[0].id, expiresAt };
 }
 
+const MATCH_LOCK_KEY = 'match:lock';
+const MATCH_LOCK_MS = 5000;
+
+/**
+ * Pair users one request at a time, across every server instance.
+ * Returns null when the lock stays busy; the client keeps polling, so it just waits a little longer.
+ */
+async function withMatchLock<T>(fn: () => Promise<T>): Promise<T | null> {
+  const redis = getRedis();
+  const token = randomUUID();
+  const deadline = Date.now() + 3000;
+  while (!(await redis.set(MATCH_LOCK_KEY, token, 'PX', MATCH_LOCK_MS, 'NX'))) {
+    if (Date.now() > deadline) return null;
+    await new Promise((r) => setTimeout(r, 15 + Math.random() * 25));
+  }
+  try {
+    return await fn();
+  } finally {
+    // Release only our own lock, never one another request took after ours expired.
+    await redis.eval(
+      "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0",
+      1, MATCH_LOCK_KEY, token,
+    );
+  }
+}
+
+function queuedUserId(entry: string): string | null {
+  try {
+    return (JSON.parse(entry) as { userId?: string }).userId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Match userId with the longest-waiting compatible user, or leave them in the queue.
+ * The caller is always one of the two people in the returned match.
+ */
+async function pairWithWaitingUser(userId: string): Promise<MatchResult | null> {
+  const redis = getRedis();
+
+  // Someone matched us while we waited for the lock.
+  const pending = await getMatchResult(userId);
+  if (pending) return pending;
+
+  const me = await getUserRowById(userId);
+  if (!me) return null;
+
+  const queue = (await redis.lrange(KEYS.matchQueue, 0, -1)).reverse(); // oldest first
+  let queued = false;
+  for (const entry of queue) {
+    const candidateId = queuedUserId(entry);
+    if (candidateId === userId) {
+      queued = true;
+      continue;
+    }
+    // Drop broken entries and people who stopped searching (their wait key expired).
+    if (!candidateId || !(await redis.exists(KEYS.queueWait(candidateId)))) {
+      await redis.lrem(KEYS.matchQueue, 0, entry);
+      continue;
+    }
+    if (await isOnCooldown(userId, candidateId) || await isBlockedEitherWay(userId, candidateId)) continue;
+
+    const peer = await getUserRowById(candidateId);
+    // Removing the entry claims this person; 0 means they just left the queue.
+    if (!(await redis.lrem(KEYS.matchQueue, 0, entry)) || !peer) continue;
+    await leaveQueue(candidateId);
+    await leaveQueue(userId);
+
+    const { roomId, chatId, expiresAt } = await createChat(candidateId, userId, 'p2p');
+    const base = { roomId, chatId, mode: 'p2p' as const, expiresAt: expiresAt.toISOString() };
+    const forPeer: MatchResult = { ...base, peer: toPeerProfile(me) };
+    await redis.set(`match:result:${candidateId}`, JSON.stringify(forPeer), 'EX', 120);
+    return { ...base, peer: toPeerProfile(peer) };
+  }
+
+  const waitingSince = await redis.get(KEYS.queueWait(userId));
+  await redis.set(KEYS.queueWait(userId), waitingSince ?? Date.now().toString(), 'EX', 120);
+  if (!queued) {
+    await redis.lpush(KEYS.matchQueue, JSON.stringify({ userId, joinedAt: Date.now() }));
+  }
+  return null;
+}
+
 export async function joinQueue(userId: string, socketId: string): Promise<MatchResult | null> {
   if (useMemoryStore) {
     const result = memoryStore.joinQueue(userId, socketId);
@@ -116,65 +201,8 @@ export async function joinQueue(userId: string, socketId: string): Promise<Match
     await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
   }
 
-  const alreadyWaiting = await redis.get(KEYS.queueWait(userId));
-  if (!alreadyWaiting) {
-    await redis.set(KEYS.queueWait(userId), Date.now().toString(), 'EX', 120);
-    const queueEntry = JSON.stringify({ userId, joinedAt: Date.now() });
-    await redis.lpush(KEYS.matchQueue, queueEntry);
-  } else {
-    await redis.expire(KEYS.queueWait(userId), 120);
-  }
-
-  // Try to find a pair
-  const entries: string[] = [];
-  while (entries.length < 2) {
-    const item = await redis.rpop(KEYS.matchQueue);
-    if (!item) break;
-    const parsed = JSON.parse(item) as { userId: string };
-    const duplicate = entries.some((e) => JSON.parse(e).userId === parsed.userId);
-    if (duplicate) continue;
-    entries.push(item);
-  }
-
-  if (entries.length >= 2) {
-    const a = JSON.parse(entries[0]) as { userId: string };
-    const b = JSON.parse(entries[1]) as { userId: string };
-
-    if (a.userId === b.userId) {
-      await redis.lpush(KEYS.matchQueue, entries[0]);
-      return null;
-    }
-
-    if (await isOnCooldown(a.userId, b.userId) || await isBlockedEitherWay(a.userId, b.userId)) {
-      await redis.lpush(KEYS.matchQueue, entries[0], entries[1]);
-      return null;
-    }
-
-    const userB = await getUserRowById(b.userId);
-    const userA = await getUserRowById(a.userId);
-    if (!userA || !userB) {
-      for (const entry of entries) await redis.lpush(KEYS.matchQueue, entry);
-      return null;
-    }
-
-    await redis.del(KEYS.queueWait(a.userId));
-    await redis.del(KEYS.queueWait(b.userId));
-
-    const { roomId, chatId, expiresAt } = await createChat(a.userId, b.userId, 'p2p');
-    const peerForA = toPeerProfile(userB);
-    const peerForB = toPeerProfile(userA);
-
-    const resultA = { roomId, chatId, mode: 'p2p' as const, peer: peerForA, expiresAt: expiresAt.toISOString() };
-    const resultB = { roomId, chatId, mode: 'p2p' as const, peer: peerForB, expiresAt: expiresAt.toISOString() };
-    await redis.set(`match:result:${a.userId}`, JSON.stringify(resultA), 'EX', 120);
-    await redis.set(`match:result:${b.userId}`, JSON.stringify(resultB), 'EX', 120);
-    // Return result for the caller
-    return userId === b.userId ? resultB : resultA;
-  }
-
-
-  // Re-queue unmatched entries
-  for (const entry of entries) await redis.lpush(KEYS.matchQueue, entry);
+  const matched = await withMatchLock(() => pairWithWaitingUser(userId));
+  if (matched) return matched;
 
   // Alone past timeout → silent AI partner (prefer real whenever another searcher is waiting)
   if (env.aiFallbackEnabled) {
@@ -261,9 +289,11 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
 export async function getMatchResult(userId: string): Promise<MatchResult | null> {
   if (useMemoryStore) return memoryStore.getMatchResult(userId) as MatchResult | null;
   const redis = getRedis();
-  const raw = await redis.get(`match:result:${userId}`);
+  const raw = await redis.eval(
+    "local v = redis.call('get', KEYS[1]) redis.call('del', KEYS[1]) return v",
+    1, `match:result:${userId}`,
+  ) as string | null;
   if (!raw) return null;
-  await redis.del(`match:result:${userId}`);
   return JSON.parse(raw) as MatchResult;
 }
 
@@ -271,12 +301,9 @@ export async function leaveQueue(userId: string): Promise<void> {
   if (useMemoryStore) { memoryStore.leaveQueue(userId); return; }
   const redis = getRedis();
   await redis.del(KEYS.queueWait(userId));
-  // Remove from queue - scan and filter
-  const items = await redis.lrange(KEYS.matchQueue, 0, -1);
-  await redis.del(KEYS.matchQueue);
-  for (const item of items) {
-    const parsed = JSON.parse(item) as { userId: string };
-    if (parsed.userId !== userId) await redis.lpush(KEYS.matchQueue, item);
+  // Remove only our own entries: rewriting the whole list would lose people joining right now.
+  for (const item of await redis.lrange(KEYS.matchQueue, 0, -1)) {
+    if (queuedUserId(item) === userId) await redis.lrem(KEYS.matchQueue, 0, item);
   }
 }
 
@@ -302,56 +329,6 @@ export async function getFreeUserIds(): Promise<string[]> {
     if (!busy) free.push(id);
   }
   return free;
-}
-
-export type OnlinePreviewUser = {
-  id: string;
-  userId: string;
-  displayName: string;
-  gender: string;
-  label: 'boy' | 'girl' | 'other';
-  age: number;
-  online: true;
-};
-
-function genderLabel(gender?: string | null): 'boy' | 'girl' | 'other' {
-  const g = (gender || '').toLowerCase();
-  if (g === 'male') return 'boy';
-  if (g === 'female') return 'girl';
-  return 'other';
-}
-
-/** Top N online users for searching HUD (excludes self + blocked). */
-export async function getOnlinePreview(
-  viewerId: string,
-  limit = 20,
-): Promise<OnlinePreviewUser[]> {
-  const capped = Math.min(Math.max(limit, 1), 20);
-  const onlineIds = await getOnlineUserIds();
-  const candidates = onlineIds.filter((id) => id !== viewerId);
-  // Shuffle lightly so list feels live
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-  }
-
-  const out: OnlinePreviewUser[] = [];
-  for (const id of candidates) {
-    if (out.length >= capped) break;
-    if (await isBlockedEitherWay(viewerId, id)) continue;
-    const row = await getUserRowById(id);
-    if (!row) continue;
-    out.push({
-      id: row.id,
-      userId: row.user_id,
-      displayName: row.display_name,
-      gender: row.gender || 'Non-binary',
-      label: genderLabel(row.gender),
-      age: row.age || 18,
-      online: true,
-    });
-  }
-  return out;
 }
 
 export async function setUserOnline(userId: string, socketId: string): Promise<void> {

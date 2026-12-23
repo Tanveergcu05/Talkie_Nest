@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
-import { adminRateLimiter } from '../middleware/rateLimit.js';
+import { adminRateLimiter, failedAdminKeyLimiter } from '../middleware/rateLimit.js';
 import { secureCompareSecret } from '../utils/secureCompare.js';
 import * as adminService from '../services/adminService.js';
 import {
@@ -25,8 +25,10 @@ function parseBool(val: unknown): boolean | undefined {
   return undefined;
 }
 
-router.use(adminGuard);
+// Limiters first: wrong keys must be counted too, or the key can be guessed without limit.
 router.use(adminRateLimiter);
+router.use(failedAdminKeyLimiter);
+router.use(adminGuard);
 
 router.get('/stats', async (_req, res) => {
   res.json(await adminService.getStats());

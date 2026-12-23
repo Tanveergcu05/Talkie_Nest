@@ -1,3 +1,4 @@
+import { INVALID_CREDENTIALS } from '../constants/account.js';
 import { randomUUID } from 'crypto';
 import {
   generateRoomId, generateAiPeer,
@@ -188,14 +189,14 @@ export const memoryStore = {
       ...all.filter((u) => idKeys.has((u.user_id || '').toUpperCase())),
       ...all.filter((u) => u.display_name === identifier),
     ];
-    if (!candidates.length) throw new Error('User not found');
+    if (!candidates.length) throw new Error(INVALID_CREDENTIALS);
     if (!password) {
       if (candidates.some((u) => u.password_hash)) throw new Error('Password required');
       return candidates[0];
     }
     const match = candidates.find((u) => !!u.password_hash && verifyPassword(password, u.password_hash))
       ?? candidates.find((u) => !u.password_hash);
-    if (!match) throw new Error('Invalid password');
+    if (!match) throw new Error(INVALID_CREDENTIALS);
     return match;
   },
 
@@ -446,6 +447,17 @@ export const memoryStore = {
       description, created_at: new Date().toISOString(),
     });
     return { ok: true, balance: u.coins_balance };
+  },
+
+  refundCoins(id: string, amount: number, description: string) {
+    const u = users.get(id);
+    if (!u) return 0;
+    u.coins_balance += amount;
+    coinTransactions.push({
+      id: randomUUID(), user_id: id, amount, type: 'bonus',
+      description, created_at: new Date().toISOString(),
+    });
+    return u.coins_balance;
   },
 
   transferGift(fromId: string, toId: string, amount: number) {
@@ -745,11 +757,11 @@ export const memoryStore = {
       }));
   },
 
-  markMessagesSeen(readerId: string, messageIds: string[]) {
+  markMessagesSeen(chatId: string, readerId: string, messageIds: string[]) {
     const updated: string[] = [];
     const idSet = new Set(messageIds);
     for (const m of messages) {
-      if (!idSet.has(m.id)) continue;
+      if (!idSet.has(m.id) || m.chat_id !== chatId) continue;
       if (!m.sender_id || m.sender_id === readerId) continue;
       if (!m.read_at) m.read_at = new Date().toISOString();
       updated.push(m.id);
@@ -786,11 +798,27 @@ export const memoryStore = {
     chats.delete(roomId);
   },
 
-  deleteMessage(messageId: string, scope: 'me' | 'everyone') {
+  /** Room of the message when userId is one of the two people in its chat, else null. */
+  messageRoomFor(messageId: string, userId: string): string | null {
     const m = messages.find((x) => x.id === messageId);
-    if (!m) return;
-    if (scope === 'everyone') { m.is_deleted = true; m.body = 'This message was deleted'; m.deleted_for = 'everyone'; }
-    else m.deleted_for = 'me';
+    const chat = m && [...chats.values()].find((c) => c.id === m.chat_id);
+    if (!chat || (chat.user_a_id !== userId && chat.user_b_id !== userId)) return null;
+    return chat.room_id;
+  },
+
+  deleteMessage(messageId: string, userId: string, scope: 'me' | 'everyone'): string | null {
+    const roomId = memoryStore.messageRoomFor(messageId, userId);
+    const m = messages.find((x) => x.id === messageId);
+    if (!roomId || !m) return null;
+    if (scope === 'everyone') {
+      if (m.sender_id !== userId) return null;
+      m.is_deleted = true;
+      m.body = 'This message was deleted';
+      m.deleted_for = 'everyone';
+    } else if (m.sender_id !== userId && !m.deleted_for) {
+      m.deleted_for = 'me';
+    }
+    return roomId;
   },
 
   addCooldown(userA: string, userB: string) {
@@ -801,12 +829,14 @@ export const memoryStore = {
     cooldowns.delete([userA, userB].sort().join(':'));
   },
 
-  markViewOnceRead(messageId: string) {
+  markViewOnceRead(messageId: string, userId: string): string | null {
+    const roomId = memoryStore.messageRoomFor(messageId, userId);
     const m = messages.find((x) => x.id === messageId);
-    if (!m) return;
+    if (!roomId || !m || !m.is_view_once || m.sender_id === userId) return null;
     m.read_at = new Date().toISOString();
     m.body = 'VIEW ONCE';
     m.deleted_for = 'viewed';
+    return roomId;
   },
 
   addReport(reporterId: string, reportedId: string, reason?: string, chatId?: string | null) {

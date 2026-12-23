@@ -236,6 +236,13 @@ async function deliverMatch(
   const peerId = callerResult.peer.id;
   await matchService.leaveQueue(peerId);
 
+  // Never let anyone into a room they are not part of, whatever the matcher returned.
+  const chat = await chatService.getChatByRoom(callerResult.roomId);
+  if (!chat || !chatService.isChatParticipant(chat, callerId)) {
+    logger.error({ callerId, roomId: callerResult.roomId }, 'Match result does not belong to caller');
+    return;
+  }
+
   callerSocket.emit('match_found', callerResult);
   trackJoinedRoom(callerSocket, callerResult.roomId);
 
@@ -471,9 +478,11 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('typing', ({ roomId, active }: { roomId: string; active: boolean }) => {
-      socket.to(roomId).emit('typing', { active });
-    });
+    socket.on('typing', safeSocketHandler(socket, 'typing', async ({ roomId, active }: { roomId: string; active: boolean }) => {
+      // Joining a room already checked that this user belongs to the chat.
+      if (typeof roomId !== 'string' || !socket.rooms.has(roomId)) return;
+      socket.to(roomId).emit('typing', { active: !!active });
+    }));
 
     socket.on('messages_seen', safeSocketHandler(socket, 'messages_seen', async ({ roomId, messageIds }: {
       roomId: string;
@@ -482,7 +491,7 @@ export function setupSockets(io: Server): void {
       if (!roomId || !Array.isArray(messageIds) || messageIds.length === 0) return;
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat || !chatService.isChatParticipant(chat, userId)) return;
-      const updated = await chatService.markMessagesSeenByReader(userId, messageIds);
+      const updated = await chatService.markMessagesSeenByReader(chat.id, userId, messageIds);
       if (!updated.length) return;
       // Notify peer in-room (live ticks) — history also carries status on next join
       socket.to(roomId).emit('messages_seen', { messageIds: updated });
@@ -568,19 +577,18 @@ export function setupSockets(io: Server): void {
       }
     }));
 
-    socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope, roomId }: { messageId: string; scope: 'me' | 'everyone'; roomId?: string }) => {
-      await chatService.deleteMessage(messageId, userId, scope);
+    socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone' }) => {
+      const roomId = await chatService.deleteMessage(messageId, userId, scope === 'everyone' ? 'everyone' : 'me');
+      if (!roomId) return;
       socket.emit('message_deleted', { messageId, scope });
-      const targetRoom = roomId || socket.roomId;
-      if (scope === 'everyone' && targetRoom) {
-        socket.to(targetRoom).emit('message_deleted', { messageId, scope });
+      if (scope === 'everyone') {
+        socket.to(roomId).emit('message_deleted', { messageId, scope });
       }
     }));
 
-    socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId, roomId }: { messageId: string; roomId?: string }) => {
-      await chatService.markViewOnceRead(messageId);
-      const targetRoom = roomId || socket.roomId;
-      if (targetRoom) socket.to(targetRoom).emit('view_once_opened', { messageId });
+    socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId }: { messageId: string }) => {
+      const roomId = await chatService.markViewOnceRead(messageId, userId);
+      if (roomId) socket.to(roomId).emit('view_once_opened', { messageId });
     }));
 
     socket.on('disconnect', safeSocketHandler(socket, 'disconnect', async (reason: string) => {

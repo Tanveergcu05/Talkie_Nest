@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { coinsRateLimiter } from '../middleware/rateLimit.js';
 import { env } from '../config/env.js';
+import { sanitizeError } from '../logging/sanitize.js';
 import { validateCoinLoadAmount } from '../utils/validation.js';
 import { validateMediaRef } from '../utils/mediaValidation.js';
 import * as coinService from '../services/coinService.js';
@@ -53,7 +54,15 @@ async function handleSendMedia(req: Request, res: Response) {
 
   const contentType = kind;
 
-  const msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
+  let msg: Awaited<ReturnType<typeof chatService.saveMessage>>;
+  try {
+    msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
+  } catch (err) {
+    // E.g. the chat timed out between the check and the save: do not keep the coins.
+    req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Media send failed, refunding');
+    const refunded = await coinService.refundCoins(req.user!.id, MEDIA_COST, `Refund: ${spendLabel}`);
+    return res.status(500).json({ error: 'Could not send. Your coins were returned.', balance: refunded });
+  }
   const payload = {
     id: msg.id,
     sender: 'user' as const,

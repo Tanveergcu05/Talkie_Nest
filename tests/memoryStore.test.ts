@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hashPassword } from '../server/utils/password.js';
 import { memoryStore } from '../server/store/memory.js';
+import { INVALID_CREDENTIALS } from '../server/constants/account.js';
 
 function registerUser(name: string, password = 'pass1234', customUserId?: string) {
   return memoryStore.register({
@@ -29,7 +30,7 @@ describe('memoryStore', () => {
 
   it('rejects login with wrong password', () => {
     registerUser('Carol', 'rightPass1');
-    expect(() => memoryStore.login('Carol', 'wrongPass1')).toThrow('Invalid password');
+    expect(() => memoryStore.login('Carol', 'wrongPass1')).toThrow(INVALID_CREDENTIALS);
   });
 
   it('rejects duplicate custom Talkie ID', () => {
