@@ -96,5 +96,6 @@ export interface SavedChatSession {
 export interface ExploreIntent {
   tab?: 'explore' | 'profile' | 'chats';
   openCoins?: boolean;
+  openInvites?: boolean;
   verificationMessage?: string;
 }

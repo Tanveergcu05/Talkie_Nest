@@ -100,6 +100,8 @@ export async function registerUser(data: {
 
   customUserId?: string;
 
+  inviteCode?: string;
+
 }): Promise<UserProfile> {
 
   const res = await apiFetch<AuthResponse>('/api/auth/register', {

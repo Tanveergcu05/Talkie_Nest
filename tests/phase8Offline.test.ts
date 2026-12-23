@@ -54,6 +54,11 @@ describe.skipIf(!servicesAvailable)('sending again after a lost answer', () => {
     });
     expect(await bodies(chatId)).toEqual(['salam']);
     expect(saw(sb, 'new_message')).toHaveLength(1);
+
+    await pool.query("UPDATE messages SET is_deleted = true, deleted_for = 'everyone' WHERE chat_id = $1", [chatId]);
+    again.emit('send_message', message);
+    await waitFor(() => saw(again, 'message_ack').length === 2, 'an answer for the deleted message');
+    expect(saw(again, 'message_ack')[1].data.id).toBe(saw(sa, 'message_ack')[0].data.id);
   });
 
   it('stores it once when the old and the new connection deliver it together', async () => {

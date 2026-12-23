@@ -414,7 +414,7 @@ export function SignupScreen({
   onSignup,
   onNavigate,
 }: {
-  onSignup: (profile: UserProfile, password: string, customUserId?: string) => void | Promise<void>;
+  onSignup: (profile: UserProfile, password: string, customUserId?: string, inviteCode?: string) => void | Promise<void>;
 } & NavProps) {
   const { colors: theme } = useAppTheme();
   const [fullName, setFullName] = useState('');
@@ -429,6 +429,7 @@ export function SignupScreen({
   const [passwordFieldError, setPasswordFieldError] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const [ageError, setAgeError] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsError, setTermsError] = useState('');
   const [interestsError, setInterestsError] = useState('');
@@ -534,7 +535,7 @@ export function SignupScreen({
         age: parsedAge,
         gender: gender === 'Other' ? 'Other' : gender,
         interests: selectedInterests,
-      }, password, talkieId.trim() || undefined);
+      }, password, talkieId.trim() || undefined, inviteCode.trim() || undefined);
     } finally {
       setBusy(false);
     }
@@ -758,6 +759,23 @@ export function SignupScreen({
             />
             <Text style={[styles.idHint, { color: theme.textLight }]}>You must be 18 or older.</Text>
             <FieldError message={ageError} />
+
+            <Text style={[styles.fieldLabel, { color: theme.textGray, marginTop: spacing.md }]}>{strings.invite.signupLabel}</Text>
+            <TextInput
+              value={inviteCode}
+              onChangeText={setInviteCode}
+              placeholder={strings.invite.codePlaceholder}
+              placeholderTextColor={theme.textLight}
+              style={[styles.input, { backgroundColor: theme.card, color: theme.textDark, borderColor: theme.rose200 }]}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              autoComplete="off"
+              importantForAutofill="no"
+              maxLength={12}
+              returnKeyType="done"
+              editable={!busy}
+            />
+            <Text style={[styles.idHint, { color: theme.textLight }]}>{strings.invite.signupHint}</Text>
 
             <TouchableOpacity
               onPress={() => {

@@ -116,7 +116,7 @@ export async function saveMessage(
   };
 }
 
-/** A message this phone already sent, when it sends it again because our answer got lost. */
+/** A message this phone already sent, also if deleted since, when our answer got lost and it is sent again. */
 export async function findSentMessage(
   chatId: string,
   senderId: string,
@@ -156,8 +156,8 @@ export async function getMessagesForChat(
     client_temp_id: string | null;
   }>(
     `SELECT * FROM messages
-     WHERE chat_id = $1 AND is_deleted = false
-       AND ($2::text IS NULL OR (sender_id = $3 AND client_temp_id = $2))
+     WHERE chat_id = $1
+       AND CASE WHEN $2::text IS NULL THEN is_deleted = false ELSE sender_id = $3 AND client_temp_id = $2 END
      ORDER BY created_at ASC`,
     [chatId, onlyClientTempId, userId],
   );

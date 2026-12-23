@@ -69,6 +69,7 @@ function privacyBody(reqHost?: string): string {
     <li><strong>Chat data:</strong> Messages, photos, videos and voice notes you send, chat requests, reports and blocks. Chats are not end-to-end encrypted.</li>
     <li><strong>Technical data:</strong> IP address, app version, crash and connection logs, and a push notification token if you allow notifications.</li>
     <li><strong>Coins and purchases:</strong> Coin history, and the product and receipt information needed to confirm a purchase. We never receive your card details.</li>
+    <li><strong>Invites:</strong> If you join with a friend's invite code, that friend sees your display name and whether your invite counted. To pay each phone number only once, we keep a one-way code of the number. It is not linked to your account and stays after you delete it.</li>
   </ul>
 
   <h2>How We Use Data</h2>
@@ -152,7 +153,7 @@ function termsBody(reqHost?: string): string {
   <p>Default matches last 90 seconds unless both users agree to continue into Safe Zone. We do not guarantee another user's identity, intentions, or behaviour. Do not share personal or financial information, and use caution when talking to new people.</p>
 
   <h2>Talkie Coins &amp; Purchases</h2>
-  <p>Talkie Coins are virtual items for use only in TalkieNest. They have no cash value and cannot be withdrawn, exchanged outside the app, or resold. Purchases are processed through Google Play or Apple App Store where applicable. We may reverse coins for refunds, fraud, duplicate purchases, or violations of these Terms.</p>
+  <p>Talkie Coins are virtual items for use only in TalkieNest. They have no cash value and cannot be withdrawn, exchanged outside the app, or resold. Purchases are processed through Google Play or Apple App Store where applicable. Invite rewards are for real new people: we may refuse or reverse them when someone invites themselves or uses made-up accounts. Reward amounts can change. We may reverse coins for refunds, fraud, duplicate purchases, or violations of these Terms.</p>
 
   <h2>Identity Verification</h2>
   <p>Verification is optional and may be reviewed manually. A verified status does not guarantee a user's identity, safety, or trustworthiness. We may reject or revoke verification where information appears false or incomplete.</p>
@@ -184,7 +185,7 @@ function deleteAccountBody(): string {
   <h2>What is deleted</h2>
   <p>Your profile, photos, chats, coins, phone number and verification data. Unused coins cannot be refunded.</p>
   <h2>What may stay</h2>
-  <p>Payment records that the law requires, and copies kept for an open safety report, for at most ${REPORT_EVIDENCE_DAYS} days.</p>
+  <p>Payment records that the law requires, and copies kept for an open safety report, for at most ${REPORT_EVIDENCE_DAYS} days. If you joined with an invite code, a one-way code of your phone number, not linked to you.</p>
 `;
 }
 

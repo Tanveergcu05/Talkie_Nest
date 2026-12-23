@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { io as connectClient, type Socket } from 'socket.io-client';
 
 import adminRoutes from '../../server/routes/admin.js';
+import { inviteApiRoutes, invitePageRoutes } from '../../server/routes/invites.js';
 import authRoutes from '../../server/routes/auth.js';
 import chatRoutes from '../../server/routes/chat.js';
 import coinRoutes from '../../server/routes/coins.js';
@@ -46,6 +47,8 @@ app.use('/api/match', matchRoutes);
 app.use('/api/coins', coinRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/invites', inviteApiRoutes);
+app.use(invitePageRoutes);
 
 let server: http.Server;
 let unlock: (() => Promise<void>) | null = null;
