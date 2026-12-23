@@ -2,6 +2,7 @@ import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import * as matchService from './matchService.js';
 import { getIo } from '../sockets/io.js';
+import { userRoom } from './presenceService.js';
 import { sendPushToUser } from './pushService.js';
 
 /** Unique reporters in a rolling window before auto-restriction. */
@@ -76,11 +77,11 @@ export async function getRestrictionMessage(userId: string): Promise<string> {
 }
 
 async function notifyRestriction(userId: string, message: string): Promise<void> {
-  const socketId = await matchService.getSocketId(userId);
   const io = getIo();
-  if (socketId && io) {
-    io.to(socketId).emit('account_restricted', { message });
-    io.sockets.sockets.get(socketId)?.disconnect(true);
+  if (io) {
+    // Every phone and tab of this user, on every server instance.
+    io.to(userRoom(userId)).emit('account_restricted', { message });
+    io.in(userRoom(userId)).disconnectSockets(true);
   }
   await matchService.setUserOffline(userId);
   await matchService.leaveQueue(userId);

@@ -1,6 +1,7 @@
 import { getChatApiUrl, resolveApiBaseUrl } from '../config';
 import { getToken } from './apiClient';
 import { ChatMessage } from '../types';
+import { AI_DISCLOSURES, asksIfHuman } from '../utils/aiHonesty';
 
 interface ChatRequest {
   messages: { sender: string; text: string }[];
@@ -44,6 +45,7 @@ function getSimulatedReply(
     `Hi — main ${name}. Mood kaisa hai aaj?`,
   ];
 
+  if (asksIfHuman(lower)) return pickFresh(AI_DISCLOSURES, recentBot);
   if (!lower) return pickFresh(greetings, recentBot);
   if (/\b(hi|hello|hey|salam|assalam|helo)\b/.test(lower)) {
     return pickFresh(greetings, recentBot);
@@ -184,7 +186,7 @@ export async function fetchChatReply(
     if (!response.ok) throw new Error('API error');
     const data = await response.json();
     const text = typeof data.text === 'string' ? data.text.trim() : '';
-    if (!text || /as an ai|i'm an ai|language model/i.test(text)) return fallback();
+    if (!text) return fallback();
     if (recentBot.some((r) => r.trim().toLowerCase() === text.toLowerCase())) {
       return fallback();
     }

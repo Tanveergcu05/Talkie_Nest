@@ -9,8 +9,12 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL
         || 'postgresql://talkienest:talkienest@localhost:5432/talkienest_test',
+      // Tests check the offline state right away; the grace period has its own test.
+      RECONNECT_GRACE_SECONDS: '0',
       REDIS_URL: process.env.TEST_REDIS_URL || 'redis://localhost:6379/15',
     },
+    // Database test files take turns, so a hook may wait for the others.
+    hookTimeout: 120_000,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.ts'],
   },

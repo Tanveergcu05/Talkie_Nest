@@ -20,7 +20,7 @@ export function genderToSuffix(gender?: string): 'M' | 'F' | 'N' {
   return 'N';
 }
 
-/** Opposite gender for silent AI partners (boy ↔ girl). Non-binary → random M/F. */
+/** Opposite gender for AI partners (boy ↔ girl). Non-binary → random M/F. */
 export function oppositeGender(gender?: string): 'Male' | 'Female' {
   const g = (gender || '').toLowerCase();
   if (g === 'male') return 'Female';

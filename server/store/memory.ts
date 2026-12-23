@@ -83,6 +83,7 @@ export interface MemChat {
   expires_at: string | null;
   user_a_agreed: boolean;
   user_b_agreed: boolean;
+  extension_count?: number;
   ai_peer_name?: string;
   ai_peer_interests?: string[];
   ai_peer_gender?: string;
@@ -114,7 +115,7 @@ const queueJoinedAt = new Map<string, number>();
 const onlineUsers = new Set<string>();
 /** Optional busy flag (invites). Multi-chat: matching no longer keeps users busy. */
 const busyUsers = new Set<string>();
-const socketMap = new Map<string, string>();
+const connections = new Map<string, Set<string>>();
 const matchResults = new Map<string, string>();
 const cooldowns = new Set<string>();
 const reports: {
@@ -483,14 +484,8 @@ export const memoryStore = {
     return { ok: true as const, balance: from.coins_balance, receiverBalance: to.coins_balance };
   },
 
-  joinQueue(userId: string, socketId: string) {
-    onlineUsers.add(userId);
+  joinQueue(userId: string) {
     busyUsers.delete(userId);
-    if (socketId && socketId !== 'http-poll') {
-      socketMap.set(userId, socketId);
-    } else if (!socketMap.has(userId)) {
-      socketMap.set(userId, socketId);
-    }
 
     // Already matched? deliver pending
     const pending = matchResults.get(userId);
@@ -536,16 +531,6 @@ export const memoryStore = {
       break;
     }
 
-    // Alone past timeout → silent AI (opposite gender)
-    if (env.aiFallbackEnabled) {
-      const joinedAt = queueJoinedAt.get(userId) || Date.now();
-      const waitedMs = Date.now() - joinedAt;
-      const waitingCount = matchQueue.length;
-      if (waitedMs >= env.matchQueueTimeoutSeconds * 1000 && waitingCount <= 1) {
-        return memoryStore.tryAiFallback(userId);
-      }
-    }
-
     return null;
   },
 
@@ -554,7 +539,7 @@ export const memoryStore = {
   createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser) {
     const room_id = generateRoomId();
     const id = randomUUID();
-    const expires_at = new Date(Date.now() + 90000).toISOString();
+    const expires_at = new Date(Date.now() + env.matchWindowSeconds * 1000).toISOString();
     const chat: MemChat = {
       id, room_id, user_a_id: userAId, user_b_id: userBId,
       is_locked: false, mode, expires_at, user_a_agreed: false, user_b_agreed: false,
@@ -583,7 +568,7 @@ export const memoryStore = {
     // Bot only when no other real searcher is waiting
     const othersWaiting = matchQueue.some((id) => id !== userId);
     if (othersWaiting) {
-      const real = memoryStore.joinQueue(userId, 'ai-fallback-redirect');
+      const real = memoryStore.joinQueue(userId);
       if (real && real.mode === 'p2p') return real;
       return null;
     }
@@ -634,9 +619,21 @@ export const memoryStore = {
     return [...onlineUsers].filter((id) => !busyUsers.has(id));
   },
 
-  setOnline(userId: string, socketId: string) {
+  setOnline(userId: string, socketId?: string) {
     onlineUsers.add(userId);
-    socketMap.set(userId, socketId);
+    if (!socketId) return;
+    if (!connections.has(userId)) connections.set(userId, new Set());
+    connections.get(userId)!.add(socketId);
+  },
+
+  /** Returns true while the user has another connection open. */
+  removeConnection(userId: string, socketId: string): boolean {
+    connections.get(userId)?.delete(socketId);
+    return memoryStore.isUserConnected(userId);
+  },
+
+  isUserConnected(userId: string): boolean {
+    return (connections.get(userId)?.size ?? 0) > 0;
   },
 
   setBusy(userId: string) {
@@ -646,7 +643,6 @@ export const memoryStore = {
 
   setFree(userId: string) {
     busyUsers.delete(userId);
-    onlineUsers.add(userId);
   },
 
   isBusy(userId: string) {
@@ -656,11 +652,9 @@ export const memoryStore = {
   setOffline(userId: string) {
     onlineUsers.delete(userId);
     busyUsers.delete(userId);
-    socketMap.delete(userId);
+    connections.delete(userId);
     memoryStore.leaveQueue(userId);
   },
-
-  getSocketId(userId: string) { return socketMap.get(userId) || null; },
 
   isUserOnline(userId: string) {
     return onlineUsers.has(userId);
@@ -787,6 +781,31 @@ export const memoryStore = {
       return { locked: true, wiped: false };
     }
     return { locked: false, wiped: false };
+  },
+
+  extendChat(roomId: string, userId: string, seconds: number, max: number) {
+    const chat = chats.get(roomId);
+    if (!chat || chat.is_locked || !chat.expires_at) return null;
+    if (chat.user_a_id !== userId && chat.user_b_id !== userId) return null;
+    const used = chat.extension_count ?? 0;
+    if (used >= max || Date.parse(chat.expires_at) > Date.now() + 15_000) return null;
+    chat.extension_count = used + 1;
+    chat.expires_at = new Date(Date.now() + seconds * 1000).toISOString();
+    return { room_id: roomId, is_locked: false, expires_at: chat.expires_at, extension_count: chat.extension_count };
+  },
+
+  getTimedChats() {
+    return [...chats.values()].flatMap((c) => (!c.is_locked && c.expires_at
+      ? [{ room_id: c.room_id, is_locked: false, expires_at: c.expires_at, extension_count: c.extension_count ?? 0 }]
+      : []));
+  },
+
+  wipeExpiredChat(roomId: string, graceSeconds: number) {
+    const chat = chats.get(roomId);
+    if (!chat || chat.is_locked || !chat.expires_at) return null;
+    if (Date.parse(chat.expires_at) + graceSeconds * 1000 > Date.now()) return null;
+    memoryStore.wipeChat(roomId);
+    return { user_a_id: chat.user_a_id, user_b_id: chat.user_b_id };
   },
 
   wipeChat(roomId: string) {
@@ -1224,7 +1243,7 @@ export const memoryStore = {
 
     onlineUsers.delete(userId);
     busyUsers.delete(userId);
-    socketMap.delete(userId);
+    connections.delete(userId);
     matchResults.delete(userId);
     memoryStore.leaveQueue(userId);
 
@@ -1270,7 +1289,7 @@ export function resetMemoryStoreForTests(): void {
   queueJoinedAt.clear();
   onlineUsers.clear();
   busyUsers.clear();
-  socketMap.clear();
+  connections.clear();
   matchResults.clear();
   cooldowns.clear();
   reports.length = 0;

@@ -2,6 +2,7 @@ import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { generateAiReply } from './aiFallbackService.js';
 import { getUserRowById } from './authService.js';
+import { EXTENSION_SECONDS, MAX_EXTENSIONS } from '../constants/chat.js';
 import { getGenderSuffix } from '../utils/ids.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import {
@@ -65,6 +66,7 @@ export async function getChatByRoom(roomId: string) {
     expires_at: string;
     user_a_agreed: boolean;
     user_b_agreed: boolean;
+    extension_count?: number;
   }>('SELECT * FROM chats WHERE room_id = $1', [roomId]);
   return result.rows[0] || null;
 }
@@ -189,6 +191,7 @@ export async function markMessagesSeenByReader(
   return result.rows.map((r) => r.id);
 }
 
+/** Agree to keep a chat, or skip it. One UPDATE, so two people agreeing at once always lock it. */
 export async function recordDecision(
   roomId: string,
   userId: string,
@@ -203,34 +206,77 @@ export async function recordDecision(
     return { locked: false, wiped: true };
   }
 
-  const isA = chat.user_a_id === userId;
-  const col = isA ? 'user_a_agreed' : 'user_b_agreed';
-  await query(`UPDATE chats SET ${col} = true WHERE id = $1`, [chat.id]);
+  const updated = await query<{ is_locked: boolean }>(
+    `UPDATE chats SET
+       user_a_agreed = user_a_agreed OR user_a_id = $2,
+       user_b_agreed = user_b_agreed OR user_b_id = $2,
+       is_locked = is_locked OR (
+         (user_a_agreed OR user_a_id = $2)
+         AND (mode = 'ai_test' OR user_b_agreed OR user_b_id = $2)
+       )
+     WHERE id = $1
+     RETURNING is_locked`,
+    [chat.id, userId],
+  );
+  if (!updated.rows[0]) return { locked: false, wiped: true };
+  if (!updated.rows[0].is_locked) return { locked: false, wiped: false };
+  await query('UPDATE chats SET expires_at = NULL WHERE id = $1', [chat.id]);
+  return { locked: true, wiped: false };
+}
 
-  const updated = await getChatByRoom(roomId);
-  if (!updated) return { locked: false, wiped: true };
+/** Add time to a chat whose timer runs out. Returns the new end time, or null when not allowed. */
+export async function extendChat(roomId: string, userId: string): Promise<TimedChatRow | null> {
+  if (useMemoryStore) return memoryStore.extendChat(roomId, userId, EXTENSION_SECONDS, MAX_EXTENSIONS);
+  // Both people may tap "yes" for the same prompt: the second tap finds plenty of time left.
+  const result = await query<TimedChatRow>(
+    `UPDATE chats
+     SET expires_at = NOW() + $3 * INTERVAL '1 second', extension_count = extension_count + 1
+     WHERE room_id = $1 AND $2 IN (user_a_id, user_b_id)
+       AND is_locked = false AND extension_count < $4
+       AND expires_at < NOW() + INTERVAL '15 seconds'
+     RETURNING room_id, is_locked, expires_at, extension_count`,
+    [roomId, userId, EXTENSION_SECONDS, MAX_EXTENSIONS],
+  );
+  return result.rows[0] ?? null;
+}
 
-  const bothAgreed = updated.user_a_agreed && (updated.user_b_agreed || updated.mode === 'ai_test');
-  if (bothAgreed) {
-    await query('UPDATE chats SET is_locked = true, expires_at = NULL WHERE id = $1', [chat.id]);
-    const redis = getRedis();
-    const raw = await redis.get(KEYS.room(roomId));
-    if (raw) {
-      const meta = JSON.parse(raw);
-      meta.locked = true;
-      await redis.set(KEYS.room(roomId), JSON.stringify(meta), 'EX', 86400);
-    }
-    return { locked: true, wiped: false };
-  }
-  return { locked: false, wiped: false };
+export interface TimedChatRow {
+  room_id: string;
+  is_locked: boolean;
+  expires_at: string;
+  extension_count: number;
+}
+
+/** Chats that still count down (or ended while no server was running). */
+export async function getTimedChats(): Promise<TimedChatRow[]> {
+  if (useMemoryStore) return memoryStore.getTimedChats();
+  const result = await query<TimedChatRow>(
+    `SELECT room_id, is_locked, expires_at, extension_count FROM chats
+     WHERE is_locked = false AND expires_at IS NOT NULL`,
+  );
+  return result.rows;
+}
+
+/** Delete a chat only if it is still unlocked and its time, plus the grace period, is over. */
+export async function wipeExpiredChat(
+  roomId: string,
+  graceSeconds: number,
+): Promise<{ user_a_id: string | null; user_b_id: string | null } | null> {
+  if (useMemoryStore) return memoryStore.wipeExpiredChat(roomId, graceSeconds);
+  const result = await query<{ user_a_id: string | null; user_b_id: string | null }>(
+    `DELETE FROM chats
+     WHERE room_id = $1 AND is_locked = false
+       AND expires_at <= NOW() - $2 * INTERVAL '1 second'
+     RETURNING user_a_id, user_b_id`,
+    [roomId, graceSeconds],
+  );
+  return result.rows[0] ?? null;
 }
 
 export async function wipeChat(chatId: string, roomId: string): Promise<void> {
   if (useMemoryStore) { memoryStore.wipeChat(roomId); return; }
   await query('DELETE FROM messages WHERE chat_id = $1', [chatId]);
   await query('DELETE FROM chats WHERE id = $1', [chatId]);
-  const redis = getRedis();
-  await redis.del(KEYS.room(roomId));
 }
 
 /**

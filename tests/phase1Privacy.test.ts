@@ -2,73 +2,27 @@
  * Privacy, coin and security rules checked end to end:
  * real PostgreSQL, real Redis, the real routes and real socket connections.
  */
-import http from 'http';
-import type { AddressInfo } from 'net';
 import { randomUUID } from 'crypto';
 import express from 'express';
-import { Server } from 'socket.io';
-import { io as connectClient, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import adminRoutes from '../server/routes/admin.js';
-import authRoutes from '../server/routes/auth.js';
-import coinRoutes from '../server/routes/coins.js';
-import matchRoutes from '../server/routes/match.js';
 import { MIN_AGE } from '../server/constants/account.js';
 import { AD_REWARD_COINS, WELCOME_COINS } from '../server/constants/coins.js';
 import { COIN_PRODUCT_IDS, getCoinsForProduct } from '../server/constants/products.js';
-import { resetDatabaseForTests, runMigrations } from '../server/db/migrate.js';
 import { pool } from '../server/db/pool.js';
 import { createFailureLimiter } from '../server/middleware/rateLimit.js';
-import { connectRedis, getRedis } from '../server/redis/client.js';
-import { registerUser, updateUserProfile } from '../server/services/authService.js';
+import { getRedis } from '../server/redis/client.js';
+import { updateUserProfile } from '../server/services/authService.js';
 import { saveMessage } from '../server/services/chatService.js';
 import * as coins from '../server/services/coinService.js';
 import { joinQueue, leaveQueue } from '../server/services/matchService.js';
-import { registerIo } from '../server/sockets/io.js';
-import { setupSockets } from '../server/sockets/index.js';
-import { setUseMemoryStoreForTests } from '../server/store/memory.js';
 import { requestApp } from './helpers/http.js';
-import { lockTestDatabase, preparePostgres } from './helpers/postgres.js';
+import {
+  app, connect, createChat, joinRoom, newUser, PASSWORD, prepareServices,
+  resetClients, saw, settle, startStack, stopStack, waitFor,
+} from './helpers/stack.js';
 
-const PASSWORD = 'Str0ng!Passw0rd#9';
-
-async function prepareRedis(): Promise<boolean> {
-  try {
-    await connectRedis();
-    return true;
-  } catch (err) {
-    if (process.env.CI) throw err;
-    return false;
-  }
-}
-
-const servicesAvailable = await preparePostgres() && await prepareRedis();
-
-const app = express();
-app.use(express.json());
-app.use('/api/auth', authRoutes);
-app.use('/api/match', matchRoutes);
-app.use('/api/coins', coinRoutes);
-app.use('/api/admin', adminRoutes);
-
-let server: http.Server;
-let io: Server;
-let unlock: (() => Promise<void>) | null = null;
-let counter = 0;
-const clients: Socket[] = [];
-
-interface TestUser { id: string; talkieId: string; token: string }
-
-async function newUser(balance = 0): Promise<TestUser> {
-  counter += 1;
-  const letters = String(counter).replace(/\d/g, (d) => 'abcdefghij'[Number(d)]);
-  const { token, user } = await registerUser({
-    fullName: `Tester ${letters}`, age: 25, gender: 'Male', interests: ['Music'], password: PASSWORD,
-  });
-  await pool.query('UPDATE users SET coins_balance = $2 WHERE id = $1', [user.id, balance]);
-  return { id: user.id, talkieId: user.userId, token };
-}
+const servicesAvailable = await prepareServices();
 
 /** Sum of the ledger must always explain the balance change. */
 async function ledgerSum(userId: string): Promise<number> {
@@ -76,91 +30,20 @@ async function ledgerSum(userId: string): Promise<number> {
   return r.rows[0].n;
 }
 
-/** Two people meeting through the real matcher. */
-async function createChat(firstId: string, secondId: string): Promise<{ roomId: string; chatId: string }> {
-  await joinQueue(firstId, 'first');
-  const match = await joinQueue(secondId, 'second');
-  if (!match) throw new Error('Expected a match');
-  return match;
-}
-
 const times = <T>(n: number, fn: () => Promise<T>) => Promise.all(Array.from({ length: n }, fn));
 
-type RecordedSocket = Socket & { seen: { event: string; data: any }[] };
-
-async function connect(user: TestUser): Promise<RecordedSocket> {
-  const { port } = server.address() as AddressInfo;
-  const socket = connectClient(`http://127.0.0.1:${port}`, {
-    auth: { token: user.token }, transports: ['websocket'], reconnection: false, forceNew: true,
-  }) as RecordedSocket;
-  socket.seen = [];
-  socket.onAny((event, data) => socket.seen.push({ event, data }));
-  clients.push(socket);
-  await new Promise<void>((resolve, reject) => {
-    socket.once('connect', () => resolve());
-    socket.once('connect_error', reject);
-  });
-  return socket;
-}
-
-async function waitFor(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
-
-const saw = (socket: RecordedSocket, event: string) => socket.seen.filter((e) => e.event === event);
-
-async function joinRoom(socket: RecordedSocket, roomId: string): Promise<void> {
-  socket.emit('join_room', { roomId });
-  await waitFor(
-    () => [...io.sockets.adapter.rooms.get(roomId) ?? []].includes(socket.id!),
-    'room join',
-  );
-}
-
-/** Events of one socket are handled in order, so a finished follow-up proves the earlier ones ran. */
-async function settle(): Promise<void> {
-  await new Promise((r) => setTimeout(r, 250));
-}
-
 describe.skipIf(!servicesAvailable)('phase 1: privacy, coins and security', () => {
-  beforeAll(async () => {
-    unlock = await lockTestDatabase();
-    await resetDatabaseForTests(pool);
-    await runMigrations(pool);
-    setUseMemoryStoreForTests(false);
-    server = http.createServer(app);
-    io = new Server(server);
-    registerIo(io);
-    setupSockets(io);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  }, 60_000);
-
-  beforeEach(async () => {
-    clients.splice(0).forEach((c) => c.close());
-    await settle();
-    await getRedis().flushdb();
-  });
-
-  afterAll(async () => {
-    clients.forEach((c) => c.close());
-    await settle();
-    await io?.close();
-    await getRedis().quit();
-    await pool.end();
-    await unlock?.();
-  });
+  beforeAll(startStack, 60_000);
+  beforeEach(resetClients);
+  afterAll(stopStack);
 
   describe('matching', () => {
     it('pairs a crowd only into rooms they belong to, and leaves nobody waiting', async () => {
       const users = await Promise.all(Array.from({ length: 8 }, () => newUser()));
       for (let round = 0; round < 5; round += 1) {
         await getRedis().flushdb();
-        const direct = await Promise.all(users.map((u) => joinQueue(u.id, `s-${u.id}`)));
-        const results = await Promise.all(users.map(async (u, i) => direct[i] ?? joinQueue(u.id, `s-${u.id}`)));
+        const direct = await Promise.all(users.map((u) => joinQueue(u.id)));
+        const results = await Promise.all(users.map(async (u, i) => direct[i] ?? joinQueue(u.id)));
         for (const [i, match] of results.entries()) {
           expect(match, `user ${i} in round ${round}`).not.toBeNull();
           const chat = await pool.query('SELECT user_a_id, user_b_id FROM chats WHERE room_id = $1', [match!.roomId]);
@@ -176,19 +59,19 @@ describe.skipIf(!servicesAvailable)('phase 1: privacy, coins and security', () =
     it('does not match blocked users, who still match other people', async () => {
       const [a, blocked, c] = [await newUser(), await newUser(), await newUser()];
       await pool.query('INSERT INTO blocked_users (user_id, blocked_user_id) VALUES ($1, $2)', [blocked.id, a.id]);
-      expect(await joinQueue(blocked.id, 's1')).toBeNull();
-      expect(await joinQueue(a.id, 's2')).toBeNull();
-      const match = await joinQueue(c.id, 's3');
+      expect(await joinQueue(blocked.id)).toBeNull();
+      expect(await joinQueue(a.id)).toBeNull();
+      const match = await joinQueue(c.id);
       expect(match?.peer.id).toBe(blocked.id); // longest waiting first
-      expect(await joinQueue(a.id, 's2')).toBeNull();
+      expect(await joinQueue(a.id)).toBeNull();
     });
 
     it('never matches someone who left the queue', async () => {
       const [a, b, c] = [await newUser(), await newUser(), await newUser()];
-      await joinQueue(a.id, 's1');
+      await joinQueue(a.id);
       await leaveQueue(a.id);
-      expect(await joinQueue(b.id, 's2')).toBeNull();
-      expect((await joinQueue(c.id, 's3'))?.peer.id).toBe(b.id);
+      expect(await joinQueue(b.id)).toBeNull();
+      expect((await joinQueue(c.id))?.peer.id).toBe(b.id);
     });
   });
 

@@ -420,8 +420,9 @@ Legacy Gemini AI reply endpoint (no auth).
 | `match_found` | `{ roomId, chatId, peer }` | Match successful |
 | `queue_waiting` | `{ message }` | Queue mein waiting |
 | `chat_history` | `{ messages }` | Room join par history |
-| `timer_tick` | `{ secondsLeft }` | Countdown update |
-| `session_wiped` | `{ reason }` | Session end (`skip`/`timeout`) |
+| `timer_tick` | `{ roomId, secondsLeft, extensionCount? }` | Countdown update |
+| `chat_extended` | `{ roomId, secondsLeft, extensionCount }` | Someone sent `extend_chat { roomId }`: five more minutes, twice at most |
+| `session_wiped` | `{ roomId, reason }` | Session end (`skip`/`timeout`) |
 | `session_locked` | `{ ... }` | Safe Zone activated |
 | `new_message` | `{ id, text, sender, ... }` | Incoming message |
 | `message_ack` | `{ id, ... }` | Own message confirmed |

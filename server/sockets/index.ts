@@ -1,3 +1,4 @@
+import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { verifyToken } from '../middleware/auth.js';
 import { env } from '../config/env.js';
@@ -7,6 +8,11 @@ import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import * as pushService from '../services/pushService.js';
+import { looksLikePhoneNumber, numberPiece } from '../utils/contactFilter.js';
+import { deliverMatch } from './matchDelivery.js';
+import {
+  clearAllRoomTimers, clearRoomTimer, ensureRoomTimer, resumeRoomTimers, setWipedHandler,
+} from './roomTimers.js';
 import { getUserRowById } from '../services/authService.js';
 import {
   AuthedSocket,
@@ -16,9 +22,6 @@ import {
   socketLog,
 } from './socketLogger.js';
 
-const roomTimers = new Map<string, ReturnType<typeof setInterval>>();
-const roomSeconds = new Map<string, number>();
-const agreeState = new Map<string, Set<string>>();
 /** Throttle invite spam per user */
 const lastInviteAt = new Map<string, number>();
 
@@ -29,6 +32,27 @@ function inboxPreview(text: string, type?: string, mediaType?: string): string {
   if (type === 'view-once') return '👁️ View once';
   if (text?.startsWith('[GIFT]')) return text.replace('[GIFT]', '🎁').trim();
   return (text || 'New message').slice(0, 80);
+}
+
+const MAX_MESSAGE_LENGTH = 4000;
+
+/** Number pieces each sender typed one after another ("0301", then "2345678"). */
+const numberPieces = new Map<string, { digits: string; at: number }>();
+const PIECE_WINDOW_MS = 60_000;
+
+function isSplitPhoneNumber(key: string, text: string): boolean {
+  const now = Date.now();
+  const piece = numberPiece(text);
+  const last = numberPieces.get(key);
+  if (!piece) {
+    numberPieces.delete(key);
+    return false;
+  }
+  const digits = last && now - last.at < PIECE_WINDOW_MS ? last.digits + piece : piece;
+  if (looksLikePhoneNumber(digits)) return true;
+  if (numberPieces.size > 5000) numberPieces.clear();
+  numberPieces.set(key, { digits, at: now });
+  return false;
 }
 
 const BLOCKED_MESSAGE_ERROR = 'You cannot message this user';
@@ -72,10 +96,10 @@ async function notifyPeerInbox(
   const preview = inboxPreview(text, type, mediaType);
   const fromName = sender?.display_name || 'Someone';
 
-  const peerSid = await matchService.getSocketId(peerId);
+  const peerConnected = await matchService.isUserConnected(peerId);
 
-  if (peerSid && peerSid !== 'http-poll') {
-    io.to(peerSid).emit('inbox_message', {
+  if (peerConnected) {
+    io.to(matchService.userRoom(peerId)).emit('inbox_message', {
       roomId,
       chatId: chat.id,
       fromUserId: senderId,
@@ -88,7 +112,7 @@ async function notifyPeerInbox(
   }
 
   // Offline peer → Expo push (online peers get local alert via inbox_message on device)
-  if (!peerSid || peerSid === 'http-poll') {
+  if (!peerConnected) {
     void pushService.sendPushToUser(peerId, {
       title: fromName,
       body: preview || 'New message',
@@ -103,39 +127,6 @@ async function notifyPeerInbox(
       logger.warn({ err, peerId }, 'Message push failed');
     });
   }
-}
-
-function clearRoomTimer(roomId: string) {
-  const t = roomTimers.get(roomId);
-  if (t) clearInterval(t);
-  roomTimers.delete(roomId);
-  roomSeconds.delete(roomId);
-  agreeState.delete(roomId);
-}
-
-function startRoomTimer(io: Server, roomId: string) {
-  clearRoomTimer(roomId);
-  let seconds = env.matchWindowSeconds;
-  roomSeconds.set(roomId, seconds);
-
-  const interval = setInterval(async () => {
-    seconds -= 1;
-    roomSeconds.set(roomId, seconds);
-    io.to(roomId).emit('timer_tick', { secondsLeft: seconds });
-
-    if (seconds <= 0) {
-      clearRoomTimer(roomId);
-      const chat = await chatService.getChatByRoom(roomId);
-      if (chat && !chat.is_locked) {
-        await chatService.wipeChat(chat.id, roomId);
-        io.to(roomId).emit('session_wiped', { reason: 'timeout' });
-        if (chat.user_a_id) await freeUser(io, chat.user_a_id);
-        if (chat.user_b_id) await freeUser(io, chat.user_b_id);
-      }
-    }
-  }, 1000);
-
-  roomTimers.set(roomId, interval);
 }
 
 async function broadcastPresence(io: Server) {
@@ -158,11 +149,10 @@ async function sendChatInvites(io: Server, exceptUserId?: string) {
     const last = lastInviteAt.get(id) ?? 0;
     if (now - last < 8000) continue; // throttle 8s
 
-    const sid = await matchService.getSocketId(id);
-    if (!sid || sid === 'http-poll') continue;
+    if (!(await matchService.isUserConnected(id))) continue;
 
     lastInviteAt.set(id, now);
-    io.to(sid).emit('chat_invite', {
+    io.to(matchService.userRoom(id)).emit('chat_invite', {
       message: 'A user is online and wants to chat',
       freeCount: freeIds.length,
     });
@@ -192,12 +182,11 @@ async function notifyOfflineUsersViaPush(onlineFreeIds: string[]) {
 
 async function freeUser(io: Server, userId: string) {
   await matchService.setUserFree(userId);
-  const sid = await matchService.getSocketId(userId);
-  if (sid && sid !== 'http-poll') {
+  if (await matchService.isUserConnected(userId)) {
     const freeIds = await matchService.getFreeUserIds();
     const others = freeIds.filter((id) => id !== userId);
     if (others.length > 0) {
-      io.to(sid).emit('chat_invite', {
+      io.to(matchService.userRoom(userId)).emit('chat_invite', {
         message: 'Someone is inviting you to chat',
         freeCount: freeIds.length,
       });
@@ -207,74 +196,42 @@ async function freeUser(io: Server, userId: string) {
   await broadcastPresence(io);
 }
 
-function trackJoinedRoom(socket: AuthedSocket, roomId: string) {
-  if (!socket.roomIds) socket.roomIds = new Set();
-  socket.roomIds.add(roomId);
-  socket.roomId = roomId;
-  socket.join(roomId);
+/** End an unlocked or skipped chat for both people. */
+function announceWiped(io: Server, roomId: string, reason: 'skip'): void {
+  clearRoomTimer(roomId);
+  io.to(roomId).emit('session_wiped', { roomId, reason });
+  io.in(roomId).socketsLeave(roomId);
 }
 
-async function deliverMatch(
-  io: Server,
-  callerSocket: AuthedSocket,
-  callerId: string,
-  callerResult: matchService.MatchResult,
-) {
-  // Leave match queue only — stay free so users can keep prior chats and match again.
-  await matchService.leaveQueue(callerId);
-
-  // Silent AI partner — only notify the human caller
-  if (callerResult.mode === 'ai_test') {
-    callerSocket.emit('match_found', callerResult);
-    trackJoinedRoom(callerSocket, callerResult.roomId);
-    startRoomTimer(io, callerResult.roomId);
-    await matchService.setUserFree(callerId);
-    await broadcastPresence(io);
-    return;
-  }
-
-  const peerId = callerResult.peer.id;
-  await matchService.leaveQueue(peerId);
-
-  // Never let anyone into a room they are not part of, whatever the matcher returned.
-  const chat = await chatService.getChatByRoom(callerResult.roomId);
-  if (!chat || !chatService.isChatParticipant(chat, callerId)) {
-    logger.error({ callerId, roomId: callerResult.roomId }, 'Match result does not belong to caller');
-    return;
-  }
-
-  callerSocket.emit('match_found', callerResult);
-  trackJoinedRoom(callerSocket, callerResult.roomId);
-
-  let peerResult = await matchService.getMatchResult(peerId);
-  if (!peerResult) {
-    const peerProfile = await chatService.buildPeerProfile(callerId);
-    if (peerProfile) {
-      peerResult = { ...callerResult, peer: peerProfile };
+/** Keep this server's connections marked online, and pick up timers nobody is running. */
+function startMaintenance(io: Server, httpServer: HttpServer): void {
+  const run = async () => {
+    try {
+      await matchService.refreshConnections(
+        [...io.sockets.sockets.values()].flatMap((socket: AuthedSocket) => (
+          socket.user ? [{ userId: socket.user.id, socketId: socket.id }] : []
+        )),
+      );
+      await resumeRoomTimers(io);
+    } catch (err) {
+      logger.warn({ err }, 'Presence refresh failed, trying again soon');
     }
-  }
-  if (!peerResult) {
-    await matchService.setUserFree(callerId);
-    return;
-  }
-
-  const peerSocketId = await matchService.getSocketId(peerId);
-  if (peerSocketId && peerSocketId !== 'http-poll') {
-    io.to(peerSocketId).emit('match_found', peerResult);
-    const peerSocket = io.sockets.sockets.get(peerSocketId) as AuthedSocket | undefined;
-    if (peerSocket) {
-      trackJoinedRoom(peerSocket, callerResult.roomId);
-    }
-  }
-
-  startRoomTimer(io, callerResult.roomId);
-  // Multi-chat: matched users stay free for more Nest matches / friend chats
-  await matchService.setUserFree(callerId);
-  await matchService.setUserFree(peerId);
-  await broadcastPresence(io);
+  };
+  void run();
+  const timer = setInterval(run, matchService.PRESENCE_REFRESH_MS);
+  timer.unref();
+  httpServer.once('close', () => {
+    clearInterval(timer);
+    clearAllRoomTimers();
+  });
 }
 
-export function setupSockets(io: Server): void {
+export function setupSockets(io: Server, httpServer: HttpServer): void {
+  setWipedHandler(async (userIds) => {
+    for (const id of userIds) await freeUser(io, id);
+  });
+  startMaintenance(io, httpServer);
+
   io.engine.on('connection_error', (err) => {
     logger.error({
       err: { message: err.message, code: err.code, context: err.context },
@@ -306,6 +263,8 @@ export function setupSockets(io: Server): void {
 
     socket.on('error', (err) => logSocketError(socket, err, 'socket_error'));
 
+    void socket.join(matchService.userRoom(userId));
+
     void (async () => {
       try {
         await matchService.setUserOnline(userId, socket.id);
@@ -333,38 +292,14 @@ export function setupSockets(io: Server): void {
       await matchService.setUserOnline(userId, socket.id);
       await matchService.setUserFree(userId);
 
-      const pending = await matchService.getMatchResult(userId);
-      if (pending && (pending.mode === 'p2p' || pending.mode === 'ai_test')) {
-        await deliverMatch(io, socket, userId, pending);
-        return;
-      }
-
-      const result = await matchService.joinQueue(userId, socket.id);
-      if (result && result.mode === 'ai_test') {
-        await deliverMatch(io, socket, userId, result);
-        return;
-      }
-      if (result && result.mode === 'p2p') {
-        await deliverMatch(io, socket, userId, result);
-        const peerPending = await matchService.getMatchResult(result.peer.id);
-        if (peerPending?.mode === 'p2p') {
-          const peerSocketId = await matchService.getSocketId(result.peer.id);
-          if (peerSocketId && peerSocketId !== 'http-poll') {
-            const peerSocket = io.sockets.sockets.get(peerSocketId) as AuthedSocket | undefined;
-            if (peerSocket) await deliverMatch(io, peerSocket, result.peer.id, peerPending);
-          }
-        }
+      const result = await matchService.getMatchResult(userId) ?? await matchService.joinQueue(userId);
+      if (result) {
+        await deliverMatch(io, userId, result);
       } else {
-        const pendingAgain = await matchService.peekMatchResult(userId);
-        if (pendingAgain && (pendingAgain.mode === 'p2p' || pendingAgain.mode === 'ai_test')) {
-          const consumed = await matchService.getMatchResult(userId);
-          if (consumed) await deliverMatch(io, socket, userId, consumed);
-        } else {
-          socket.emit('queue_waiting', { message: 'Waiting for someone...' });
-        }
+        socket.emit('queue_waiting', { message: 'Waiting for someone...' });
         await sendChatInvites(io, userId);
-        await broadcastPresence(io);
       }
+      await broadcastPresence(io);
     }));
 
     socket.on('leave_queue', safeSocketHandler(socket, 'leave_queue', async () => {
@@ -399,11 +334,12 @@ export function setupSockets(io: Server): void {
       const messagingBlocked = peerId
         ? await chatService.isBlockedEitherWay(userId, peerId)
         : false;
-      trackJoinedRoom(socket, roomId);
+      await socket.join(roomId);
+      socket.roomId = roomId;
       // Opening a chat must not block Nest matching or other chats
       await matchService.setUserFree(userId);
       const messages = await chatService.getMessagesForChat(chat.id, userId);
-      socket.emit('chat_history', { messages });
+      socket.emit('chat_history', { roomId, messages });
       socket.emit('chat_block_status', {
         roomId,
         blockedEitherWay: messagingBlocked,
@@ -411,11 +347,14 @@ export function setupSockets(io: Server): void {
       });
       if (chat.is_locked) {
         socket.emit('session_locked', {
+          roomId,
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
         });
       } else {
-        const secs = roomSeconds.get(roomId) ?? env.matchWindowSeconds;
-        socket.emit('timer_tick', { secondsLeft: secs });
+        const secondsLeft = ensureRoomTimer(io, chat);
+        if (secondsLeft !== null) {
+          socket.emit('timer_tick', { roomId, secondsLeft, extensionCount: chat.extension_count ?? 0 });
+        }
       }
 
       socket.to(roomId).emit('peer_status', { userId, online: true });
@@ -433,8 +372,16 @@ export function setupSockets(io: Server): void {
       clientTempId?: string;
     }) => {
       const tempId = typeof clientTempId === 'string' ? clientTempId.slice(0, 80) : undefined;
-      if (!text?.trim() || /\d/.test(text)) {
-        socket.emit('error_message', { error: 'Digits blocked or empty message', clientTempId: tempId });
+      if (typeof text !== 'string' || !text.trim()) {
+        socket.emit('error_message', { error: 'Message is empty', clientTempId: tempId });
+        return;
+      }
+      if (text.length > MAX_MESSAGE_LENGTH) {
+        socket.emit('error_message', { error: 'Message is too long', clientTempId: tempId });
+        return;
+      }
+      if (looksLikePhoneNumber(text) || isSplitPhoneNumber(`${userId}:${roomId}`, text)) {
+        socket.emit('error_message', { error: 'Phone numbers are not allowed for your safety.', clientTempId: tempId });
         return;
       }
       const chat = await chatService.getChatByRoom(roomId);
@@ -471,9 +418,9 @@ export function setupSockets(io: Server): void {
       await notifyPeerInbox(io, chat, userId, roomId, forPeer);
 
       if (chat.mode === 'ai_test') {
-        socket.emit('typing', { active: true });
+        socket.emit('typing', { roomId, active: true });
         const aiMsg = await chatService.generateAiResponse(chat.id, roomId, userId);
-        socket.emit('typing', { active: false });
+        socket.emit('typing', { roomId, active: false });
         if (aiMsg) socket.emit('new_message', { ...aiMsg, roomId });
       }
     }));
@@ -481,7 +428,7 @@ export function setupSockets(io: Server): void {
     socket.on('typing', safeSocketHandler(socket, 'typing', async ({ roomId, active }: { roomId: string; active: boolean }) => {
       // Joining a room already checked that this user belongs to the chat.
       if (typeof roomId !== 'string' || !socket.rooms.has(roomId)) return;
-      socket.to(roomId).emit('typing', { active: !!active });
+      socket.to(roomId).emit('typing', { roomId, active: !!active });
     }));
 
     socket.on('messages_seen', safeSocketHandler(socket, 'messages_seen', async ({ roomId, messageIds }: {
@@ -494,13 +441,10 @@ export function setupSockets(io: Server): void {
       const updated = await chatService.markMessagesSeenByReader(chat.id, userId, messageIds);
       if (!updated.length) return;
       // Notify peer in-room (live ticks) — history also carries status on next join
-      socket.to(roomId).emit('messages_seen', { messageIds: updated });
+      socket.to(roomId).emit('messages_seen', { messageIds: updated, roomId });
       const peerId = chatService.peerIdFromChat(chat, userId);
       if (peerId) {
-        const peerSid = await matchService.getSocketId(peerId);
-        if (peerSid) {
-          io.to(peerSid).emit('messages_seen', { messageIds: updated, roomId });
-        }
+        io.to(matchService.userRoom(peerId)).emit('messages_seen', { messageIds: updated, roomId });
       }
     }));
 
@@ -516,29 +460,48 @@ export function setupSockets(io: Server): void {
         const peerId = chatService.peerIdFromChat(chat, userId);
         if (peerId) await matchService.addCooldown(userId, peerId);
         await chatService.wipeChat(chat.id, roomId);
-        clearRoomTimer(roomId);
-        io.to(roomId).emit('session_wiped', { reason: 'skip' });
+        announceWiped(io, roomId, 'skip');
         if (chat.user_a_id) await freeUser(io, chat.user_a_id);
         if (chat.user_b_id) await freeUser(io, chat.user_b_id);
         return;
       }
 
+      if (decision !== 'agree') return;
       const result = await chatService.recordDecision(roomId, userId, 'agree');
       if (result.locked) {
         clearRoomTimer(roomId);
         const peerId = chatService.peerIdFromChat(chat, userId);
         if (peerId) await matchService.clearCooldown(userId, peerId);
         io.to(roomId).emit('session_locked', {
+          roomId,
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
         });
-      } else {
+      } else if (!result.wiped) {
         socket.to(roomId).emit('peer_continue_request', {
+          roomId,
           message: 'Would you like to continue chat?',
         });
         socket.emit('continue_waiting', {
+          roomId,
           message: 'Waiting for them to continue...',
         });
       }
+    }));
+
+    socket.on('extend_chat', safeSocketHandler(socket, 'extend_chat', async ({ roomId }: { roomId: string }) => {
+      if (typeof roomId !== 'string') return;
+      const extended = await chatService.extendChat(roomId, userId);
+      if (!extended) {
+        // Not theirs, already locked, no extensions left, or the other person extended it first.
+        const chat = await chatService.getChatByRoom(roomId);
+        if (!chat) socket.emit('room_unavailable', { roomId });
+        return;
+      }
+      io.to(roomId).emit('chat_extended', {
+        roomId,
+        secondsLeft: ensureRoomTimer(io, extended),
+        extensionCount: extended.extension_count,
+      });
     }));
 
     socket.on('send_gift', safeSocketHandler(socket, 'send_gift', async ({ roomId, amount }: { roomId: string; amount: number }) => {
@@ -571,10 +534,7 @@ export function setupSockets(io: Server): void {
       io.to(roomId).except(socket.id).emit('new_message', forPeer);
       await notifyPeerInbox(io, chat, userId, roomId, forPeer);
 
-      const recvSid = await matchService.getSocketId(receiverId);
-      if (recvSid && recvSid !== 'http-poll') {
-        io.to(recvSid).emit('coins_updated', { balance: result.receiverBalance });
-      }
+      io.to(matchService.userRoom(receiverId)).emit('coins_updated', { balance: result.receiverBalance });
     }));
 
     socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone' }) => {
@@ -591,15 +551,21 @@ export function setupSockets(io: Server): void {
       if (roomId) socket.to(roomId).emit('view_once_opened', { messageId });
     }));
 
-    socket.on('disconnect', safeSocketHandler(socket, 'disconnect', async (reason: string) => {
+    // 'disconnecting' still knows which rooms the socket was in.
+    socket.on('disconnecting', safeSocketHandler(socket, 'disconnecting', async (reason: string) => {
       slog.info({ reason }, 'Socket disconnected');
-      const rooms = socket.roomIds?.size
-        ? [...socket.roomIds]
-        : (socket.roomId ? [socket.roomId] : []);
-      for (const rid of rooms) {
-        socket.to(rid).emit('peer_status', { userId, online: false });
+      const rooms = [...socket.rooms].filter((r) => r !== socket.id && r !== matchService.userRoom(userId));
+      await matchService.removeConnection(userId, socket.id);
+
+      // A short grace period hides network blips: the app reconnects within a second or two.
+      if (env.reconnectGraceSeconds > 0) {
+        await new Promise((r) => setTimeout(r, env.reconnectGraceSeconds * 1000).unref());
       }
+      if (await matchService.isUserConnected(userId)) return;
       await matchService.setUserOffline(userId);
+      for (const roomId of rooms) {
+        io.to(roomId).emit('peer_status', { userId, online: false });
+      }
       await broadcastPresence(io);
     }));
   });

@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-const sismember = vi.fn();
+const zscore = vi.fn();
 let execResult: Array<[Error | null, unknown]> = [];
 
 vi.mock('../server/redis/client.js', () => ({
-  KEYS: { onlineUsers: 'online_users' },
+  KEYS: { presence: 'online_users' },
   getRedis: () => ({
     pipeline: () => {
       const pipe = {
-        sismember: (...args: unknown[]) => { sismember(...args); return pipe; },
+        zscore: (...args: unknown[]) => { zscore(...args); return pipe; },
         exec: async () => execResult,
       };
       return pipe;
@@ -25,12 +25,17 @@ describe('matchService.getOnlineMap (Redis path)', () => {
     svc = await import('../server/services/matchService.js');
   }, 120_000);
 
-  it('uses one pipeline of SISMEMBER calls (works on any Redis version)', async () => {
-    execResult = [[null, 1], [null, 0]];
+  it('uses one pipeline of ZSCORE calls (works on any Redis version)', async () => {
+    execResult = [[null, String(Date.now() + 5000)], [null, null]];
     const map = await svc.getOnlineMap(['a', 'b']);
     expect(map).toEqual({ a: true, b: false });
-    expect(sismember).toHaveBeenCalledTimes(2);
-    expect(sismember).toHaveBeenCalledWith('online_users', 'a');
+    expect(zscore).toHaveBeenCalledTimes(2);
+    expect(zscore).toHaveBeenCalledWith('online_users', 'a');
+  });
+
+  it('treats an expired entry as offline', async () => {
+    execResult = [[null, String(Date.now() - 1)]];
+    expect(await svc.getOnlineMap(['a'])).toEqual({ a: false });
   });
 
   it('throws if Redis reports an error so the route answers 500 (client keeps old values)', async () => {

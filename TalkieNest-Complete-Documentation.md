@@ -241,7 +241,6 @@ npm start        # node dist/server.cjs
 | `JWT_EXPIRES_IN` | `7d` | Token lifetime |
 | `AI_FALLBACK_ENABLED` | `true` | Enable AI matching fallback |
 | `MATCH_WINDOW_SECONDS` | `90` | Chat timer duration |
-| `MATCH_QUEUE_TIMEOUT_SECONDS` | `5` | Queue timeout |
 | `RECONNECT_GRACE_SECONDS` | `5` | Reconnect grace period |
 
 ---

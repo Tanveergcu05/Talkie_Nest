@@ -4,6 +4,7 @@ import { verifyPassword } from '../utils/password.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import * as matchService from './matchService.js';
 import { getIo } from '../sockets/io.js';
+import { userRoom } from './presenceService.js';
 
 /**
  * Account deletion data policy (Play Store / GDPR aligned):
@@ -20,13 +21,11 @@ import { getIo } from '../sockets/io.js';
 export const DELETED_MESSAGE_PLACEHOLDER = '[Message removed]';
 
 export async function disconnectUserSessions(userId: string): Promise<void> {
-  const socketId = await matchService.getSocketId(userId);
   const io = getIo();
-  if (socketId && io) {
-    io.to(socketId).emit('account_deleted', {
-      message: 'Your account has been deleted.',
-    });
-    io.sockets.sockets.get(socketId)?.disconnect(true);
+  if (io) {
+    // Every phone and tab of this user, on every server instance.
+    io.to(userRoom(userId)).emit('account_deleted', { message: 'Your account has been deleted.' });
+    io.in(userRoom(userId)).disconnectSockets(true);
   }
   await matchService.setUserOffline(userId);
 }
