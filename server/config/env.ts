@@ -30,7 +30,6 @@ export const env = {
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   aiFallbackEnabled: process.env.AI_FALLBACK_ENABLED !== 'false',
   matchWindowSeconds: parseInt(process.env.MATCH_WINDOW_SECONDS || '90', 10),
-  matchQueueTimeoutSeconds: parseInt(process.env.MATCH_QUEUE_TIMEOUT_SECONDS || '5', 10),
   reconnectGraceSeconds: parseInt(process.env.RECONNECT_GRACE_SECONDS || '5', 10),
   adminKey: process.env.ADMIN_KEY || 'talkienest-admin-dev',
   corsOrigin: process.env.CORS_ORIGIN || '',

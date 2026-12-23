@@ -75,8 +75,8 @@ describe('adminService', () => {
   it('listUserChats and getChatMessages support admin review', async () => {
     const a = registerUser('ChatAdminA');
     const b = registerUser('ChatAdminB');
-    memoryStore.joinQueue(a.id, 'sa');
-    const match = memoryStore.joinQueue(b.id, 'sb');
+    memoryStore.joinQueue(a.id);
+    const match = memoryStore.joinQueue(b.id);
     expect(match).not.toBeNull();
     memoryStore.saveMessage(match!.chatId, a.id, 'hello admin', 'text');
     const chats = await adminService.listUserChats(a.id);

@@ -241,31 +241,11 @@ describe('TalkieNest App Check — 80 cases', () => {
     }
   });
 
-  it('TC22b alone searcher gets AI after queue timeout', async () => {
-    if (!env.aiFallbackEnabled) return;
-    const prev = env.matchQueueTimeoutSeconds;
-    (env as { matchQueueTimeoutSeconds: number }).matchQueueTimeoutSeconds = 0;
-    try {
-      const { token } = await registerUser(app, 'Timeout Seeker');
-      const first = await api<{ status?: string; mode?: string }>(app, 'POST', '/api/match/join', {
-        token,
-        body: { socketId: 'timeout-1' },
-      });
-      // With timeout 0, first join may wait once then next poll assigns AI
-      if (first.body.mode === 'ai_test') {
-        expect(first.body.mode).toBe('ai_test');
-        return;
-      }
-      expect(first.body.status).toBe('waiting');
-      const second = await api<{ mode?: string; peer?: { gender?: string } }>(app, 'POST', '/api/match/join', {
-        token,
-        body: { socketId: 'timeout-1' },
-      });
-      expect(second.status).toBe(200);
-      expect(second.body.mode).toBe('ai_test');
-      expect(second.body.peer?.gender).toBe('Female');
-    } finally {
-      (env as { matchQueueTimeoutSeconds: number }).matchQueueTimeoutSeconds = prev;
+  it('TC22b alone searcher keeps waiting: an AI partner only joins on request', async () => {
+    const { token } = await registerUser(app, 'Patient Seeker');
+    for (let i = 0; i < 3; i += 1) {
+      const res = await api<{ status?: string }>(app, 'POST', '/api/match/join', { token, body: {} });
+      expect(res.body).toEqual({ status: 'waiting' });
     }
   });
 

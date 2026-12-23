@@ -8,8 +8,6 @@ interface AuthedSocket extends Socket {
   user?: AuthUser;
   /** Last focused room (compat) */
   roomId?: string;
-  /** All Nest/friend rooms this socket has joined — multi-chat */
-  roomIds?: Set<string>;
 }
 
 export function socketLog(socket: AuthedSocket) {

@@ -161,8 +161,8 @@ describe('memoryStore', () => {
   it('recordDecision agree locks chat when both agree', () => {
     const a = registerUser('Will');
     const b = registerUser('Xena');
-    memoryStore.joinQueue(a.id, 'sock-a');
-    memoryStore.joinQueue(b.id, 'sock-b');
+    memoryStore.joinQueue(a.id);
+    memoryStore.joinQueue(b.id);
     const match = memoryStore.getMatchResult(a.id);
     expect(match).not.toBeNull();
     memoryStore.recordDecision(match!.roomId, a.id, 'agree');
@@ -192,8 +192,8 @@ describe('memoryStore', () => {
   it('joinQueue pairs two waiting users', () => {
     const a = registerUser('MatchA');
     const b = registerUser('MatchB');
-    memoryStore.joinQueue(a.id, 'sock-1');
-    const result = memoryStore.joinQueue(b.id, 'sock-2');
+    memoryStore.joinQueue(a.id);
+    const result = memoryStore.joinQueue(b.id);
     expect(result).not.toBeNull();
     expect(result!.mode).toBe('p2p');
     expect(result!.peer.name).toBe('MatchA');

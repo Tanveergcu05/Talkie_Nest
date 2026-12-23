@@ -1,3 +1,5 @@
+import { getIo } from '../sockets/io.js';
+import { deliverMatch } from '../sockets/matchDelivery.js';
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendRouteError } from '../middleware/errors.js';
@@ -99,14 +101,13 @@ router.post('/join', authMiddleware, async (req, res) => {
         restricted: true,
       });
     }
-    const pending = await matchService.getMatchResult(userId);
-    if (pending && (pending.mode === 'p2p' || pending.mode === 'ai_test')) {
-      return res.json(pending);
-    }
-
-    const socketId = req.body.socketId || 'http-poll';
-    const result = await matchService.joinQueue(userId, socketId);
-    if (result && (result.mode === 'p2p' || result.mode === 'ai_test')) {
+    // Polling keeps users without a socket online while they search.
+    if (!(await matchService.isUserConnected(userId))) await matchService.setUserOnline(userId);
+    const result = await matchService.getMatchResult(userId) ?? await matchService.joinQueue(userId);
+    if (result) {
+      const io = getIo();
+      // The caller gets the match in this response; only the other person needs the event.
+      if (io) await deliverMatch(io, userId, result, { notifyCaller: false });
       return res.json(result);
     }
     res.json({ status: 'waiting' });
@@ -124,6 +125,8 @@ router.post('/ai-fallback', authMiddleware, async (req, res) => {
   try {
     const result = await matchService.tryAiFallback(req.user!.id);
     if (!result) return res.status(404).json({ error: 'AI fallback disabled' });
+    const io = getIo();
+    if (io) await deliverMatch(io, req.user!.id, result, { notifyCaller: false });
     res.json(result);
   } catch (err) {
     sendRouteError(res, err, 'AI fallback failed', 500, req);

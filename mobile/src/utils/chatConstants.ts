@@ -1,3 +1,5 @@
+export { looksLikePhoneNumber } from './contactFilter';
+
 export const TRUTH_DARES = [
   'Truth: What is the most embarrassing nickname you have ever had?',
   'Dare: Send your favorite song\'s lyrics right now!',
@@ -33,33 +35,6 @@ export const INTEREST_OPTIONS = [
 export const MAX_INTEREST_SELECTIONS = 5;
 
 export const HASHTAGS = ['#EphemeralChat', '#GhostMode', '#SafeZone', '#TalkieNest'];
-
-/**
- * Detect phone-number-like content without banning ages ("I'm 25"),
- * times ("3:45"), or other short digit uses.
- */
-export function looksLikePhoneNumber(text: string): boolean {
-  const raw = text.trim();
-  if (!raw) return false;
-
-  // +92... / 00... international style (7+ digits after prefix)
-  if (/(?:^|[^\d])(?:\+|00)\s*\d(?:[\s\-().]*\d){6,}/.test(raw)) return true;
-
-  // 7+ consecutive digits (no separators)
-  if (/\d{7,}/.test(raw)) return true;
-
-  // Digit runs with phone separators totaling 8+ digits
-  const phoneLikeChunks = raw.match(/\+?\d(?:[\d\s\-().]*\d){6,}/g);
-  if (phoneLikeChunks) {
-    for (const chunk of phoneLikeChunks) {
-      const digits = chunk.replace(/\D/g, '');
-      if (digits.length >= 8) return true;
-      if (chunk.includes('+') && digits.length >= 7) return true;
-    }
-  }
-
-  return false;
-}
 
 /** Prefer createdAt (ISO/ms); fall back to id only when both sides lack a parseable time. */
 export function compareChatMessagesByTime(

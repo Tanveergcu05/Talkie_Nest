@@ -8,38 +8,12 @@ type EventCallback = (...args: unknown[]) => void;
 
 let socket: Socket | null = null;
 let connectPromise: Promise<Socket> | null = null;
-const pendingListeners: Array<{ event: string; cb: EventCallback }> = [];
+/** Every screen's listeners. They outlive a socket, so replacing it never leaves a chat deaf. */
+const listeners = new Map<string, Set<EventCallback>>();
+const CONNECT_TIMEOUT_MS = 10_000;
 
-function attachPendingListeners(): void {
-  if (!socket) return;
-  for (const { event, cb } of pendingListeners) {
-    socket.on(event, cb);
-  }
-  pendingListeners.length = 0;
-}
-
-export async function connectSocket(): Promise<Socket> {
-  if (socket?.connected) {
-    attachPendingListeners();
-    return socket;
-  }
-  if (connectPromise) return connectPromise;
-
-  const token = await getToken();
-  if (!token) {
-    throw new Error('Not logged in');
-  }
-
-  await resolveApiBaseUrl();
-  const wsUrl = getWsUrl();
-
-  if (socket) {
-    socket.removeAllListeners();
-    socket.disconnect();
-    socket = null;
-  }
-
-  socket = io(wsUrl, {
+function openSocket(url: string, token: string): Socket {
+  const next = io(url, {
     transports: ['websocket', 'polling'],
     auth: { token },
     autoConnect: true,
@@ -48,96 +22,84 @@ export async function connectSocket(): Promise<Socket> {
     reconnectionDelay: 1000,
     reconnectionDelayMax: 8000,
   });
-
-  connectPromise = connectWithRetry(wsUrl, token, 0);
-  return connectPromise;
+  for (const [event, callbacks] of listeners) {
+    for (const cb of callbacks) next.on(event, cb);
+  }
+  return next;
 }
 
-function connectWithRetry(wsUrl: string, token: string, attempt: number): Promise<Socket> {
-  return new Promise<Socket>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      connectPromise = null;
-      reject(new Error('Socket connect timeout'));
-    }, 10000);
+function closeSocket(): void {
+  socket?.removeAllListeners();
+  socket?.disconnect();
+  socket = null;
+}
 
-    const onConnect = () => {
+/** Resolves on connect; rejects on the first error or after a timeout. The socket keeps retrying. */
+function waitForConnect(target: Socket): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const done = (finish: () => void) => {
       clearTimeout(timeout);
-      connectPromise = null;
-      attachPendingListeners();
-      resolve(socket!);
+      target.off('connect', onConnect);
+      target.off('connect_error', onError);
+      finish();
     };
-
-    const onError = async (err: Error) => {
-      clearTimeout(timeout);
-      socket?.off('connect', onConnect);
-      socket?.off('connect_error', onError);
-
-      if (attempt === 0) {
-        resetApiBaseUrl();
-        try {
-          await resolveApiBaseUrl();
-          const nextUrl = getWsUrl();
-          if (nextUrl !== wsUrl) {
-            socket?.removeAllListeners();
-            socket?.disconnect();
-            socket = io(nextUrl, {
-              transports: ['websocket', 'polling'],
-              auth: { token },
-              autoConnect: true,
-              reconnection: true,
-              reconnectionAttempts: Infinity,
-              reconnectionDelay: 1000,
-              reconnectionDelayMax: 8000,
-            });
-            connectPromise = connectWithRetry(nextUrl, token, 1);
-            connectPromise.then(resolve).catch(reject);
-            return;
-          }
-        } catch {
-          // fall through
-        }
-      }
-
-      connectPromise = null;
-      reject(err);
-    };
-
-    socket!.once('connect', onConnect);
-    socket!.once('connect_error', onError);
+    const onConnect = () => done(() => resolve(target));
+    const onError = (err: Error) => done(() => reject(err));
+    const timeout = setTimeout(() => done(() => reject(new Error('Socket connect timeout'))), CONNECT_TIMEOUT_MS);
+    target.once('connect', onConnect);
+    target.once('connect_error', onError);
   });
+}
+
+async function connect(): Promise<Socket> {
+  const token = await getToken();
+  if (!token) throw new Error('Not logged in');
+
+  await resolveApiBaseUrl();
+  let url = getWsUrl();
+  closeSocket();
+  socket = openSocket(url, token);
+  try {
+    return await waitForConnect(socket);
+  } catch (err) {
+    // The server may have moved to another address: look once more, else keep retrying this one.
+    resetApiBaseUrl();
+    await resolveApiBaseUrl().catch(() => {});
+    if (getWsUrl() === url) throw err;
+    url = getWsUrl();
+    closeSocket();
+    socket = openSocket(url, token);
+    return waitForConnect(socket);
+  }
+}
+
+export function connectSocket(): Promise<Socket> {
+  if (socket?.connected) return Promise.resolve(socket);
+  connectPromise ??= connect().finally(() => { connectPromise = null; });
+  return connectPromise;
 }
 
 export function getSocket(): Socket | null {
   return socket;
 }
 
+/** Log out: drop the connection. Screens remove their own listeners when they unmount. */
 export function disconnectSocket(): void {
   connectPromise = null;
-  pendingListeners.length = 0;
-  socket?.removeAllListeners();
-  socket?.disconnect();
-  socket = null;
+  closeSocket();
 }
 
 export function onSocket(event: string, cb: EventCallback): void {
-  if (socket) {
-    socket.on(event, cb);
-    return;
-  }
-  pendingListeners.push({ event, cb });
+  const callbacks = listeners.get(event) ?? new Set<EventCallback>();
+  if (callbacks.has(cb)) return;
+  callbacks.add(cb);
+  listeners.set(event, callbacks);
+  socket?.on(event, cb);
 }
 
-export function offSocket(event: string, cb?: EventCallback): void {
-  if (cb) {
-    const idx = pendingListeners.findIndex((l) => l.event === event && l.cb === cb);
-    if (idx >= 0) pendingListeners.splice(idx, 1);
-    socket?.off(event, cb);
-    return;
-  }
-  for (let i = pendingListeners.length - 1; i >= 0; i--) {
-    if (pendingListeners[i].event === event) pendingListeners.splice(i, 1);
-  }
-  socket?.off(event);
+export function offSocket(event: string, cb: EventCallback): void {
+  listeners.get(event)?.delete(cb);
+  socket?.off(event, cb);
 }
 
 /** Returns false if the socket is missing/disconnected (emit was not sent). */
@@ -197,6 +159,12 @@ export function markMessagesSeen(roomId: string, messageIds: string[]): void {
 export function sendDecision(roomId: string, decision: 'agree' | 'skip'): void {
   if (!roomId) return;
   emitSocket('decision', { roomId, decision });
+}
+
+/** Ask for five more minutes. The server answers both people with 'chat_extended'. */
+export function extendChat(roomId: string): boolean {
+  if (!roomId) return false;
+  return emitSocket('extend_chat', { roomId });
 }
 
 export function sendGift(roomId: string, amount: number): boolean {

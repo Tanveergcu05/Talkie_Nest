@@ -23,12 +23,15 @@ export async function connectRedis(): Promise<void> {
 
 export const KEYS = {
   matchQueue: 'match:queue:all',
-  onlineUsers: 'online:users',
+  /** Sorted set: user id -> time (ms) until which the user counts as online. */
+  presence: 'presence:online',
   room: (roomId: string) => `room:${roomId}`,
   cooldown: (a: string, b: string) => {
     const [x, y] = [a, b].sort();
     return `cooldown:${x}:${y}`;
   },
-  userSocket: (userId: string) => `socket:${userId}`,
+  /** Sorted set: socket id -> time (ms) until which that connection counts as open. */
+  connections: (userId: string) => `presence:sockets:${userId}`,
+  busy: (userId: string) => `user:busy:${userId}`,
   queueWait: (userId: string) => `queue:wait:${userId}`,
 };

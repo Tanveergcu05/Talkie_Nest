@@ -28,7 +28,7 @@ import {
 import {
   joinRoom, sendSocketMessage, sendDecision, deleteSocketMessage,
   onSocket, offSocket, reportUser, blockUser, unblockUser, fetchBlockStatus,
-  connectSocket, sendGift, emitSocket, emitTyping, markMessagesSeen,
+  connectSocket, extendChat, sendGift, emitSocket, emitTyping, markMessagesSeen,
   isSocketConnected,
 } from '../services/socketService';
 import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
@@ -72,10 +72,6 @@ const SKIP_UNDO_MS = 3000;
 const MAX_EXTENSIONS = 2;
 const PHOTO_COST = 50;
 const EXTENSION_NOTICE = '⏱ +5 minutes added. Keep chatting!';
-
-function isExtensionNoticeText(text?: string): boolean {
-  return !!text && text.includes('+5 minutes added');
-}
 
 interface Props {
   userProfile: UserProfile;
@@ -185,8 +181,6 @@ export default function ChatScreen({
   const isTypingRef = useRef(false);
   const timerEndedRef = useRef(false);
   const sessionEndHandledRef = useRef(false);
-  const extensionCountRef = useRef(0);
-  const inExtensionRef = useRef(false);
   const ackTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const ACK_TIMEOUT_MS = 12_000;
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
@@ -230,10 +224,8 @@ export default function ChatScreen({
   useChatScreenshotAlert(onScreenshotAlert);
 
   useEffect(() => {
-    extensionCountRef.current = extensionCount;
-    inExtensionRef.current = extensionCount > 0 || secondsLeft > CHAT_SECONDS;
     if (secondsLeft > CHAT_SECONDS) setTimerTotal(EXTENSION_SECONDS);
-  }, [extensionCount, secondsLeft]);
+  }, [secondsLeft]);
 
   const keyboardOpen = keyboardHeight > 0;
   const displayName = matchedFriend.name || matchedFriend.displayId || userProfile.fullName;
@@ -330,6 +322,17 @@ export default function ChatScreen({
     }
     showDialog('Chat ended', reason, 'info', onSkip);
   }, [onSkip, showDialog, discardEphemeralSession]);
+
+  const addExtensionNotice = useCallback(() => {
+    const now = new Date();
+    setMessages((prev) => [...prev, {
+      id: `msg-sys-ext-${now.getTime()}`,
+      sender: 'system',
+      text: EXTENSION_NOTICE,
+      timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAt: now.toISOString(),
+    }]);
+  }, []);
 
   const handleExit = useCallback(async () => {
     if (isSafeZoneRef.current) await persistSession();
@@ -463,39 +466,27 @@ export default function ChatScreen({
     onSocket('connect', rejoin);
     onSocket('disconnect', onDisconnectSoft);
 
-    const onTimer = (data: { secondsLeft: number }) => {
-      if (isSafeZoneRef.current) return;
-      const secs = Math.max(0, data.secondsLeft);
-      // Local +5min extensions are client-only (no server extend API).
-      // Don't let base-window ticks shrink an active extension, but still
-      // adopt a higher server value if the room was re-synced.
-      if (inExtensionRef.current || extensionCountRef.current > 0) {
-        setSecondsLeft((prev) => (secs > prev ? secs : prev));
-        return;
-      }
-      const capped = Math.min(CHAT_SECONDS, secs);
-      setSecondsLeft((prev) => (prev > CHAT_SECONDS ? prev : Math.min(prev, capped)));
+    /** This phone can be in several chat rooms at once; only this chat's events count here. */
+    const isOtherRoom = (data?: { roomId?: string }) => !!data?.roomId && data.roomId !== roomId;
+
+    const onTimer = (data: { roomId?: string; secondsLeft: number; extensionCount?: number }) => {
+      if (isOtherRoom(data) || isSafeZoneRef.current) return;
+      if (typeof data.extensionCount === 'number') setExtensionCount(data.extensionCount);
+      setSecondsLeft(Math.max(0, data.secondsLeft));
+    };
+    const onExtended = (data: { roomId?: string; secondsLeft: number; extensionCount: number }) => {
+      if (isOtherRoom(data)) return;
+      timerEndedRef.current = false;
+      setShowExtensionPrompt(false);
+      setExtensionCount(data.extensionCount);
+      setSecondsLeft(data.secondsLeft);
+      addExtensionNotice();
     };
     const onNewMsg = (msg: ChatMessage & { roomId?: string }) => {
       // Ignore messages belonging to another room (handled as inbox unread in App)
       if (msg.roomId && roomId && msg.roomId !== roomId) return;
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
-        // Peer extension ping — show as system notice + adopt local +5 (no server extend API)
-        if (isExtensionNoticeText(msg.text)) {
-          timerEndedRef.current = false;
-          setShowExtensionPrompt(false);
-          setSecondsLeft((s) => Math.max(s, EXTENSION_SECONDS));
-          if (prev.some((m) => m.sender === 'system' && isExtensionNoticeText(m.text))) {
-            return prev;
-          }
-          return [...prev, {
-            ...msg,
-            sender: 'system' as const,
-            text: EXTENSION_NOTICE,
-            createdAt: msg.createdAt || new Date().toISOString(),
-          }];
-        }
         return [...prev, msg];
       });
       // Chat is open, so the incoming message is seen immediately
@@ -503,8 +494,8 @@ export default function ChatScreen({
         markMessagesSeen(roomId, [msg.id]);
       }
     };
-    const onHistory = (data: { messages: ChatMessage[] }) => {
-      if (!data.messages?.length) return;
+    const onHistory = (data: { roomId?: string; messages: ChatMessage[] }) => {
+      if (isOtherRoom(data) || !data.messages?.length) return;
       setMessages((prev) => {
         const map = new Map<string, ChatMessage>();
         for (const m of prev) {
@@ -544,12 +535,15 @@ export default function ChatScreen({
       if (!data.messageId || data.scope !== 'everyone') return;
       setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
     };
-    const onTyping = (data: { active: boolean }) => {
+    const onTyping = (data: { roomId?: string; active: boolean }) => {
+      if (isOtherRoom(data)) return;
       // AI replies block the input while "thinking"; a real peer typing must not
       if (isAiChat) setIsEncrypting(data.active);
       else setPeerTyping(data.active);
     };
-    const onLocked = (data: { text: string }) => {
+    const onLocked = (data: { roomId?: string; text: string }) => {
+      if (isOtherRoom(data)) return;
+      setShowExtensionPrompt(false);
       isSafeZoneRef.current = true;
       setIsSafeZone(true);
       setContinueState('idle');
@@ -568,7 +562,8 @@ export default function ChatScreen({
       }
       setTimeout(() => { void persistSession(); }, 0);
     };
-    const onPeerContinue = (data: { message?: string }) => {
+    const onPeerContinue = (data: { roomId?: string; message?: string }) => {
+      if (isOtherRoom(data)) return;
       const text = data.message || 'Would you like to continue chat?';
       setContinueState('peer_asked');
       setMessages((prev) => {
@@ -580,8 +575,12 @@ export default function ChatScreen({
         }];
       });
     };
-    const onContinueWaiting = () => setContinueState('waiting_peer');
-    const onWiped = () => {
+    const onContinueWaiting = (data?: { roomId?: string }) => {
+      if (!isOtherRoom(data)) setContinueState('waiting_peer');
+    };
+    const onWiped = (data?: { roomId?: string }) => {
+      if (isOtherRoom(data)) return;
+      setShowExtensionPrompt(false);
       endChatSession('This conversation has ended.');
     };
     const onGiftSent = (data: { balance: number }) => setCoinBalance(data.balance);
@@ -610,8 +609,6 @@ export default function ChatScreen({
         clearAckTimeout(tempId);
         inFlightSendIdsRef.current.delete(tempId);
       }
-      // Extension pings are already shown as a local system notice — don't add a user bubble
-      if (isExtensionNoticeText(msg.text)) return;
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) {
           return prev.filter((m) => !(tempId && (m.id === tempId || m.clientTempId === tempId) && m.id !== msg.id));
@@ -648,13 +645,17 @@ export default function ChatScreen({
           : m
       )));
     };
-    const onRoomUnavailable = () => {
+    const onRoomUnavailable = (data?: { roomId?: string }) => {
+      if (isOtherRoom(data)) return;
+      setShowExtensionPrompt(false);
       endChatSession('This session ended. Start a new search to connect again.');
     };
     const onChatBlockStatus = (data: {
+      roomId?: string;
       blockedEitherWay?: boolean;
       blockedByMe?: boolean;
     }) => {
+      if (isOtherRoom(data)) return;
       if (typeof data.blockedByMe === 'boolean') setBlockedByMe(data.blockedByMe);
       if (typeof data.blockedEitherWay === 'boolean') {
         setMessagingBlocked(data.blockedEitherWay);
@@ -669,6 +670,7 @@ export default function ChatScreen({
     };
 
     onSocket('timer_tick', onTimer as (...args: unknown[]) => void);
+    onSocket('chat_extended', onExtended as (...args: unknown[]) => void);
     onSocket('new_message', onNewMsg as (...args: unknown[]) => void);
     onSocket('chat_history', onHistory as (...args: unknown[]) => void);
     onSocket('typing', onTyping as (...args: unknown[]) => void);
@@ -692,6 +694,7 @@ export default function ChatScreen({
       offSocket('connect', rejoin);
       offSocket('disconnect', onDisconnectSoft);
       offSocket('timer_tick', onTimer as (...args: unknown[]) => void);
+      offSocket('chat_extended', onExtended as (...args: unknown[]) => void);
       offSocket('new_message', onNewMsg as (...args: unknown[]) => void);
       offSocket('chat_history', onHistory as (...args: unknown[]) => void);
       offSocket('typing', onTyping as (...args: unknown[]) => void);
@@ -710,7 +713,7 @@ export default function ChatScreen({
       offSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
       offSocket('chat_block_status', onChatBlockStatus as (...args: unknown[]) => void);
     };
-  }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession, clearAckTimeout, scheduleAckTimeout]);
+  }, [roomId, onSkip, isResumedSession, isAiChat, matchedFriend.id, persistSession, endChatSession, clearAckTimeout, scheduleAckTimeout, addExtensionNotice]);
 
   useEffect(() => {
     if (messages.length === 0 || !isSafeZone) return;
@@ -911,19 +914,15 @@ export default function ChatScreen({
   const handleExtensionYes = () => {
     setShowExtensionPrompt(false);
     timerEndedRef.current = false;
+    if (roomId) {
+      // The server adds the time for both people and answers with 'chat_extended'.
+      // If this does not get through, the prompt comes back a second later.
+      extendChat(roomId);
+      return;
+    }
     setExtensionCount((c) => c + 1);
     setSecondsLeft(EXTENSION_SECONDS);
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setMessages((prev) => [...prev, {
-      id: `msg-sys-ext-${Date.now()}`, sender: 'system',
-      text: EXTENSION_NOTICE,
-      timestamp: timeStr,
-      createdAt: new Date().toISOString(),
-    }]);
-    // No server extend API — surface a peer-visible message so the other side knows.
-    if (roomId && !isAiChat) {
-      sendSocketMessage(roomId, EXTENSION_NOTICE);
-    }
+    addExtensionNotice();
   };
 
   const pickMedia = useCallback(async () => {

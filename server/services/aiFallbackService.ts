@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env.js';
 import { logger } from '../logging/logger.js';
 import type { PersonaStyle } from '../data/personas.js';
+import { AI_DISCLOSURES, asksIfHuman } from '../utils/aiHonesty.js';
 
 export type AiReplyPersona = {
   name?: string;
@@ -252,6 +253,9 @@ export async function generateAiReply(
   };
   const recentBot = recentBotTexts(messages);
 
+  // Never pretend to be a person when somebody asks.
+  if (asksIfHuman(lastText)) return pickFresh(AI_DISCLOSURES, recentBot);
+
   // Personas + sim is the free default. Gemini only if a key is configured.
   const client = getGeminiClient();
   if (!client) {
@@ -262,15 +266,15 @@ export async function generateAiReply(
   try {
     const female = isFemale(personaCtx.gender);
     const systemInstruction = [
-      `You are ${name}, a real young adult chatting one-to-one on TalkieNest.`,
-      `You are NOT an AI, assistant, bot, or chatbot — never hint that you are artificial.`,
-      `You are ${female ? 'a girl' : 'a boy'}. Vibe: ${styleFlavor(personaCtx.style, female)}.`,
+      `You are ${name}, an AI chat partner on TalkieNest. The app already tells the user you are not a real person.`,
+      `If they ask whether you are real, say honestly that you are an AI. Never claim to be human or offer to meet or call.`,
+      `Your persona is ${female ? 'female' : 'male'}. Vibe: ${styleFlavor(personaCtx.style, female)}.`,
       `Interests: ${tags.join(', ')}.${personaCtx.cityHint ? ` Around ${personaCtx.cityHint}.` : ''}`,
       `Reply ONLY to the latest user message, using prior chat for context.`,
       `Style: casual bilingual Roman Urdu + English mix like WhatsApp friends.`,
       `Keep replies short (1–2 sentences, under 35 words). Ask a light follow-up sometimes.`,
       `Never repeat the same reply wording you already used in this chat.`,
-      `No markdown, no lists, no "As an AI", no TalkieNest system talk, no TN- IDs.`,
+      `No markdown, no lists, no TalkieNest system talk, no TN- IDs.`,
       `React specifically to what they said — do not give generic filler.`,
     ].join(' ');
 
@@ -289,7 +293,7 @@ export async function generateAiReply(
     });
 
     const text = response.text?.trim() || '';
-    if (!text || /as an ai|i'm an ai|language model|artificial/i.test(text)) {
+    if (!text) {
       return simulatedReply(lastText, personaCtx, recentBot);
     }
     if (recentBot.some((r) => r.trim().toLowerCase() === text.toLowerCase())) {

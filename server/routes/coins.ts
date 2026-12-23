@@ -76,14 +76,14 @@ async function handleSendMedia(req: Request, res: Response) {
   const io = getIo();
   if (io) {
     if (peerId) {
-      const peerSid = await matchService.getSocketId(peerId);
-      if (peerSid) {
+      const peerRoom = matchService.userRoom(peerId);
+      if (await matchService.isUserConnected(peerId)) {
         const forPeer = { ...payload, sender: 'matched' as const };
-        io.to(peerSid).emit('new_message', forPeer);
+        io.to(peerRoom).emit('new_message', forPeer);
         const preview = kind === 'video' ? '🎬 Video' : kind === 'audio' ? '🎤 Voice message' : '📷 Photo';
         const { getUserRowById } = await import('../services/authService.js');
         const sender = await getUserRowById(req.user!.id);
-        io.to(peerSid).emit('inbox_message', {
+        io.to(peerRoom).emit('inbox_message', {
           roomId: chat.room_id,
           chatId: chat.id,
           fromUserId: req.user!.id,

@@ -146,7 +146,7 @@ export async function createAppServer() {
     res.status(404).json({ error: 'Not found' });
   });
 
-  setupSockets(io);
+  setupSockets(io, httpServer);
 
   // Local-only: share Wi-Fi testing APK to phones on the same LAN
   if (env.nodeEnv !== 'production') {
@@ -214,7 +214,7 @@ p{line-height:1.5;color:#4b5563}
 
 export async function startServer() {
 
-  const { httpServer } = await createAppServer();
+  const { httpServer, io } = await createAppServer();
 
 
 
@@ -222,9 +222,11 @@ export async function startServer() {
 
     logger.info({ signal }, 'Shutdown signal received');
 
-    void disconnectSocketRedisAdapter().finally(() => {
-      httpServer.close(() => process.exit(0));
-    });
+    // Apps reconnect to the next server by themselves; users who don't are offline within a minute.
+    void io.close()
+      .then(() => new Promise((r) => setTimeout(r, 500)))
+      .then(() => disconnectSocketRedisAdapter())
+      .finally(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000);
 
   };

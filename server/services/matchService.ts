@@ -4,8 +4,11 @@ import { getRedis, KEYS } from '../redis/client.js';
 import { env } from '../config/env.js';
 import { generateAiPeer, generateRoomId } from '../utils/ids.js';
 import { getUserRowById } from './authService.js';
+import { clearPresence, setUserFree } from './presenceService.js';
 import { isBlockedEitherWay } from './chatService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+
+export * from './presenceService.js';
 
 export interface PeerProfile {
   id: string;
@@ -95,13 +98,6 @@ async function createChat(
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [roomId, userAId, userBId, mode, expiresAt.toISOString()],
   );
-  const redis = getRedis();
-  await redis.set(
-    KEYS.room(roomId),
-    JSON.stringify({ chatId: result.rows[0].id, userAId, userBId, mode, expiresAt: expiresAt.toISOString(), locked: false }),
-    'EX',
-    env.matchWindowSeconds + 120,
-  );
   return { roomId, chatId: result.rows[0].id, expiresAt };
 }
 
@@ -189,33 +185,13 @@ async function pairWithWaitingUser(userId: string): Promise<MatchResult | null> 
   return null;
 }
 
-export async function joinQueue(userId: string, socketId: string): Promise<MatchResult | null> {
-  if (useMemoryStore) {
-    const result = memoryStore.joinQueue(userId, socketId);
-    return result as MatchResult | null;
-  }
-  const redis = getRedis();
-  await redis.del(`user:busy:${userId}`);
-  await redis.sadd(KEYS.onlineUsers, userId);
-  if (socketId && socketId !== 'http-poll') {
-    await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
-  }
-
-  const matched = await withMatchLock(() => pairWithWaitingUser(userId));
-  if (matched) return matched;
-
-  // Alone past timeout → silent AI partner (prefer real whenever another searcher is waiting)
-  if (env.aiFallbackEnabled) {
-    const waitRaw = await redis.get(KEYS.queueWait(userId));
-    const waitedMs = waitRaw ? Date.now() - parseInt(waitRaw, 10) : 0;
-    const queueLen = await redis.llen(KEYS.matchQueue);
-    if (waitedMs >= env.matchQueueTimeoutSeconds * 1000 && queueLen <= 1) {
-      await leaveQueue(userId);
-      return tryAiFallback(userId);
-    }
-  }
-
-  return null;
+/**
+ * Look for a real person. Never connects an AI partner: the user asks for that with tryAiFallback().
+ */
+export async function joinQueue(userId: string): Promise<MatchResult | null> {
+  if (useMemoryStore) return memoryStore.joinQueue(userId) as MatchResult | null;
+  await setUserFree(userId);
+  return withMatchLock(() => pairWithWaitingUser(userId));
 }
 
 /** True if another real searcher is waiting (bot must not steal a real match). */
@@ -242,7 +218,7 @@ export async function tryAiFallback(userId: string): Promise<MatchResult | null>
 
   // Only connect a bot when no other real user is in the queue
   if (await hasOtherRealWaiters(userId)) {
-    const real = await joinQueue(userId, 'http-poll');
+    const real = await joinQueue(userId);
     if (real && real.mode === 'p2p') return real;
     return null;
   }
@@ -307,129 +283,18 @@ export async function leaveQueue(userId: string): Promise<void> {
   }
 }
 
-export async function getOnlineCount(): Promise<number> {
-  if (useMemoryStore) return memoryStore.getOnlineCount();
-  const redis = getRedis();
-  return redis.scard(KEYS.onlineUsers);
-}
-
-export async function getOnlineUserIds(): Promise<string[]> {
-  if (useMemoryStore) return memoryStore.getOnlineUserIds();
-  const redis = getRedis();
-  return redis.smembers(KEYS.onlineUsers);
-}
-
-export async function getFreeUserIds(): Promise<string[]> {
-  if (useMemoryStore) return memoryStore.getFreeUserIds();
-  const redis = getRedis();
-  const online = await redis.smembers(KEYS.onlineUsers);
-  const free: string[] = [];
-  for (const id of online) {
-    const busy = await redis.get(`user:busy:${id}`);
-    if (!busy) free.push(id);
-  }
-  return free;
-}
-
-export async function setUserOnline(userId: string, socketId: string): Promise<void> {
-  if (useMemoryStore) {
-    memoryStore.setOnline(userId, socketId);
-    return;
-  }
-  const redis = getRedis();
-  await redis.sadd(KEYS.onlineUsers, userId);
-  if (socketId && socketId !== 'http-poll') {
-    await redis.set(KEYS.userSocket(userId), socketId, 'EX', 3600);
-  }
-}
-
 export async function setUserBusy(userId: string): Promise<void> {
   if (useMemoryStore) {
     memoryStore.setBusy(userId);
     return;
   }
-  const redis = getRedis();
-  await redis.set(`user:busy:${userId}`, '1', 'EX', 600);
+  await getRedis().set(KEYS.busy(userId), '1', 'EX', 600);
   await leaveQueue(userId);
-}
-
-export async function setUserFree(userId: string): Promise<void> {
-  if (useMemoryStore) {
-    memoryStore.setFree(userId);
-    return;
-  }
-  const redis = getRedis();
-  await redis.del(`user:busy:${userId}`);
-  await redis.sadd(KEYS.onlineUsers, userId);
-}
-
-export async function isUserBusy(userId: string): Promise<boolean> {
-  if (useMemoryStore) return memoryStore.isBusy(userId);
-  const redis = getRedis();
-  return (await redis.get(`user:busy:${userId}`)) !== null;
 }
 
 export async function setUserOffline(userId: string): Promise<void> {
-  if (useMemoryStore) { memoryStore.setOffline(userId); return; }
-  const redis = getRedis();
-  await redis.srem(KEYS.onlineUsers, userId);
-  await redis.del(KEYS.userSocket(userId));
-  await redis.del(`user:busy:${userId}`);
-  await leaveQueue(userId);
-}
-
-export async function getSocketId(userId: string): Promise<string | null> {
-  if (useMemoryStore) return memoryStore.getSocketId(userId);
-  const redis = getRedis();
-  return redis.get(KEYS.userSocket(userId));
-}
-
-export async function isUserOnline(userId: string): Promise<boolean> {
-  if (useMemoryStore) return memoryStore.isUserOnline(userId);
-  const redis = getRedis();
-  return (await redis.sismember(KEYS.onlineUsers, userId)) === 1;
-}
-
-/** Max ids accepted by the batch presence endpoint in one request. */
-export const PRESENCE_BATCH_MAX = 100;
-const PRESENCE_ID_MAX_LEN = 64;
-
-/**
- * Validate + dedupe ids for batch presence. Returns null when the body is not
- * an array or has more than PRESENCE_BATCH_MAX ids; drops blank / non-string /
- * oversized entries so one bad id never fails the whole request.
- */
-export function normalizePresenceIds(raw: unknown): string[] | null {
-  if (!Array.isArray(raw)) return null;
-  if (raw.length > PRESENCE_BATCH_MAX) return null;
-  const seen = new Set<string>();
-  for (const v of raw) {
-    if (typeof v !== 'string') continue;
-    const id = v.trim();
-    if (!id || id.length > PRESENCE_ID_MAX_LEN) continue;
-    seen.add(id);
-  }
-  return [...seen];
-}
-
-/** Online map for many users in one round trip (one Redis pipeline). */
-export async function getOnlineMap(userIds: string[]): Promise<Record<string, boolean>> {
-  const out: Record<string, boolean> = {};
-  if (userIds.length === 0) return out;
-  if (useMemoryStore) {
-    for (const id of userIds) out[id] = memoryStore.isUserOnline(id);
-    return out;
-  }
-  // Pipelined SISMEMBER works on every Redis version (SMISMEMBER needs 6.2+).
-  const pipe = getRedis().pipeline();
-  for (const id of userIds) pipe.sismember(KEYS.onlineUsers, id);
-  const results = (await pipe.exec()) ?? [];
-  userIds.forEach((id, i) => {
-    const entry = results[i];
-    if (!entry || entry[0]) throw entry?.[0] ?? new Error('Presence lookup failed');
-    out[id] = entry[1] === 1;
-  });
-  return out;
+  await clearPresence(userId);
+  if (!useMemoryStore) await leaveQueue(userId);
 }
 
 export async function findLockedRoomWithPeer(
@@ -458,13 +323,6 @@ async function createLockedChat(
     `INSERT INTO chats (room_id, user_a_id, user_b_id, mode, is_locked, expires_at, user_a_agreed, user_b_agreed)
      VALUES ($1, $2, $3, 'p2p', true, NULL, true, true) RETURNING id`,
     [roomId, userAId, userBId],
-  );
-  const redis = getRedis();
-  await redis.set(
-    KEYS.room(roomId),
-    JSON.stringify({ chatId: result.rows[0].id, userAId, userBId, mode: 'p2p', locked: true }),
-    'EX',
-    86400 * 7,
   );
   return { roomId, chatId: result.rows[0].id };
 }
