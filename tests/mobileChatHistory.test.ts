@@ -73,6 +73,15 @@ describe('saved chats on the phone', () => {
     expect((await history.getChatHistory())[0].messages.map((m) => m.id)).toEqual(['1', '2']);
   });
 
+  it('a notice keeps its place when newer messages are saved', async () => {
+    const { systemNotice } = await import('../mobile/src/utils/chatConstants');
+    const notice = systemNotice('Would you like to continue chat?');
+    const later = { ...message('photo'), createdAt: new Date(Date.now() + 60_000).toISOString() };
+    await history.saveChatSession(session('a', [message('1'), notice as never]));
+    await history.saveChatSession(session('a', [later]));
+    expect((await history.getChatHistory())[0].messages.map((m) => m.id)).toEqual(['1', notice.id, 'photo']);
+  });
+
   it('keeps the newest 500 messages of a chat', async () => {
     await history.saveChatSession(session('a', Array.from({ length: 600 }, (_, i) => message(`m${i}`, 't', i))));
     const { messages } = (await history.getChatHistory())[0];

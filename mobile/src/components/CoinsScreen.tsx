@@ -145,7 +145,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
     if (!status.canPurchase && !__DEV__) {
       showDialog(
         'Purchases not ready',
-        `${STORE_NAME} coin packs are not connected yet. Products coins_500, coins_1200, and coins_3000 must be live in the store console. Other payment methods will be added later.`,
+        'Coin packs are not available right now. Please try again later.',
         'info',
       );
       return;
@@ -409,7 +409,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
 
         <Text style={styles.sectionTitle}>Buy Coins</Text>
         <Text style={styles.payNote}>
-          Paid with {STORE_NAME}. Other payment methods will be added later.
+          Paid securely with {STORE_NAME}.
         </Text>
 
         {iapChecked && !iapStatus.productsReady && !__DEV__ && (

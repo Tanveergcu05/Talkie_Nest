@@ -51,6 +51,18 @@ export function compareChatMessagesByTime(
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/** A notice from the app inside a chat. It carries its time, so it keeps its place when the chat is reopened. */
+export function systemNotice(text: string): import('../types').ChatMessage {
+  const now = new Date();
+  return {
+    id: `msg-sys-${now.getTime()}`,
+    sender: 'system',
+    text,
+    timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    createdAt: now.toISOString(),
+  };
+}
+
 const SAFE_ZONE_MARKERS = ['safe zone', 'agreed to keep chatting', 'timer paused'];
 
 export function isSafeZoneNotice(text: string): boolean {

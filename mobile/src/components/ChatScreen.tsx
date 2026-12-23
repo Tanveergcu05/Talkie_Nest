@@ -51,6 +51,7 @@ import {
   isSafeZoneNotice,
   looksLikePhoneNumber,
   stripSafeZoneNotices,
+  systemNotice,
 } from '../utils/chatConstants';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 
@@ -302,12 +303,7 @@ export default function ChatScreen({
     setPendingSkip(false);
     void discardEphemeralSession();
     if (autoLeave) {
-      setMessages((prev) => [...prev, {
-        id: `msg-sys-end-${Date.now()}`,
-        sender: 'system',
-        text: reason,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      }]);
+      setMessages((prev) => [...prev, systemNotice(reason)]);
       setTimeout(() => onSkip(), 2200);
       return;
     }
@@ -315,14 +311,7 @@ export default function ChatScreen({
   }, [onSkip, showDialog, discardEphemeralSession]);
 
   const addExtensionNotice = useCallback(() => {
-    const now = new Date();
-    setMessages((prev) => [...prev, {
-      id: `msg-sys-ext-${now.getTime()}`,
-      sender: 'system',
-      text: EXTENSION_NOTICE,
-      timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      createdAt: now.toISOString(),
-    }]);
+    setMessages((prev) => [...prev, systemNotice(EXTENSION_NOTICE)]);
   }, []);
 
   const handleExit = useCallback(async () => {
@@ -545,10 +534,7 @@ export default function ChatScreen({
       if (!isResumedSession) {
         setMessages((prev) => {
           if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
-          return [...prev, {
-            id: `msg-sys-${Date.now()}`, sender: 'system', text: data.text,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          }];
+          return [...prev, systemNotice(data.text)];
         });
       }
       setTimeout(() => { void persistSession(); }, 0);
@@ -560,10 +546,7 @@ export default function ChatScreen({
       setMessages((prev) => {
         const last = prev[prev.length - 1];
         if (last?.sender === 'system' && last.text === text) return prev;
-        return [...prev, {
-          id: `msg-sys-${Date.now()}`, sender: 'system', text,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        }];
+        return [...prev, systemNotice(text)];
       });
     };
     const onContinueWaiting = (data?: { roomId?: string }) => {
@@ -1202,11 +1185,7 @@ export default function ChatScreen({
     setIsSafeZone(true);
     setMessages((prev) => {
       if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
-      return [...prev, {
-        id: `msg-sys-${Date.now()}`, sender: 'system',
-        text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      }];
+      return [...prev, systemNotice('🔒 Safe Zone — you both agreed to keep chatting. Timer paused.')];
     });
     void persistSession();
   };
