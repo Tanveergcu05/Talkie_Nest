@@ -34,6 +34,7 @@ export interface MemUser {
   verification_status?: string | null;
   verification_phone?: string | null;
   verification_phone_verified_at?: string | null;
+  token_version?: number;
   verification_id_card?: string | null;
   verification_id_card_back?: string | null;
   verification_selfie?: string | null;
@@ -1114,9 +1115,7 @@ export const memoryStore = {
     if (!u) return false;
     u.is_verified = verified;
     u.verification_status = verified ? 'approved' : null;
-    if (verified && u.verification_selfie) {
-      u.avatar_uri = u.avatar_uri || u.verification_selfie;
-    }
+    memoryStore.clearVerificationDocs(u);
     return true;
   },
 
@@ -1125,7 +1124,27 @@ export const memoryStore = {
     if (!u) return false;
     u.is_verified = false;
     u.verification_status = 'rejected';
+    memoryStore.clearVerificationDocs(u);
     return true;
+  },
+
+  clearVerificationDocs(u: MemUser) {
+    u.verification_id_card = null;
+    u.verification_id_card_back = null;
+    u.verification_selfie = null;
+  },
+
+  findByVerifiedPhone(phone: string) {
+    return [...users.values()].filter((u) => u.verification_phone_verified_at && u.verification_phone === phone);
+  },
+
+  setPassword(userId: string, passwordHash: string) {
+    const u = users.get(userId);
+    if (!u) return null;
+    u.password_hash = passwordHash;
+    u.push_token = null;
+    u.token_version = (u.token_version ?? 0) + 1;
+    return u;
   },
 
   adminAdjustCoins(userId: string, amount: number, description: string) {

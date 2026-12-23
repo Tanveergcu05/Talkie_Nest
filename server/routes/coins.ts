@@ -5,6 +5,8 @@ import { env } from '../config/env.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { validateCoinLoadAmount } from '../utils/validation.js';
 import { validateMediaRef } from '../utils/mediaValidation.js';
+import { verifyAdCallback } from '../services/adVerification.js';
+import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from '../services/photoModeration.js';
 import * as coinService from '../services/coinService.js';
 import * as chatService from '../services/chatService.js';
 import * as matchService from '../services/matchService.js';
@@ -12,6 +14,20 @@ import { getIo } from '../sockets/io.js';
 
 const MEDIA_COST = 50;
 const router = Router();
+
+/** Google calls this after someone watched a rewarded ad to the end. */
+router.get('/ad-callback', async (req, res) => {
+  try {
+    const ad = await verifyAdCallback(req.originalUrl.split('?').slice(1).join('?'));
+    if (!ad) return res.status(403).json({ error: 'Invalid signature' });
+    if (ad.userId) await coinService.payConfirmedAd(ad.transactionId, ad.userId);
+    res.json({ ok: true });
+  } catch (err) {
+    // Google tries again after an error.
+    req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Ad callback failed');
+    res.status(500).json({ error: 'Try again' });
+  }
+});
 
 router.use(coinsRateLimiter);
 
@@ -47,6 +63,10 @@ async function handleSendMedia(req: Request, res: Response) {
   const peerId = chatService.peerIdFromChat(chat, req.user!.id);
   if (peerId && await chatService.isBlockedEitherWay(req.user!.id, peerId)) {
     return res.status(403).json({ error: 'You cannot message this user' });
+  }
+
+  if (kind === 'image' && !await isPhotoAllowed(ref)) {
+    return res.status(400).json({ error: PHOTO_REFUSED_MESSAGE });
   }
 
   const { ok, balance } = await coinService.deductCoins(req.user!.id, MEDIA_COST, spendLabel);
@@ -138,8 +158,15 @@ router.post('/daily-reward', authMiddleware, async (req, res) => {
   res.json(result);
 });
 
-/** Client calls this only after a rewarded ad earns (AdMob EARNED_REWARD). Rate-limited server-side. */
+router.get('/ad-reward', authMiddleware, async (req, res) => {
+  res.json(await coinService.getAdRewardStatus(req.user!.id));
+});
+
+/** Test servers only: the live server pays when Google confirms the ad (/ad-callback). */
 router.post('/ad-reward', authMiddleware, async (req, res) => {
+  if (env.nodeEnv === 'production') {
+    return res.status(403).json({ error: 'Please update the app to earn coins from ads.' });
+  }
   const result = await coinService.claimAdReward(req.user!.id);
   if (!result.ok) {
     return res.status(400).json({

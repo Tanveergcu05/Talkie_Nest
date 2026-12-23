@@ -64,13 +64,21 @@ export interface AdminUserCoinOverview {
 
 export interface AdminReport {
   id: string;
-  reporterId: string;
+  /** Null when the server filed the report itself, or the reporter is gone. */
+  reporterId: string | null;
   reporterDisplayId: string | null;
-  reportedUserId: string;
+  reportedUserId: string | null;
   reportedDisplayId: string | null;
   chatId?: string | null;
   reason: string | null;
   createdAt: string;
+}
+
+export interface AdminReportEvidence {
+  sender: 'reporter' | 'reported';
+  type: string;
+  body: string;
+  sentAt: string;
 }
 
 export interface AdminUserChat {

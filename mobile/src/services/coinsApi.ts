@@ -102,6 +102,19 @@ export async function claimDailyReward(): Promise<{
   });
 }
 
+export interface AdRewardStatus {
+  available: boolean;
+  error?: string;
+  remainingToday?: number;
+  /** 'google': coins arrive by themselves after Google tells the server. 'app': test servers. */
+  confirmedBy: 'google' | 'app';
+  reward: number;
+}
+
+export async function getAdRewardStatus(): Promise<AdRewardStatus> {
+  return apiFetch<AdRewardStatus>('/api/coins/ad-reward');
+}
+
 export async function claimAdReward(): Promise<{
   balance: number;
   reward: number;

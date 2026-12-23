@@ -1,6 +1,9 @@
 import { randomUUID } from 'crypto';
 import { query, withTransaction } from '../db/pool.js';
 import { applyCoinChange } from './coinService.js';
+import { open } from '../utils/secretBox.js';
+import type { ReportEvidence } from './chatService.js';
+import { getVerificationPictures } from './verificationService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import * as matchService from './matchService.js';
 import { sendPushToUser } from './pushService.js';
@@ -365,6 +368,33 @@ export async function listReports(): Promise<AdminReport[]> {
   }));
 }
 
+/** What the server kept of the chat when the report was made. Null: nothing was kept. */
+export async function getReportEvidence(reportId: string): Promise<ReportEvidence[] | null> {
+  if (useMemoryStore) return null;
+  const result = await query<{ evidence: string | null; reported_user_id: string | null }>(
+    'SELECT evidence, reported_user_id FROM reports WHERE id = $1',
+    [reportId],
+  );
+  const row = result.rows[0];
+  const json = row?.evidence && row.reported_user_id ? open(row.evidence, row.reported_user_id) : null;
+  if (!json) return null;
+  logAdminAction('view_report_evidence', row.reported_user_id, null);
+  return JSON.parse(json) as ReportEvidence[];
+}
+
+/** Takes down a profile photo that breaks the rules. */
+export async function removeProfilePhoto(userId: string): Promise<boolean> {
+  if (useMemoryStore) {
+    if (!memoryStore.getUser(userId)) return false;
+    memoryStore.updateUserProfile(userId, { avatarUri: null });
+  } else {
+    const result = await query('UPDATE users SET avatar_uri = NULL WHERE id = $1 RETURNING id', [userId]);
+    if (!result.rows[0]) return false;
+  }
+  logAdminAction('remove_photo', userId, null);
+  return true;
+}
+
 export async function dismissReport(reportId: string): Promise<boolean> {
   if (useMemoryStore) return memoryStore.adminDismissReport(reportId);
   const result = await query('DELETE FROM reports WHERE id = $1 RETURNING id', [reportId]);
@@ -611,7 +641,9 @@ export async function setUserVerified(userId: string, verified: boolean): Promis
     `UPDATE users
      SET is_verified = $2,
          verification_status = CASE WHEN $2 THEN 'approved' ELSE NULL END,
-         avatar_uri = CASE WHEN $2 THEN COALESCE(avatar_uri, verification_selfie) ELSE avatar_uri END
+         verification_id_card = NULL,
+         verification_id_card_back = NULL,
+         verification_selfie = NULL
      WHERE id = $1
      RETURNING user_id`,
     [userId, verified],
@@ -634,7 +666,11 @@ export async function rejectVerification(userId: string): Promise<boolean> {
   }
   const result = await query<{ user_id: string }>(
     `UPDATE users
-     SET is_verified = FALSE, verification_status = 'rejected'
+     SET is_verified = FALSE,
+         verification_status = 'rejected',
+         verification_id_card = NULL,
+         verification_id_card_back = NULL,
+         verification_selfie = NULL
      WHERE id = $1
      RETURNING user_id`,
     [userId],
@@ -653,33 +689,22 @@ export interface VerificationDocs {
 }
 
 export async function getVerificationDocs(userId: string): Promise<VerificationDocs | null> {
-  if (useMemoryStore) {
-    const u = memoryStore.getUser(userId);
-    if (!u) return null;
-    return {
-      phone: u.verification_phone ?? null,
-      idCardDataUrl: u.verification_id_card ?? null,
-      idCardBackDataUrl: u.verification_id_card_back ?? null,
-      selfieDataUrl: u.verification_selfie ?? null,
-    };
+  const pictures = await getVerificationPictures(userId);
+  if (!pictures) return null;
+  const phone = useMemoryStore
+    ? memoryStore.getUser(userId)?.verification_phone ?? null
+    : (await query<{ verification_phone: string | null }>(
+      'SELECT verification_phone FROM users WHERE id = $1',
+      [userId],
+    )).rows[0]?.verification_phone ?? null;
+  if (pictures.verification_id_card || pictures.verification_selfie) {
+    logAdminAction('view_verification_docs', userId, null);
   }
-  const result = await query<{
-    verification_phone: string | null;
-    verification_id_card: string | null;
-    verification_id_card_back: string | null;
-    verification_selfie: string | null;
-  }>(
-    `SELECT verification_phone, verification_id_card, verification_id_card_back, verification_selfie
-     FROM users WHERE id = $1`,
-    [userId],
-  );
-  const row = result.rows[0];
-  if (!row) return null;
   return {
-    phone: row.verification_phone,
-    idCardDataUrl: row.verification_id_card,
-    idCardBackDataUrl: row.verification_id_card_back,
-    selfieDataUrl: row.verification_selfie,
+    phone,
+    idCardDataUrl: pictures.verification_id_card,
+    idCardBackDataUrl: pictures.verification_id_card_back,
+    selfieDataUrl: pictures.verification_selfie,
   };
 }
 

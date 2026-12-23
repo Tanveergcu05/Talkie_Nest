@@ -1,10 +1,12 @@
 import { query } from '../db/pool.js';
-import { signToken } from '../middleware/auth.js';
+import { tokenFor } from '../middleware/auth.js';
 import { validateTalkieId, normalizeUserId, userIdKey, formatSequentialUserId, talkieIdLookupKeys } from '../utils/ids.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
+import { hasAbuse } from '../utils/contentModeration.js';
+import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from './photoModeration.js';
 import { INVALID_CREDENTIALS, MAX_AGE, MIN_AGE } from '../constants/account.js';
 
 export interface UserRow {
@@ -17,6 +19,7 @@ export interface UserRow {
   coins_balance: number;
   has_purchased_coins?: boolean;
   password_hash?: string | null;
+  token_version?: number;
   display_name_changed_at?: string | Date | null;
   created_at?: string | Date | null;
 }
@@ -126,6 +129,7 @@ export async function registerUser(data: {
   if (passwordError) throw new Error(passwordError);
 
   const age = validateAge(data.age);
+  data = { ...data, fullName: validateDisplayName(data.fullName), interests: validateInterests(data.interests) };
   const gender = normalizeGender(data.gender);
   const passwordHash = hashPassword(data.password);
 
@@ -138,7 +142,7 @@ export async function registerUser(data: {
       customUserId: data.customUserId?.trim() || undefined,
     });
     const publicUser = toPublicUser(user as UserRow);
-    const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+    const token = tokenFor(user);
     return { token, user: publicUser };
   }
 
@@ -152,7 +156,7 @@ export async function registerUser(data: {
   );
   const user = result.rows[0];
   const publicUser = toPublicUser(user);
-  const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+  const token = tokenFor(user);
   return { token, user: publicUser };
 }
 
@@ -170,12 +174,12 @@ export async function loginUser(identifier: string, password: string) {
     const user = memoryStore.login(displayName, password);
     if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
     const publicUser = toPublicUser(user as UserRow);
-    const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+    const token = tokenFor(user);
     return { token, user: publicUser };
   }
 
   const result = await query<UserRow & { is_flagged?: boolean }>(
-    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged
+    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged, token_version
      FROM users
      WHERE UPPER(user_id) = ANY($2::text[]) OR display_name = $1
      ORDER BY (UPPER(user_id) = ANY($2::text[])) DESC, created_at DESC
@@ -191,13 +195,29 @@ export async function loginUser(identifier: string, password: string) {
   if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
 
   const publicUser = toPublicUser(user);
-  const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+  const token = tokenFor(user);
   return { token, user: publicUser };
 }
 
 const USER_SELECT = `id, user_id, display_name, gender, age, interests, coins_balance,
   has_purchased_coins, is_verified, verification_status, avatar_uri,
-  display_name_changed_at, created_at`;
+  display_name_changed_at, created_at, token_version`;
+
+function validateDisplayName(raw: unknown): string {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (!name) throw new Error('Display name is required');
+  if (name.length > 100) throw new Error('Display name must be 100 characters or less');
+  if (hasAbuse(name)) throw new Error('This display name is not allowed. Please choose another.');
+  return name;
+}
+
+function validateInterests(raw: unknown): string[] {
+  if (!Array.isArray(raw)) throw new Error('Interests must be an array');
+  if (raw.length > 5) throw new Error('Maximum 5 interests allowed');
+  const interests = raw.map((i) => String(i).trim().slice(0, 40)).filter(Boolean);
+  if (interests.some(hasAbuse)) throw new Error('An interest contains words that are not allowed');
+  return interests;
+}
 
 function validateProfileUpdate(data: {
   displayName?: string;
@@ -208,10 +228,7 @@ function validateProfileUpdate(data: {
   userId?: string;
 }) {
   if (data.displayName !== undefined) {
-    const name = data.displayName.trim();
-    if (!name) throw new Error('Display name is required');
-    if (name.length > 100) throw new Error('Display name must be 100 characters or less');
-    data.displayName = name;
+    data.displayName = validateDisplayName(data.displayName);
   }
   if (data.userId !== undefined) {
     const idError = validateTalkieId(data.userId);
@@ -219,9 +236,7 @@ function validateProfileUpdate(data: {
     data.userId = normalizeUserId(data.userId);
   }
   if (data.interests !== undefined) {
-    if (!Array.isArray(data.interests)) throw new Error('Interests must be an array');
-    if (data.interests.length > 5) throw new Error('Maximum 5 interests allowed');
-    data.interests = data.interests.map((i) => String(i).trim()).filter(Boolean);
+    data.interests = validateInterests(data.interests);
   }
   if (data.age !== undefined) {
     data.age = validateAge(data.age);
@@ -252,6 +267,7 @@ export async function updateUserProfile(
   },
 ) {
   validateProfileUpdate(data);
+  if (data.avatarUri && !await isPhotoAllowed(data.avatarUri)) throw new Error(PHOTO_REFUSED_MESSAGE);
 
   const currentRow = useMemoryStore
     ? memoryStore.getUser(id)
@@ -305,7 +321,7 @@ export async function updateUserProfile(
     });
     if (!user) throw new Error('User not found');
     const publicUser = toPublicUser(user as UserRow);
-    const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+    const token = tokenFor(user);
     return { user: publicUser, token };
   }
 
@@ -353,7 +369,7 @@ export async function updateUserProfile(
   if (!user) throw new Error('User not found');
 
   const publicUser = toPublicUser(user);
-  const token = signToken({ id: user.id, userId: user.user_id, displayName: user.display_name });
+  const token = tokenFor(user);
   return { user: publicUser, token };
 }
 

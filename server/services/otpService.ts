@@ -7,6 +7,7 @@ import { isFirebaseAdminReady, verifyFirebaseIdToken } from './firebaseAdmin.js'
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 45 * 1000;
+const PHONE_PROOF_MAX_AGE_SEC = 15 * 60;
 
 /** Must match Firebase Console test numbers + mobile FIREBASE_TEST_PHONES. */
 export const FIREBASE_TEST_PHONE_CODES: Record<string, string> = {
@@ -50,7 +51,7 @@ function normalizePhone(raw: string): string {
   return loose;
 }
 
-function validatePhone(phone: string): string {
+export function validatePhone(phone: string): string {
   const normalized = normalizePhone(phone);
   // Prefer Pakistan mobiles; still allow other +E.164 for Firebase test numbers
   if (/^\+923\d{9}$/.test(normalized)) return normalized;
@@ -65,15 +66,15 @@ function phonesMatch(a: string, b: string): boolean {
   return na.length > 0 && na === nb;
 }
 
-function hashCode(code: string): string {
+export function hashCode(code: string): string {
   return crypto.createHash('sha256').update(code).digest('hex');
 }
 
-function generateCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+export function generateCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
 }
 
-async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivered: boolean; channel: string }> {
+export async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivered: boolean; channel: string }> {
   const sid = process.env.TWILIO_ACCOUNT_SID || '';
   const token = process.env.TWILIO_AUTH_TOKEN || '';
   const from = process.env.TWILIO_FROM_NUMBER || '';
@@ -103,6 +104,7 @@ async function deliverTwilioOtp(phone: string, code: string): Promise<{ delivere
     return { delivered: true, channel: 'sms' };
   }
 
+  if (env.nodeEnv === 'production') throw new Error('Phone verification is being set up. Please try again later.');
   console.info(`[verification-otp] phone=${phone} code=${code}`);
   return { delivered: false, channel: 'dev' };
 }
@@ -147,7 +149,7 @@ async function getPendingPhone(userId: string): Promise<string | null> {
   return result.rows[0]?.verification_phone ?? null;
 }
 
-function resolveSendProvider(): OtpProvider {
+export function resolveSendProvider(): OtpProvider {
   const provider = getOtpProvider();
   // Until Firebase Admin is connected, non-production falls back to console OTP codes
   if (provider === 'firebase' && !isFirebaseAdminReady() && env.nodeEnv !== 'production') {
@@ -202,7 +204,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
       provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
       phone,
       expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-      ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+      ...(env.nodeEnv !== 'production' ? { devCode: code } : {}),
     };
   }
 
@@ -238,7 +240,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
     phone,
     expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-    ...(delivery.channel === 'dev' || env.nodeEnv !== 'production' ? { devCode: code } : {}),
+    ...(env.nodeEnv !== 'production' ? { devCode: code } : {}),
   };
 }
 
@@ -307,15 +309,26 @@ export async function confirmVerificationOtp(userId: string, codeRaw: string) {
   return { ok: true, phone: row.phone, phoneVerified: true, provider: getOtpProvider() };
 }
 
+/** The phone number that Firebase just checked by SMS. */
+export async function phoneFromFirebaseToken(idToken: string): Promise<string> {
+  const decoded = await verifyFirebaseIdToken(idToken);
+  if (!decoded.phone_number) throw new Error('Firebase token has no verified phone number.');
+  if (Date.now() / 1000 - (decoded.auth_time ?? 0) > PHONE_PROOF_MAX_AGE_SEC) {
+    throw new Error('This phone check is too old. Request a new code.');
+  }
+  const phone = validatePhone(decoded.phone_number);
+  // The codes of the test numbers are public, so they prove nothing on the live server.
+  if (env.nodeEnv === 'production' && FIREBASE_TEST_PHONE_CODES[phone]) {
+    throw new Error('This phone number cannot be used.');
+  }
+  return phone;
+}
+
 /**
  * Confirm Firebase Phone Auth: client verifies SMS with Firebase, then sends ID token.
  */
 export async function confirmFirebasePhoneAuth(userId: string, idToken: string) {
-  const decoded = await verifyFirebaseIdToken(idToken);
-  const firebasePhone = decoded.phone_number ? validatePhone(decoded.phone_number) : '';
-  if (!firebasePhone) {
-    throw new Error('Firebase token has no verified phone number.');
-  }
+  const firebasePhone = await phoneFromFirebaseToken(idToken);
 
   const pending = await getPendingPhone(userId);
   if (pending && !phonesMatch(pending, firebasePhone)) {

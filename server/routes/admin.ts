@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
 import { adminRateLimiter, failedAdminKeyLimiter } from '../middleware/rateLimit.js';
 import { secureCompareSecret } from '../utils/secureCompare.js';
+import { isUuid } from '../utils/ids.js';
 import * as adminService from '../services/adminService.js';
 import {
   getAdminAppConfig,
@@ -86,6 +87,16 @@ router.get('/users/:userId/coin-overview', async (req, res) => {
 
 router.get('/reports', async (_req, res) => {
   res.json({ reports: await adminService.listReports() });
+});
+
+router.get('/reports/:reportId/evidence', async (req, res) => {
+  res.json({ evidence: isUuid(req.params.reportId) ? await adminService.getReportEvidence(req.params.reportId) : null });
+});
+
+router.post('/users/:userId/remove-photo', async (req, res) => {
+  const ok = isUuid(req.params.userId) && await adminService.removeProfilePhoto(req.params.userId);
+  if (!ok) return res.status(404).json({ error: 'User not found' });
+  res.json({ ok: true });
 });
 
 router.delete('/reports/:reportId', async (req, res) => {

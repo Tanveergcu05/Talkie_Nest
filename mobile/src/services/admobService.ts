@@ -54,7 +54,7 @@ export type RewardedAdResult =
  * Load + show a rewarded ad. Resolves when the user earns the reward,
  * or fails if they close early / ad fails to load.
  */
-export function showRewardedAd(): Promise<RewardedAdResult> {
+export function showRewardedAd(userId: string): Promise<RewardedAdResult> {
   return new Promise((resolve) => {
     if (Platform.OS === 'web') {
       resolve({ ok: false, reason: 'unavailable', message: 'Ads are not available on web.' });
@@ -68,7 +68,7 @@ export function showRewardedAd(): Promise<RewardedAdResult> {
         resolve({
           ok: false,
           reason: 'unavailable',
-          message: 'Ads need a new app build. Run npm run phone:rebuild.',
+          message: 'Ads are not available right now.',
         });
         return;
       }
@@ -84,6 +84,8 @@ export function showRewardedAd(): Promise<RewardedAdResult> {
       try {
         const rewarded = ads.RewardedAd.createForAdRequest(AD_UNIT_REWARDED, {
           requestNonPersonalizedAdsOnly: true,
+          // Google sends this id to our server, which then adds the coins.
+          serverSideVerificationOptions: { userId },
         });
 
         const unsubLoaded = rewarded.addAdEventListener(ads.RewardedAdEventType.LOADED, () => {
@@ -133,7 +135,7 @@ export function showRewardedAd(): Promise<RewardedAdResult> {
         finish({
           ok: false,
           reason: 'unavailable',
-          message: 'Ads need a new app build. Run npm run phone:rebuild.',
+          message: 'Ads are not available right now.',
         });
       }
     })();

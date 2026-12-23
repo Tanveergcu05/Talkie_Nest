@@ -34,6 +34,7 @@ import { globalErrorHandler } from './middleware/errors.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { httpLogger } from './middleware/httpLogger.js';
 import { logger } from './logging/logger.js';
+import { startDataRetention } from './services/dataRetention.js';
 import { markServerReady } from './logging/startup.js';
 
 import { setupSockets } from './sockets/index.js';
@@ -203,6 +204,8 @@ p{line-height:1.5;color:#4b5563}
   }
 
   app.use(globalErrorHandler);
+
+  startDataRetention();
 
   markServerReady();
 

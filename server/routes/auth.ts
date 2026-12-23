@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { authRateLimiter, failedLoginLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
+import { authRateLimiter, failedLoginLimiter, passwordRateLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from '../services/accountService.js';
 import * as authService from '../services/authService.js';
+import * as passwordService from '../services/passwordService.js';
 import * as verificationService from '../services/verificationService.js';
 import * as otpService from '../services/otpService.js';
 import * as pushService from '../services/pushService.js';
@@ -29,7 +30,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only/i.test(msg);
+    const isClientError = /password|talkie id|already taken|must be|required|use only|not allowed|interest|characters/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
@@ -72,7 +73,7 @@ router.patch('/me', authMiddleware, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Profile update failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Profile update error');
-    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only/i.test(msg);
+    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only|not allowed/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
@@ -87,6 +88,49 @@ router.delete('/me', authMiddleware, async (req, res) => {
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Account deletion error');
     const isClientError = /password|confirm|DELETE|not found|invalid/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
+  }
+});
+
+router.post('/password', authMiddleware, passwordRateLimiter, async (req, res) => {
+  try {
+    res.json(await passwordService.changePassword(
+      req.user!.id,
+      String(req.body?.currentPassword ?? ''),
+      String(req.body?.newPassword ?? ''),
+    ));
+  } catch (err) {
+    sendRouteError(res, err, 'Could not change password', 500, req);
+  }
+});
+
+/** Forgot password: 1) send a code to the verified phone, 2) check it, 3) set the password. */
+router.post('/password/reset/start', passwordRateLimiter, async (req, res) => {
+  try {
+    res.json(await passwordService.startReset(String(req.body?.phone ?? '')));
+  } catch (err) {
+    sendRouteError(res, err, 'Could not send code', 500, req);
+  }
+});
+
+router.post('/password/reset/verify', passwordRateLimiter, async (req, res) => {
+  try {
+    const { phone, code, idToken } = req.body ?? {};
+    res.json(await passwordService.verifyReset({ phone, code, idToken }));
+  } catch (err) {
+    sendRouteError(res, err, 'Could not check code', 500, req);
+  }
+});
+
+router.post('/password/reset/finish', passwordRateLimiter, async (req, res) => {
+  try {
+    const { resetToken, talkieId, newPassword } = req.body ?? {};
+    res.json(await passwordService.finishReset(
+      String(resetToken ?? ''),
+      String(talkieId ?? ''),
+      String(newPassword ?? ''),
+    ));
+  } catch (err) {
+    sendRouteError(res, err, 'Could not reset password', 500, req);
   }
 });
 

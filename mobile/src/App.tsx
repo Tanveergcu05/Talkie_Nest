@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { MessageCircle } from 'lucide-react-native';
 import { AppScreen, UserProfile, MatchedFriend, SavedChatSession, ExploreIntent } from './types';
+import ForgotPasswordScreen from './components/ForgotPasswordScreen';
 import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
@@ -32,9 +33,9 @@ import { loginUser, registerUser, fetchMe } from './services/authApi';
 import {
   connectSocket, disconnectSocket, onSocket, offSocket, setFree,
 } from './services/socketService';
-import { matchResultToFriend, reconnectToPeerDetailed } from './services/matchApi';
+import { matchResultToFriend, reconnectToPeerDetailed, sendChatRequest } from './services/matchApi';
 import { unblockUser } from './services/socketService';
-import { clearToken } from './services/apiClient';
+import { clearToken, getToken, setSessionEndedHandler } from './services/apiClient';
 import {
   registerForPushNotifications, unregisterPushNotifications, getNotificationsEnabled,
   setupNotificationListeners, consumeInitialNotificationTap, watchPushTokenRefresh,
@@ -81,6 +82,10 @@ function generateQuickStartPassword(): string {
   }
   return password;
 }
+
+const AUTH_SCREENS = [
+  AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.FORGOT_PASSWORD, AppScreen.SIGNUP, AppScreen.QUICKSTART,
+];
 
 export default function TalkieNestApp() {
   return (
@@ -131,6 +136,7 @@ function TalkieNestAppInner() {
     count: number;
   } | null>(null);
   const pendingNotificationRef = useRef<PushNotificationPayload | null>(null);
+  const openPeerChatRef = useRef<(peerId: string) => Promise<void>>(async () => {});
   const openInboxFriendRef = useRef<(friendId: string) => void>(() => {});
   const screenRef = useRef(currentScreen);
   screenRef.current = currentScreen;
@@ -193,6 +199,10 @@ function TalkieNestAppInner() {
         setCurrentScreen(AppScreen.EXPLORE);
         break;
       }
+      case 'chat_request':
+        setExploreIntent({ tab: 'chats' });
+        setCurrentScreen(AppScreen.EXPLORE);
+        break;
       case 'new_message':
       case 'inbox_message': {
         const friendId = typeof data.fromUserId === 'string' ? data.fromUserId : '';
@@ -373,6 +383,15 @@ function TalkieNestAppInner() {
       }
     };
 
+    const onRequestAccepted = (data: { peerId?: string; name?: string }) => {
+      const peerId = data?.peerId;
+      if (!peerId || screenRef.current !== AppScreen.EXPLORE) return;
+      showAppDialog('Chat request accepted', `${data.name || 'Your friend'} accepted your chat request.`, [
+        { text: 'Later', style: 'cancel' },
+        { text: 'Open chat', onPress: () => { void openPeerChatRef.current(peerId); } },
+      ]);
+    };
+
     const onInbox = (data: InboxMessagePayload) => {
       if (!data?.fromUserId || !data.roomId) return;
       const active = matchedFriendRef.current;
@@ -425,6 +444,7 @@ function TalkieNestAppInner() {
     onSocket('chat_invite', onInvite as (...args: unknown[]) => void);
     onSocket('presence_update', onPresence as (...args: unknown[]) => void);
     onSocket('match_found', onMatch as (...args: unknown[]) => void);
+    onSocket('chat_request_accepted', onRequestAccepted as (...args: unknown[]) => void);
     onSocket('inbox_message', onInbox as (...args: unknown[]) => void);
 
     getUnreadMap().then(setUnreadMap).catch(() => {});
@@ -433,6 +453,7 @@ function TalkieNestAppInner() {
       offSocket('chat_invite', onInvite as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
+      offSocket('chat_request_accepted', onRequestAccepted as (...args: unknown[]) => void);
       offSocket('inbox_message', onInbox as (...args: unknown[]) => void);
     };
   }, [userProfile]);
@@ -448,17 +469,40 @@ function TalkieNestAppInner() {
   const handleNavigate = useCallback(async (screen: AppScreen) => {
     // Ignore auth teardown while Quick Start / signup registration is in flight
     if (authInFlightRef.current) return;
-    if ([AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.SIGNUP, AppScreen.QUICKSTART].includes(screen)) {
+    if (AUTH_SCREENS.includes(screen)) {
       setUserProfile(null);
       setMatchedFriend(null);
       setInviteVisible(false);
       // Remove push token while the auth token is still valid
-      await unregisterPushNotifications().catch(() => {});
+      if (await getToken()) await unregisterPushNotifications().catch(() => {});
       await shutdownIapService().catch(() => {});
       disconnectSocket();
       await clearToken();
     }
     setCurrentScreen(screen);
+  }, []);
+
+  // The server stopped accepting this login: the password was changed, or the account is gone.
+  useEffect(() => {
+    let leaving = false;
+    const leave = () => {
+      if (leaving || AUTH_SCREENS.includes(screenRef.current)) return;
+      leaving = true;
+      setMatchedFriend(null);
+      setUserProfile(null);
+      setInviteVisible(false);
+      disconnectSocket();
+      void shutdownIapService().catch(() => {});
+      void clearToken().finally(() => { leaving = false; });
+      setCurrentScreen(AppScreen.LOGIN);
+      showAppDialog('Signed out', 'Your session has ended. Please sign in again.');
+    };
+    setSessionEndedHandler(leave);
+    onSocket('session_ended', leave);
+    return () => {
+      setSessionEndedHandler(() => {});
+      offSocket('session_ended', leave);
+    };
   }, []);
 
   const enterApp = useCallback(async (profile: UserProfile) => {
@@ -575,6 +619,24 @@ function TalkieNestAppInner() {
     }
   }, []);
 
+  const askToSendRequest = useCallback((peerId: string) => {
+    const send = async () => {
+      try {
+        if (await sendChatRequest(peerId) === 'open') {
+          await openPeerChatRef.current(peerId);
+          return;
+        }
+        showAppDialog('Request sent', 'You can chat as soon as they accept your request.', undefined, 'success');
+      } catch (e: unknown) {
+        showAppDialog('Request not sent', toUserMessage(e, 'Please try again.'), undefined, 'error');
+      }
+    };
+    showAppDialog('Send a chat request?', 'They will see your profile and can accept or decline.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send request', onPress: () => { void send(); } },
+    ]);
+  }, []);
+
   const handleOpenPeerChat = useCallback(async (peerId: string) => {
     try {
       await connectSocket().catch(() => {});
@@ -599,6 +661,10 @@ function TalkieNestAppInner() {
           setSavedSessionId(local.id);
           setChatSessionLocked(!!local.isLocked);
           setCurrentScreen(AppScreen.CHAT);
+          return;
+        }
+        if (outcome.needsRequest) {
+          askToSendRequest(peerId);
           return;
         }
         showAppDialog(
@@ -637,6 +703,8 @@ function TalkieNestAppInner() {
       showAppDialog('Could not open chat', toUserMessage(err, 'Please try again.'), undefined, 'error');
     }
   }, []);
+
+  openPeerChatRef.current = handleOpenPeerChat;
 
   const handleResumeChat = useCallback(async (session: SavedChatSession) => {
     let roomId = session.roomId;
@@ -771,11 +839,14 @@ function TalkieNestAppInner() {
         await handleResumeChat(session);
         return;
       }
+      // First chat with this person, e.g. they just accepted a request.
+      await handleOpenPeerChat(friendId);
+      return;
     } catch {
       // fall through
     }
     openChatsInbox();
-  }, [handleResumeChat, openChatsInbox]);
+  }, [handleResumeChat, handleOpenPeerChat, openChatsInbox]);
   openInboxFriendRef.current = (friendId: string) => { void openInboxFriend(friendId); };
 
   useEffect(() => {
@@ -800,6 +871,9 @@ function TalkieNestAppInner() {
         case AppScreen.SEARCHING:
           setCurrentScreen(AppScreen.EXPLORE);
           setFree();
+          return true;
+        case AppScreen.FORGOT_PASSWORD:
+          setCurrentScreen(AppScreen.LOGIN);
           return true;
         case AppScreen.LOGIN:
         case AppScreen.SIGNUP:
@@ -854,6 +928,9 @@ function TalkieNestAppInner() {
         )}
         {currentScreen === AppScreen.LOGIN && (
           <LoginScreen onLogin={handleLogin} onNavigate={handleNavigate} />
+        )}
+        {currentScreen === AppScreen.FORGOT_PASSWORD && (
+          <ForgotPasswordScreen onDone={enterApp} onNavigate={handleNavigate} />
         )}
         {currentScreen === AppScreen.SIGNUP && (
           <SignupScreen onSignup={handleSignup} onNavigate={handleNavigate} />

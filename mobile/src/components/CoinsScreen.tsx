@@ -20,7 +20,7 @@ import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import AppNotice from './ui/AppNotice';
 import {
   getCoinWallet, getCoinHistory, claimWelcomeBonus,
-  getDailyRewardStatus, claimDailyReward, claimAdReward, DailyRewardStatus,
+  getDailyRewardStatus, claimDailyReward, claimAdReward, getAdRewardStatus, DailyRewardStatus,
   CoinTransaction, CoinWalletInfo,
 } from '../services/coinsApi';
 import { showRewardedAd } from '../services/admobService';
@@ -31,6 +31,7 @@ import {
 } from '../services/iapService';
 
 interface Props {
+  userId: string;
   onClose: () => void;
   onWalletUpdate: (wallet: CoinWalletInfo) => void;
 }
@@ -56,7 +57,7 @@ function HistoryIcon({ type, colors }: { type: CoinTransaction['type']; colors: 
   return <Minus size={16} color={colors.orange400} />;
 }
 
-export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
+export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useAppTheme();
   const cardShadowStyle = cardShadow(isDark);
@@ -196,19 +197,35 @@ export default function CoinsScreen({ onClose, onWalletUpdate }: Props) {
     if (watchingAd) return;
     setWatchingAd(true);
     try {
-      const ad = await showRewardedAd();
+      const status = await getAdRewardStatus();
+      if (!status.available) {
+        showDialog('Ad', status.error || 'No ad reward is available right now.', 'info');
+        return;
+      }
+      const before = (await getCoinWallet()).balance;
+      const ad = await showRewardedAd(userId);
       if (!ad.ok) {
         showDialog('Ad', ad.message, ad.reason === 'dismissed' ? 'info' : 'error');
         return;
       }
-      const result = await claimAdReward();
-      const w = await getCoinWallet();
+      if (status.confirmedBy === 'app') await claimAdReward();
+      let w = await getCoinWallet();
+      // Google's confirmation usually reaches the server within a few seconds.
+      for (let i = 0; i < 8 && w.balance <= before && !cancelledRef.current; i += 1) {
+        await new Promise((r) => setTimeout(r, 1500));
+        w = await getCoinWallet();
+      }
+      if (cancelledRef.current) return;
       applyWallet(w);
+      if (w.balance <= before) {
+        showDialog('Almost there', 'Thanks for watching! Your coins will be added in a few minutes.', 'info');
+        return;
+      }
       const h = await getCoinHistory();
       if (!cancelledRef.current) setHistory(h);
       showDialog(
         'Coins earned',
-        `You earned +${result.reward ?? AD_REWARD_COINS} coins from the ad.`,
+        `You earned +${status.reward} coins from the ad.`,
         'success',
       );
     } catch (e: unknown) {

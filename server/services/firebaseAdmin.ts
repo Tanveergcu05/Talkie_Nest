@@ -9,6 +9,8 @@ const require = moduleRequire(import.meta.url);
 type DecodedIdToken = {
   uid: string;
   phone_number?: string;
+  /** Seconds since 1970 when the SMS code was entered. */
+  auth_time?: number;
   firebase?: { sign_in_provider?: string };
 };
 

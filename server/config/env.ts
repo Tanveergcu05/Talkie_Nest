@@ -27,7 +27,11 @@ export const env = {
   socketRedisAdapter: parseSocketRedisAdapterMode(process.env.SOCKET_REDIS_ADAPTER),
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret-change-in-production',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  /** Encrypts ID pictures and report evidence. Derived from JWT_SECRET when empty. */
+  documentEncryptionKey: process.env.DOCUMENT_ENCRYPTION_KEY || '',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
+  /** gemini-2.0-flash, used before, was shut down by Google in June 2026. */
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   aiFallbackEnabled: process.env.AI_FALLBACK_ENABLED !== 'false',
   matchWindowSeconds: parseInt(process.env.MATCH_WINDOW_SECONDS || '90', 10),
   reconnectGraceSeconds: parseInt(process.env.RECONNECT_GRACE_SECONDS || '5', 10),
@@ -50,6 +54,10 @@ export const env = {
   applePrivateKey: process.env.APPLE_PRIVATE_KEY || '',
   /** Path to AuthKey_XXXXX.p8 downloaded from App Store Connect. */
   applePrivateKeyPath: process.env.APPLE_PRIVATE_KEY_PATH || '',
+  /** AdMob rewarded unit whose confirmed views earn coins (the number after the slash). */
+  admobRewardedAdUnit: process.env.ADMOB_REWARDED_AD_UNIT || '9991032477',
+  /** Checks profile and chat photos with Gemini before they are shown. Needs GEMINI_API_KEY. */
+  photoModerationEnabled: process.env.PHOTO_MODERATION_ENABLED === 'true',
   /** Support contact shown in legal pages and Play Store listing. */
   supportEmail: process.env.SUPPORT_EMAIL || 'talkienest@gmail.com',
   /**
@@ -81,6 +89,7 @@ export const env = {
 
 requireProductionSecret('JWT_SECRET', env.jwtSecret, 32);
 requireProductionSecret('ADMIN_KEY', env.adminKey, 16);
+if (env.documentEncryptionKey) requireProductionSecret('DOCUMENT_ENCRYPTION_KEY', env.documentEncryptionKey, 32);
 
 if (env.nodeEnv === 'production' && !env.corsOrigin.trim()) {
   throw new Error('CORS_ORIGIN must be set to one or more allowed origins in production');

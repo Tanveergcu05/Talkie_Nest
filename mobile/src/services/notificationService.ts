@@ -47,6 +47,7 @@ async function ensureAndroidChannels(): Promise<void> {
     { id: 'default', name: 'General' },
     { id: 'messages', name: 'Messages' },
     { id: 'chat_invite', name: 'Chat invites' },
+    { id: 'chat_request', name: 'Chat requests' },
     { id: 'match_found', name: 'Match found' },
     { id: 'gift_received', name: 'Gifts' },
     { id: 'verification_result', name: 'Verification' },
@@ -128,9 +129,8 @@ export async function registerForPushNotifications(): Promise<boolean> {
   return true;
 }
 
-/** Remove the token from the server (logout or toggle off). */
+/** Logout: this phone gets no more pushes. The on/off choice stays for the next login. */
 export async function unregisterPushNotifications(): Promise<void> {
-  await setEnabledPref(false);
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
   } catch {
@@ -142,7 +142,7 @@ export async function unregisterPushNotifications(): Promise<void> {
       body: JSON.stringify({ token: null }),
     });
   } catch {
-    // server unreachable — token stays but user pref is off
+    // server unreachable — the next login on any phone replaces the token
   }
 }
 
@@ -151,6 +151,7 @@ export async function setNotificationsEnabled(enabled: boolean): Promise<boolean
   if (enabled) {
     return registerForPushNotifications();
   }
+  await setEnabledPref(false);
   await unregisterPushNotifications();
   return false;
 }

@@ -33,7 +33,7 @@ import {
 
   Menu, Compass, User, MessageSquare, LogOut,
 
-  X, ShieldCheck, Shield, Sparkles, Bell, HelpCircle,
+  X, ShieldCheck, KeyRound, Shield, Sparkles, Bell, HelpCircle,
 
   Settings, Star, Info, Share2, Trash2, ChevronRight, Edit3, FileText, Mail, UserCheck,
 
@@ -88,6 +88,8 @@ import { validateProfileImage } from '../utils/mediaValidation';
 import { sanitizeTalkieIdInput, validateTalkieId } from '../utils/talkieIdPolicy';
 import { toUserMessage } from '../utils/userFacingError';
 import VerificationSection from './VerificationSection';
+import ChatRequestsList from './ChatRequestsList';
+import ChangePasswordModal from './ChangePasswordModal';
 
 
 
@@ -173,6 +175,7 @@ export default function ExploreScreen({
 
   const [showSettings, setShowSettings] = useState(false);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -1059,6 +1062,8 @@ export default function ExploreScreen({
 
       <CoinsScreen
 
+        userId={userProfile.id ?? ''}
+
         onClose={() => { setShowCoinsScreen(false); refreshWallet(); }}
 
         onWalletUpdate={(w) => {
@@ -1133,8 +1138,9 @@ export default function ExploreScreen({
           ListHeaderComponent={(
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Find by User ID</Text>
-              <Text style={styles.sectionSub}>Type a User ID to open a chat.</Text>
+              <Text style={styles.sectionSub}>Type a User ID to send a chat request.</Text>
               {userIdSearchCard}
+              <ChatRequestsList onAccepted={(peerId) => onOpenPeerChat?.(peerId)} />
               <Text style={[styles.sectionTitle, { marginTop: spacing.sm }]}>Recent Chats</Text>
             </View>
           )}
@@ -1496,15 +1502,13 @@ export default function ExploreScreen({
                 userId={userProfile.id || userProfile.userId || userProfile.fullName}
                 isVerified={isVerified}
                 verificationStatus={verificationStatus}
-                onSubmitted={(selfieUri) => {
+                onSubmitted={() => {
                   setVerificationStatus('pending');
                   setIsVerified(false);
-                  setAvatarUri(selfieUri);
                   onProfileUpdate?.({
                     ...userProfile,
                     isVerified: false,
                     verificationStatus: 'pending',
-                    avatarUri: selfieUri,
                   });
                 }}
               />
@@ -1583,15 +1587,13 @@ export default function ExploreScreen({
               userId={userProfile.id || userProfile.userId || userProfile.fullName}
               isVerified={isVerified}
               verificationStatus={verificationStatus}
-              onSubmitted={(selfieUri) => {
+              onSubmitted={() => {
                 setVerificationStatus('pending');
                 setIsVerified(false);
-                setAvatarUri(selfieUri);
                 onProfileUpdate?.({
                   ...userProfile,
                   isVerified: false,
                   verificationStatus: 'pending',
-                  avatarUri: selfieUri,
                 });
                 setShowVerifyScreen(false);
                 setProfileNotice({
@@ -1994,6 +1996,17 @@ export default function ExploreScreen({
 
               <Text style={styles.settingsSectionLabel}>Account</Text>
               <TouchableOpacity
+                style={styles.settingLinkRow}
+                onPress={() => setShowChangePassword(true)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.settingLeft}>
+                  <KeyRound size={18} color={colors.textGray} />
+                  <Text style={styles.settingLabel}>Change Password</Text>
+                </View>
+                <ChevronRight size={18} color={colors.textLight} />
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={styles.deleteAccountBtn}
                 onPress={() => setShowDeleteAccountModal(true)}
                 activeOpacity={0.7}
@@ -2064,6 +2077,8 @@ export default function ExploreScreen({
       </Modal>
 
 
+
+      <ChangePasswordModal visible={showChangePassword} onClose={() => setShowChangePassword(false)} />
 
       <Modal visible={showDeleteAccountModal} transparent animationType="fade" onRequestClose={() => { setShowDeleteAccountModal(false); resetDeleteAccountForm(); }}>
 

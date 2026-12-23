@@ -5,6 +5,7 @@ const REPORT_REASON_LABELS: Record<string, string> = {
   inappropriate: 'Inappropriate or sexual content',
   fake: 'Fake profile or impersonation',
   underage: 'Appears underage',
+  child_safety: 'Child safety (message refused by the server)',
   other: 'Other',
 };
 

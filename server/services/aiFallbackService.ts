@@ -284,7 +284,7 @@ export async function generateAiReply(
       .join('\n');
 
     const response = await client.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: env.geminiModel,
       contents:
         `Chat so far:\n${formattedHistory}\n\n`
         + `Their latest message: "${lastText}"\n`
