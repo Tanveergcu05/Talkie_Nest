@@ -54,7 +54,8 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - '${APP_PORT:-3000}:3000'
+      # Only for this machine: phones come in through nginx, which adds HTTPS.
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
     env_file:
       - .env.production
     environment:
@@ -66,6 +67,8 @@ services:
       MEDIA_DIR: /app/data/media
     volumes:
       - media:/app/data/media
+      # Google Play and Firebase keys, which must never be inside the image
+      - ./mobile/store:/app/mobile/store:ro
     depends_on:
       postgres:
         condition: service_healthy

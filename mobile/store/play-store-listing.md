@@ -49,8 +49,21 @@ chat, anonymous, social, meet people, stranger chat, safe chat, ephemeral
 ## Contact Email
 support@talkienest.com
 
+## Target audience
+18 and over only. Do not tick any younger age group.
+
 ## Content Rating
-Teen (user interaction, mild themes)
+Answer the questionnaire as: social app, users talk to each other, users can share photos and videos,
+no sharing of location. The rating follows from the answers.
+
+## Pages Google asks for
+| Play Console | Address on your live server |
+|---|---|
+| Privacy policy | `/privacy-policy` |
+| Account deletion URL (Data safety) | `/delete-account` |
+| Child safety standards (Social apps) | `/child-safety` |
+
+AdMob reads `/app-ads.txt` from the website that is given in the store listing. Set the website to your live domain.
 
 ## Screenshots Required
 - Phone: minimum 2 screenshots (1080×1920 or 9:16)
@@ -58,6 +71,11 @@ Teen (user interaction, mild themes)
 - App icon: 512×512 (from assets/icon.png)
 
 ## Data Safety (Play Console form)
-- Collects: name, age, gender, photos (optional verification)
+- Personal info: name, user ID, phone number (optional), age and gender, ID card pictures (optional)
+- Photos and videos, messages: sent in chats and for the profile
+- Purchase history: coins
+- Device or other IDs: ads (AdMob) and notifications
+- App activity: interests and matches
+- Shared with others: device IDs and ad data with Google AdMob
 - Encrypted in transit: Yes (HTTPS)
 - Users can request deletion: Yes (in-app Settings → Delete Account, or support email)

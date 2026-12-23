@@ -32,27 +32,32 @@ if ! command -v certbot >/dev/null 2>&1; then
   fi
 fi
 
-echo "[1/4] Stopping services on port 80 if needed..."
-docker compose -f "$ROOT/docker-compose.prod.yml" --profile with-nginx down 2>/dev/null || true
+COMPOSE="docker compose --env-file $ROOT/.env.production -f $ROOT/docker-compose.prod.yml --profile with-nginx"
+# certbot remembers these and runs them again at every renewal (its own timer does that twice a day).
+# Port 80 has to be free for a few seconds, and nginx has to pick up the new certificate.
+COPY="cp /etc/letsencrypt/live/$DOMAIN/fullchain.pem /etc/letsencrypt/live/$DOMAIN/privkey.pem $CERT_DIR/ && chmod 600 $CERT_DIR/privkey.pem"
 
-echo "[2/4] Requesting certificate..."
-certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos -m "${CERTBOT_EMAIL:-admin@$DOMAIN}" || {
+CONTACT=(--register-unsafely-without-email)
+if [ -n "${CERTBOT_EMAIL:-}" ]; then CONTACT=(-m "$CERTBOT_EMAIL"); fi
+
+echo "[1/3] Requesting certificate..."
+certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos \
+  "${CONTACT[@]}" \
+  --pre-hook "$COMPOSE stop nginx || true" \
+  --deploy-hook "$COPY" \
+  --post-hook "$COMPOSE start nginx || true" || {
   echo "Certbot failed. Ensure DNS points to this server and port 80 is open."
   exit 1
 }
 
-echo "[3/4] Copying certs..."
-cp "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" "$CERT_DIR/fullchain.pem"
-cp "/etc/letsencrypt/live/$DOMAIN/privkey.pem" "$CERT_DIR/privkey.pem"
-chmod 644 "$CERT_DIR/fullchain.pem"
-chmod 600 "$CERT_DIR/privkey.pem"
+echo "[2/3] Copying certs..."
+# The deploy hook only runs for a new certificate, not when a valid one was already there.
+bash -c "$COPY"
 
-echo "[4/4] Generating Nginx config..."
+echo "[3/3] Generating Nginx config..."
 node "$ROOT/scripts/configure-nginx.mjs" --domain "$DOMAIN"
 
 echo ""
 echo "SSL ready. Start stack with HTTPS:"
 echo "  npm run docker:prod:nginx"
-echo ""
-echo "Renewal (add to crontab):"
-echo "  0 3 * * * certbot renew --quiet && cp /etc/letsencrypt/live/$DOMAIN/*.pem $CERT_DIR/ && docker compose -f $ROOT/docker-compose.prod.yml restart nginx"
+echo "The certificate renews by itself. To test that: sudo certbot renew --dry-run"

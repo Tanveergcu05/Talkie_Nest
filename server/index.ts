@@ -181,6 +181,9 @@ p{line-height:1.5;color:#4b5563}
 <a class="btn" href="/download/TalkieNest-wifi.apk">Download TalkieNest-wifi.apk</a>
 </body></html>`);
     });
+  } else {
+    // "Invite friends" in the app shares this address.
+    app.get('/download', (_req, res) => res.redirect(env.androidStoreUrl));
   }
 
   if (env.nodeEnv !== 'production') {
@@ -198,16 +201,12 @@ p{line-height:1.5;color:#4b5563}
 
   } else {
 
-    const distPath = path.join(process.cwd(), 'dist');
-
-    app.use(express.static(distPath));
-
-    app.get('*', (_req, res) => {
-
-      res.sendFile(path.join(distPath, 'index.html'));
-
-    });
-
+    const distPath = path.join(process.cwd(), 'dist', 'public');
+    app.use(express.static(distPath, { index: false }));
+    app.get(['/admin', '/admin/*'], (_req, res) => { res.sendFile(path.join(distPath, 'index.html')); });
+    // The rest of the website is a prototype with made-up people, for development only.
+    app.get('/', (_req, res) => res.redirect('/download'));
+    app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   }
 
   app.use(globalErrorHandler);
