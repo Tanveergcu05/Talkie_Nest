@@ -220,10 +220,10 @@ export default function ChatHeader({
             />
           </Svg>
           <Text
-            style={[styles.timerText, { color: urgent ? colors.dangerText : theme.titleText }]}
+            style={[styles.timerText, secondsLeft > 99 && styles.timerTextLong, { color: urgent ? colors.dangerText : theme.titleText }]}
             maxFontSizeMultiplier={1}
           >
-            {secondsLeft > 99 ? formatTimer(secondsLeft) : secondsLeft}
+            {secondsLeft > 99 ? formatTimer(secondsLeft).replace(/^0/, '') : secondsLeft}
           </Text>
         </Animated.View>
       )}
@@ -322,4 +322,6 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   timer: { width: TIMER_SIZE, height: TIMER_SIZE, alignItems: 'center', justifyContent: 'center' },
   timerRing: { position: 'absolute', transform: [{ rotate: '-90deg' }] },
   timerText: { fontSize: fontSizes.sm, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  /** m:ss after more time was added: has to fit inside the ring. */
+  timerTextLong: { fontSize: fontSizes.xs, letterSpacing: -0.2 },
 }));
