@@ -1,5 +1,3 @@
-import { getRandomBytes } from 'expo-crypto';
-
 const LETTERS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
 const ALPHABET = `${LETTERS}23456789`;
 const LENGTH = 10;
@@ -7,7 +5,7 @@ const LENGTH = 10;
 const BYTE_LIMIT = 256 - (256 % ALPHABET.length);
 
 /** Easy to copy by hand (no 0/O or 1/l), and always with a letter and a number, as the server asks. */
-export function generateQuickStartPassword(): string {
+export function generateQuickStartPassword(getRandomBytes: (count: number) => Uint8Array): string {
   for (;;) {
     let password = '';
     while (password.length < LENGTH) {

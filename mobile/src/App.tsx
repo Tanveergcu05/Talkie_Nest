@@ -58,6 +58,7 @@ import { getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
 import { installCrashGuard } from './services/crashGuard';
+import { getRandomBytes } from 'expo-crypto';
 import { generateQuickStartPassword } from './utils/quickStartPassword';
 import AppDialogHost from './components/ui/AppDialogHost';
 import {
@@ -533,7 +534,7 @@ function TalkieNestAppInner() {
 
   const handleQuickStart = useCallback(async (name: string, gender: string) => {
     // Auto-generated password — must be copied/saved in CredentialsSaveModal before entering app
-    const password = generateQuickStartPassword();
+    const password = generateQuickStartPassword(getRandomBytes);
     authInFlightRef.current = true;
     try {
       const saved = await registerUser({
