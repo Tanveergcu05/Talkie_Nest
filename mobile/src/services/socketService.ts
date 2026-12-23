@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { getWsUrl, resolveApiBaseUrl, resetApiBaseUrl } from '../config';
+import { getWsUrl, hasOtherServerAddress, resolveApiBaseUrl, resetApiBaseUrl } from '../config';
 import { getToken } from './apiClient';
 import { MatchResult } from './matchApi';
 import { ChatMessage } from '../types';
@@ -25,6 +25,15 @@ function openSocket(url: string, token: string): Socket {
   for (const [event, callbacks] of listeners) {
     for (const cb of callbacks) next.on(event, cb);
   }
+  // The socket itself only retries the address it was opened with.
+  let failures = 0;
+  next.on('connect', () => { failures = 0; });
+  next.on('connect_error', () => {
+    failures += 1;
+    if (failures >= 2 && next === socket && !connectPromise && hasOtherServerAddress()) {
+      connectSocket().catch(() => {});
+    }
+  });
   return next;
 }
 

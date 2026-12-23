@@ -55,6 +55,7 @@ import {
   systemNotice,
 } from '../utils/chatConstants';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
+import { IS_STORE_BUILD } from '../constants/links';
 
 import InboxBanner from './chat/InboxBanner';
 import ChatSelectionBar from './chat/ChatSelectionBar';
@@ -1500,7 +1501,8 @@ export default function ChatScreen({
           theme={chatTheme}
           isVerified={peerVerified}
           peerOnline={isAiChat ? true : peerOnline}
-          isAi={isAiChat}
+          // Test builds hide it so chats can be tried like real ones. The store app always says who is AI.
+          isAi={isAiChat && IS_STORE_BUILD}
           otherUnreadCount={otherUnreadCount}
           onExit={handleExit}
           onPressUnread={onPressUnread}
