@@ -135,14 +135,20 @@ async function answers(base: string, timeoutMs: number): Promise<boolean> {
   }
 }
 
+/** Asks all at once, so that addresses which no longer exist cost no time. */
+function firstToAnswer(bases: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    Promise.all(bases.map(async (base) => {
+      if (await answers(base, 4000)) resolve(base);
+    })).then(() => resolve(null));
+  });
+}
+
 /**
  * Test builds only: the router can give the test PC a new address at any time,
  * so ask every address of the home network that the build knows.
  */
 async function findServerOnWifi(): Promise<string | null> {
-  const last = await AsyncStorage.getItem(FOUND_SERVER_KEY).catch(() => null);
-  if (last && await answers(last, 3500)) return last;
-
   const known = /^http:\/\/((?:192\.168|10\.\d+)\.\d+)\.\d+/;
   const network = known.exec(EXTRA_API_URL)?.[1] ?? known.exec(`http://${BAKED_LAN_HOST}`)?.[1];
   if (!network) return null;
@@ -174,12 +180,11 @@ async function resolveServer(): Promise<string> {
     throw new Error('TalkieNest is temporarily unavailable. Please try again later.');
   }
 
-  for (const base of bases) {
-    const isLocal = base.includes('localhost') || base.includes('127.0.0.1');
-    if (await answers(base, base.startsWith('https') ? 4000 : isLocal ? 2500 : 3500)) {
-      resolvedBaseUrl = base;
-      return base;
-    }
+  const last = IS_STORE_BUILD ? null : await AsyncStorage.getItem(FOUND_SERVER_KEY).catch(() => null);
+  const known = await firstToAnswer(last ? [last, ...bases] : bases);
+  if (known) {
+    resolvedBaseUrl = known;
+    return known;
   }
 
   if (!IS_STORE_BUILD) {
