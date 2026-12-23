@@ -87,6 +87,7 @@ See `.env.production.example`. **Required in production:**
 |----------|-------------|
 | `JWT_SECRET` | 32+ char random string |
 | `ADMIN_KEY` | Admin API key (16+ chars) |
+| `DOCUMENT_ENCRYPTION_KEY` | 32+ char random string. Encrypts chats and media. Never change it; keep a copy apart from the backups |
 | `POSTGRES_PASSWORD` | Strong DB password |
 | `REDIS_PASSWORD` | Strong Redis password |
 | `REDIS_URL` | `redis://:PASSWORD@redis:6379` (Docker) |
@@ -128,7 +129,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --sca
 ```
 
 - Keep `SOCKET_REDIS_ADAPTER=auto` (default)
-- All replicas must share `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, and `ADMIN_KEY`
+- All replicas must share `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `DOCUMENT_ENCRYPTION_KEY`, and `ADMIN_KEY`
 - Verify: `GET /health` should show `"socketAdapter":"redis"`
 
 ---

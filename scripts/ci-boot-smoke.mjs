@@ -25,6 +25,7 @@ const env = {
   NODE_ENV: devMode ? 'development' : 'production',
   PORT: port,
   JWT_SECRET: process.env.JWT_SECRET || 'ci-jwt-secret-minimum-32-characters-long',
+  DOCUMENT_ENCRYPTION_KEY: process.env.DOCUMENT_ENCRYPTION_KEY || 'ci-document-key-minimum-32-characters',
   ADMIN_KEY: process.env.ADMIN_KEY || 'ci-admin-key-min-16-chars',
 };
 
