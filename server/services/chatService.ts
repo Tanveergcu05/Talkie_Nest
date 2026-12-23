@@ -1,3 +1,5 @@
+import { isUuid } from '../utils/ids.js';
+import { seal } from '../utils/secretBox.js';
 import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { generateAiReply } from './aiFallbackService.js';
@@ -32,12 +34,8 @@ export interface MessagePayload {
   createdAt?: string;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Clients can send anything, including ids of messages still being sent. */
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_RE.test(value);
-}
 
 function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
   if (isViewOnce) return 'view-once';
@@ -413,6 +411,68 @@ export async function generateAiResponse(
   return { id: result.rows[0].id, sender: 'matched', text: replyText, timestamp: time };
 }
 
+const EVIDENCE_MESSAGES = 30;
+const EVIDENCE_PHOTOS = 2;
+
+export interface ReportEvidence {
+  sender: 'reporter' | 'reported';
+  type: string;
+  /** Text, or the photo itself for the newest photos of the reported person. */
+  body: string;
+  sentAt: string;
+}
+
+/** The chat both people were in. The one named in the report wins, if it is really theirs. */
+async function findSharedChat(reporterId: string, reportedId: string, chatId: string | null) {
+  const result = await query<{ id: string }>(
+    `SELECT id FROM chats
+     WHERE (user_a_id = $1 AND user_b_id = $2) OR (user_a_id = $2 AND user_b_id = $1)
+     ORDER BY (id::text = $3) DESC NULLS LAST, created_at DESC LIMIT 1`,
+    [reporterId, reportedId, chatId],
+  );
+  return result.rows[0]?.id ?? null;
+}
+
+/** A timed chat is erased when it ends, so the admin needs a copy of the last messages. */
+async function collectEvidence(chatId: string, reportedId: string): Promise<ReportEvidence[]> {
+  const { rows } = await query<{ sender_id: string | null; body: string | null; content_type: string; created_at: Date }>(
+    `WITH recent AS (
+       SELECT *, ROW_NUMBER() OVER (
+         PARTITION BY content_type, sender_id ORDER BY created_at DESC
+       ) AS nth
+       FROM (SELECT * FROM messages WHERE chat_id = $1 AND is_deleted = false
+             ORDER BY created_at DESC LIMIT $3) m
+     )
+     SELECT sender_id, content_type, created_at,
+            CASE WHEN content_type = 'text' THEN body
+                 WHEN content_type = 'image' AND sender_id = $2 AND nth <= $4 THEN body
+            END AS body
+     FROM recent ORDER BY created_at`,
+    [chatId, reportedId, EVIDENCE_MESSAGES, EVIDENCE_PHOTOS],
+  );
+  return rows.map((m) => ({
+    sender: m.sender_id === reportedId ? 'reported' : 'reporter',
+    type: m.content_type,
+    body: m.body ?? '',
+    sentAt: m.created_at.toISOString(),
+  }));
+}
+
+/** Filed by the server itself, without a reporter, for messages that it refused. */
+export async function fileSafetyReport(userId: string, text: string): Promise<void> {
+  if (useMemoryStore) {
+    memoryStore.addReport('system', userId, 'child_safety', null);
+    return;
+  }
+  const evidence: ReportEvidence[] = [
+    { sender: 'reported', type: 'text', body: text, sentAt: new Date().toISOString() },
+  ];
+  await query(
+    `INSERT INTO reports (reporter_id, reported_user_id, reason, evidence) VALUES (NULL, $1, 'child_safety', $2)`,
+    [userId, seal(JSON.stringify(evidence), userId)],
+  );
+}
+
 export async function submitReport(
   reporterId: string,
   reportedUserId: string,
@@ -430,14 +490,18 @@ export async function submitReport(
     }
     return;
   }
+  const sharedChatId = await findSharedChat(reporterId, reportedUserId, chatId);
+  const evidence = sharedChatId ? await collectEvidence(sharedChatId, reportedUserId) : null;
   await query(
-    `INSERT INTO reports (reporter_id, reported_user_id, chat_id, reason) VALUES ($1, $2, $3, $4)`,
-    [reporterId, reportedUserId, chatId, reason],
+    `INSERT INTO reports (reporter_id, reported_user_id, chat_id, reason, evidence) VALUES ($1, $2, $3, $4, $5)`,
+    [reporterId, reportedUserId, sharedChatId, reason, evidence && seal(JSON.stringify(evidence), reportedUserId)],
   );
 
+  // Only people who really chatted with this person count towards the automatic ban.
   const count = await query<{ cnt: string }>(
     `SELECT COUNT(DISTINCT reporter_id) as cnt FROM reports
-     WHERE reported_user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
+     WHERE reported_user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'
+       AND evidence IS NOT NULL`,
     [reportedUserId],
   );
   if (parseInt(count.rows[0]?.cnt || '0', 10) >= REPORT_AUTO_FLAG_THRESHOLD) {

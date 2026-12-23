@@ -259,9 +259,12 @@ describe('TalkieNest App Check — 80 cases', () => {
     expect(typeof res.body.online).toBe('boolean');
   });
 
-  it('TC24 POST /reconnect opens chat with peer', async () => {
+  it('TC24 POST /reconnect opens only a chat both already share', async () => {
     const a = await registerUser(app, 'Reconnect A');
     const b = await registerUser(app, 'Reconnect B');
+    const stranger = await api(app, 'POST', `/api/match/reconnect/${b.user.id}`, { token: a.token });
+    expect(stranger.status).toBe(409);
+    memoryStore.openChatWithPeer(a.user.id, b.user.id);
     const res = await api<{ roomId: string; peer: unknown }>(
       app,
       'POST',
@@ -415,6 +418,7 @@ describe('TalkieNest App Check — 80 cases', () => {
   it('TC36c reconnect rejected while blocked', async () => {
     const a = await registerUser(app, 'ReconnectBlocker');
     const b = await registerUser(app, 'ReconnectBlocked');
+    memoryStore.openChatWithPeer(a.user.id, b.user.id);
     await api(app, 'POST', '/api/chat/block', {
       token: a.token,
       body: { blockedUserId: b.user.id },
@@ -629,6 +633,7 @@ describe('TalkieNest App Check — 80 cases', () => {
     // fund wallet
     await api(app, 'POST', '/api/coins/load', { token, body: { amount: 200 } });
     const peer = await registerUser(app, 'Media Peer');
+    memoryStore.openChatWithPeer(user.id, peer.user.id);
     const opened = await api<{ roomId: string }>(
       app,
       'POST',
@@ -649,13 +654,13 @@ describe('TalkieNest App Check — 80 cases', () => {
     if (res.status === 200) {
       expect(res.body.balance).toBeLessThan(200);
     }
-    void user;
   });
 
   it('TC53b send-media accepts audio voice notes', async () => {
-    const { token } = await registerUser(app, 'Voice Sender');
+    const { token, user } = await registerUser(app, 'Voice Sender');
     await api(app, 'POST', '/api/coins/load', { token, body: { amount: 200 } });
     const peer = await registerUser(app, 'Voice Peer');
+    memoryStore.openChatWithPeer(user.id, peer.user.id);
     const opened = await api<{ roomId: string }>(
       app,
       'POST',
@@ -685,9 +690,10 @@ describe('TalkieNest App Check — 80 cases', () => {
   });
 
   it('TC54 send-media rejects invalid media', async () => {
-    const { token } = await registerUser(app, 'Bad Media');
+    const { token, user } = await registerUser(app, 'Bad Media');
     await api(app, 'POST', '/api/coins/load', { token, body: { amount: 200 } });
     const peer = await registerUser(app, 'Bad Media Peer');
+    memoryStore.openChatWithPeer(user.id, peer.user.id);
     const opened = await api<{ roomId: string }>(
       app,
       'POST',

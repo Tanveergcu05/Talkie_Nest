@@ -3,7 +3,8 @@ import { Server } from 'socket.io';
 import { verifyToken } from '../middleware/auth.js';
 import { env } from '../config/env.js';
 import { logger } from '../logging/logger.js';
-import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from '../services/accountService.js';
+import { isChildAbuse, maskAbuse } from '../utils/contentModeration.js';
+import { ACCOUNT_RESTRICTED_MESSAGE, checkSession, isUserFlagged } from '../services/accountService.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
@@ -249,7 +250,12 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       logSocketAuthFailure(socket, 'invalid_token');
       return next(new Error('Invalid token'));
     }
-    if (await isUserFlagged(user.id)) {
+    const session = await checkSession(user);
+    if (session === 'ended') {
+      logSocketAuthFailure(socket, 'session_ended');
+      return next(new Error('Session ended'));
+    }
+    if (session === 'restricted') {
       logSocketAuthFailure(socket, 'account_restricted');
       return next(new Error(ACCOUNT_RESTRICTED_MESSAGE));
     }
@@ -384,6 +390,11 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         socket.emit('error_message', { error: 'Phone numbers are not allowed for your safety.', clientTempId: tempId });
         return;
       }
+      if (isChildAbuse(text)) {
+        socket.emit('error_message', { error: 'This message is not allowed.', clientTempId: tempId });
+        await chatService.fileSafetyReport(userId, text);
+        return;
+      }
       const chat = await chatService.getChatByRoom(roomId);
       if (!chat) {
         socket.emit('error_message', { error: 'Chat not available. Try again.', clientTempId: tempId });
@@ -403,7 +414,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
           senderId: replyTo.sender === 'user' ? userId : chatService.peerIdFromChat(chat, userId),
         }
         : null;
-      const msg = await chatService.saveMessage(chat.id, userId, text, 'text', type === 'view-once', replySnippet);
+      const msg = await chatService.saveMessage(chat.id, userId, maskAbuse(text), 'text', type === 'view-once', replySnippet);
       const payload = { ...msg, sender: 'user' as const, roomId, clientTempId: tempId };
       socket.emit('message_ack', payload);
       const forPeer = {

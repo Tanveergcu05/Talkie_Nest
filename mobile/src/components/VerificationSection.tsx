@@ -101,7 +101,7 @@ interface Props {
   isVerified: boolean;
   verificationStatus?: VerificationStatus;
   /** Called after documents are submitted - status stays pending until admin approves. */
-  onSubmitted?: (selfieUri: string) => void;
+  onSubmitted?: () => void;
 }
 
 export default function VerificationSection({
@@ -259,7 +259,7 @@ export default function VerificationSection({
       setOtpSent(true);
       const phoneKey = e164Phone(resolvedPhone);
       const knownTest = FIREBASE_TEST_PHONES[phoneKey];
-      if (__DEV__ && res.devCode) {
+      if (res.devCode) { // Only test servers send it.
         setDevCode(res.devCode);
         setOtp(res.devCode);
         setNotice(res.provider === 'dev'
@@ -339,10 +339,9 @@ export default function VerificationSection({
       await saveLocalProfile(userId, {
         isVerified: false,
         verificationStatus: result.verificationStatus || 'pending',
-        avatarUri: selfiePreviewUri || selfieForUpload,
       });
       setLocalPending(true);
-      onSubmitted?.(selfiePreviewUri || selfieForUpload);
+      onSubmitted?.();
       showAppDialog(
         'Submitted for review',
         'Your documents were sent. You will get a Verified badge after admin approval.',
@@ -678,7 +677,7 @@ export default function VerificationSection({
       {step === 3 && (
         <>
           <Text style={styles.privacyNoteText}>
-            Step 3: Take a selfie, then submit for admin review.
+            Step 3: Take a selfie, then submit for admin review. Only our review team sees your selfie and ID card, and both are deleted after the review.
           </Text>
           <Text style={styles.label}>Selfie</Text>
           <TouchableOpacity style={styles.selfieBtn} onPress={() => openPhotoPicker('selfie')} activeOpacity={0.85}>

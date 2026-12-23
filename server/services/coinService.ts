@@ -376,59 +376,82 @@ export interface AdRewardResult {
   error?: string;
 }
 
+type AdLimit = { balance: number; usedToday: number; error?: string };
+
+async function checkAdLimit(
+  run: (sql: string, params: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>,
+  userId: string,
+): Promise<AdLimit | null> {
+  const dayStart = `${dateOnly(new Date())}T00:00:00.000Z`;
+  const { rows } = await run(
+    `SELECT u.coins_balance,
+            COUNT(t.id) FILTER (WHERE t.created_at >= $3)::int AS used_today,
+            COALESCE(MAX(t.created_at) > NOW() - make_interval(mins => $4), FALSE) AS too_soon
+     FROM users u
+     LEFT JOIN coin_transactions t ON t.user_id = u.id AND t.type = 'bonus' AND t.description = $2
+     WHERE u.id = $1
+     GROUP BY u.id`,
+    [userId, AD_REWARD_DESC, dayStart, AD_REWARD_COOLDOWN_MINUTES],
+  );
+  if (!rows[0]) return null;
+  const usedToday = rows[0].used_today as number;
+  return {
+    balance: rows[0].coins_balance as number,
+    usedToday,
+    error: rows[0].too_soon
+      ? `Wait ${AD_REWARD_COOLDOWN_MINUTES} minutes between ads.`
+      : usedToday >= AD_REWARD_MAX_PER_DAY ? 'Daily ad limit reached. Come back tomorrow.' : undefined,
+  };
+}
+
+async function grantAdReward(client: PoolClient, userId: string): Promise<AdRewardResult> {
+  // Lock the user row so parallel claims cannot all pass the limits.
+  await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const limit = await checkAdLimit((sql, params) => client.query(sql, params), userId);
+  if (!limit) return { ok: false, balance: 0, reward: 0, error: 'User not found' };
+  const remainingToday = Math.max(0, AD_REWARD_MAX_PER_DAY - limit.usedToday);
+  if (limit.error) return { ok: false, balance: limit.balance, reward: 0, remainingToday, error: limit.error };
+  const balance = await applyCoinChange(client, userId, AD_REWARD_COINS, 'bonus', AD_REWARD_DESC);
+  return { ok: true, balance: balance ?? 0, reward: AD_REWARD_COINS, remainingToday: remainingToday - 1 };
+}
+
+/** Without Google's confirmation: only for test servers, where test ads send none. */
 export async function claimAdReward(userId: string): Promise<AdRewardResult> {
   if (useMemoryStore) return memoryStore.claimAdReward(userId);
+  return withTransaction((client) => grantAdReward(client, userId));
+}
 
+/** Pays for one ad view that Google confirmed. A repeated callback changes nothing. */
+export async function payConfirmedAd(transactionId: string, userId: string): Promise<AdRewardResult | null> {
   return withTransaction(async (client) => {
-    // Lock the user row so parallel claims cannot all pass the cooldown check.
-    const user = await client.query<{ coins_balance: number }>(
-      'SELECT coins_balance FROM users WHERE id = $1 FOR UPDATE',
-      [userId],
+    const receipt = await client.query(
+      `INSERT INTO ad_reward_receipts (transaction_id, user_id)
+       SELECT $1, id FROM users WHERE id::text = $2
+       ON CONFLICT DO NOTHING RETURNING transaction_id`,
+      [transactionId, userId],
     );
-    if (!user.rows[0]) return { ok: false, balance: 0, reward: 0, error: 'User not found' };
-    const currentBalance = user.rows[0].coins_balance;
-
-    const since = new Date(Date.now() - AD_REWARD_COOLDOWN_MINUTES * 60_000).toISOString();
-    const recent = await client.query<{ created_at: string }>(
-      `SELECT created_at FROM coin_transactions
-       WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at > $3
-       ORDER BY created_at DESC LIMIT 1`,
-      [userId, AD_REWARD_DESC, since],
-    );
-    if (recent.rows[0]) {
-      return {
-        ok: false,
-        balance: currentBalance,
-        reward: 0,
-        error: `Wait ${AD_REWARD_COOLDOWN_MINUTES} minutes between ads.`,
-      };
+    if (!receipt.rows[0]) return null;
+    const result = await grantAdReward(client, userId);
+    if (result.ok) {
+      await client.query('UPDATE ad_reward_receipts SET paid = TRUE WHERE transaction_id = $1', [transactionId]);
     }
-
-    const dayStart = `${dateOnly(new Date())}T00:00:00.000Z`;
-    const dayCount = await client.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM coin_transactions
-       WHERE user_id = $1 AND type = 'bonus' AND description = $2 AND created_at >= $3`,
-      [userId, AD_REWARD_DESC, dayStart],
-    );
-    const usedToday = Number(dayCount.rows[0]?.n ?? 0);
-    if (usedToday >= AD_REWARD_MAX_PER_DAY) {
-      return {
-        ok: false,
-        balance: currentBalance,
-        reward: 0,
-        remainingToday: 0,
-        error: 'Daily ad limit reached. Come back tomorrow.',
-      };
-    }
-
-    const balance = await applyCoinChange(client, userId, AD_REWARD_COINS, 'bonus', AD_REWARD_DESC);
-    return {
-      ok: true,
-      balance: balance ?? 0,
-      reward: AD_REWARD_COINS,
-      remainingToday: Math.max(0, AD_REWARD_MAX_PER_DAY - usedToday - 1),
-    };
+    return result;
   });
+}
+
+/** Asked before an ad is shown, so nobody watches one that cannot pay. */
+export async function getAdRewardStatus(userId: string) {
+  // Google cannot reach a test server, and its test ads are never confirmed.
+  const confirmedBy = env.nodeEnv === 'production' ? 'google' as const : 'app' as const;
+  if (useMemoryStore) return { available: true, confirmedBy, reward: AD_REWARD_COINS };
+  const limit = await checkAdLimit(query, userId);
+  return {
+    available: !!limit && !limit.error,
+    error: limit?.error,
+    remainingToday: Math.max(0, AD_REWARD_MAX_PER_DAY - (limit?.usedToday ?? 0)),
+    confirmedBy,
+    reward: AD_REWARD_COINS,
+  };
 }
 
 export async function transferGift(

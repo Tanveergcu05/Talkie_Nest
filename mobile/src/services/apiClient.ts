@@ -54,6 +54,35 @@ export async function clearToken(): Promise<void> {
   await store.deleteItemAsync(TOKEN_KEY);
 }
 
+/** What the server answered besides the message, such as needsRequest. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly data: Record<string, unknown>) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+let onSessionEnded: () => void = () => {};
+
+/** Called when the server no longer accepts this login, e.g. the password was changed. */
+export function setSessionEndedHandler(handler: () => void): void {
+  onSessionEnded = handler;
+}
+
+let replacingLogin = false;
+
+/** Runs a call that makes the current login invalid and stores the new one. */
+export async function replaceLogin<T extends { token: string }>(call: () => Promise<T>): Promise<T> {
+  replacingLogin = true;
+  try {
+    const result = await call();
+    await setToken(result.token);
+    return result;
+  } finally {
+    replacingLogin = false;
+  }
+}
+
 async function doFetch(path: string, options: RequestInit, headers: Record<string, string>) {
   return fetch(`${getApiBaseUrl()}${path}`, { ...options, headers });
 }
@@ -96,7 +125,9 @@ export async function apiFetch<T>(
             : res.status === 404
               ? 'Not found.'
               : USER_ERROR.generic;
-    throw new Error(toUserMessage(raw || fallback, fallback));
+    // Another login may have started while this request was on its way.
+    if (res.status === 401 && token && token === cachedToken && !replacingLogin) onSessionEnded();
+    throw new ApiError(toUserMessage(raw || fallback, fallback), res.status, err ?? {});
   }
   return res.json() as Promise<T>;
 }

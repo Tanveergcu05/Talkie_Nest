@@ -3,7 +3,7 @@ import { Ban, MessageSquare, Trash2 } from 'lucide-react';
 import { adminApi } from '../api';
 import { labelForReportReason } from '../constants/reportReasons';
 import { Badge, TableWrap, EmptyState, ConfirmDialog } from '../components/AdminLayout';
-import type { AdminChatMessage, AdminReport, AdminUserChat } from '../types';
+import type { AdminChatMessage, AdminReport, AdminReportEvidence, AdminUserChat } from '../types';
 
 interface ReportsPageProps {
   adminKey: string;
@@ -20,6 +20,7 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<AdminChatMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [evidence, setEvidence] = useState<AdminReportEvidence[] | null>(null);
 
   const runAction = async () => {
     if (!confirm) return;
@@ -39,6 +40,15 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
     }
   };
 
+  const removePhoto = async (report: AdminReport) => {
+    try {
+      await adminApi.removeProfilePhoto(adminKey, report.reportedUserId);
+      setMessage('Profile photo removed');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not remove the photo');
+    }
+  };
+
   const formatDate = (d: string) => new Date(d).toLocaleString();
 
   useEffect(() => {
@@ -49,6 +59,12 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
       return;
     }
     let cancelled = false;
+    setEvidence(null);
+    adminApi.getReportEvidence(adminKey, reviewReport.id)
+      .then((data) => { if (!cancelled) setEvidence(data.evidence); })
+      .catch((err) => {
+        if (!cancelled) setMessage(err instanceof Error ? err.message : 'Failed to load saved messages');
+      });
     setChatsLoading(true);
     setActiveChatId(null);
     setChatMessages([]);
@@ -131,7 +147,7 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
                     <p className="font-mono text-xs">{r.reportedDisplayId || r.reportedUserId.slice(0, 8)}</p>
                   </td>
                   <td className="px-4 py-3 text-gray-400 font-mono text-xs">
-                    {r.reporterDisplayId || r.reporterId.slice(0, 8)}
+                    {r.reporterDisplayId || r.reporterId?.slice(0, 8) || 'TalkieNest server'}
                   </td>
                   <td className="px-4 py-3 max-w-xs truncate">
                     {r.reason
@@ -204,6 +220,24 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
               <button onClick={() => setReviewReport(null)} className="px-3 py-1.5 rounded-lg text-sm bg-white/5">Close</button>
             </div>
 
+            {evidence && evidence.length > 0 && (
+              <div className="border border-amber-500/30 rounded-lg overflow-y-auto max-h-[30vh] p-3 mb-3 space-y-2">
+                <p className="text-xs text-amber-400 font-medium">Saved when the report was made</p>
+                {evidence.map((m, i) => (
+                  <div key={i} className="text-xs">
+                    <span className={m.sender === 'reported' ? 'text-red-300' : 'text-gray-400'}>
+                      {m.sender === 'reported' ? 'Reported user' : 'Reporter'}
+                    </span>
+                    {' · '}
+                    {formatDate(m.sentAt)}
+                    {m.type === 'image' && m.body
+                      ? <img src={m.body} alt="Reported photo" className="mt-1 max-h-60 rounded" />
+                      : <p className="text-gray-300 break-words">{m.type === 'text' ? m.body : `[${m.type}]`}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-h-0 flex-1 overflow-hidden">
               <div className="border border-white/10 rounded-lg overflow-y-auto max-h-[55vh]">
                 {chatsLoading ? (
@@ -271,6 +305,12 @@ export default function ReportsPage({ adminKey, reports, onRefresh }: ReportsPag
                 className="px-3 py-2 rounded-lg text-sm bg-white/5"
               >
                 Dismiss report
+              </button>
+              <button
+                onClick={() => { void removePhoto(reviewReport); }}
+                className="px-3 py-2 rounded-lg text-sm bg-white/5"
+              >
+                Remove profile photo
               </button>
               <button
                 onClick={() => setConfirm({ type: 'ban', report: reviewReport })}

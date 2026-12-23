@@ -4,7 +4,7 @@ import { UserProfile } from '../types';
 
 
 
-interface AuthResponse {
+export interface AuthResponse {
 
   token: string;
 
@@ -46,7 +46,7 @@ interface AuthResponse {
 
 
 
-function toProfile(u: AuthResponse['user']): UserProfile {
+export function toProfile(u: AuthResponse['user']): UserProfile {
 
   return {
 

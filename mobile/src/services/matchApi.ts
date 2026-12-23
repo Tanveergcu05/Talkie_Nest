@@ -1,4 +1,4 @@
-import { apiFetch } from './apiClient';
+import { ApiError, apiFetch } from './apiClient';
 import { MatchedFriend } from '../types';
 import { createPresenceLoader } from './presenceBatch';
 
@@ -84,8 +84,7 @@ export interface ReconnectResult {
 
 export type ReconnectOutcome =
   | { ok: true; result: ReconnectResult }
-  | { ok: false; blocked: true }
-  | { ok: false; blocked?: false };
+  | { ok: false; blocked?: boolean; needsRequest?: boolean };
 
 export async function reconnectToPeer(peerId: string): Promise<ReconnectResult | null> {
   const outcome = await reconnectToPeerDetailed(peerId);
@@ -100,12 +99,35 @@ export async function reconnectToPeerDetailed(peerId: string): Promise<Reconnect
     });
     return { ok: true, result };
   } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : '';
-    if (/blocked/i.test(message)) {
-      return { ok: false, blocked: true };
-    }
-    return { ok: false };
+    const data = e instanceof ApiError ? e.data : {};
+    return { ok: false, blocked: !!data.blocked, needsRequest: !!data.needsRequest };
   }
+}
+
+export interface ChatRequest {
+  id: string;
+  createdAt: string;
+  from: MatchedFriend & { displayId?: string };
+}
+
+/** 'open': both already share a chat, or the other person had asked first. */
+export async function sendChatRequest(peerId: string): Promise<'sent' | 'open'> {
+  const res = await apiFetch<{ status: 'sent' | 'open' }>('/api/match/requests', {
+    method: 'POST',
+    body: JSON.stringify({ peerId }),
+  });
+  return res.status;
+}
+
+export async function getChatRequests(): Promise<ChatRequest[]> {
+  return (await apiFetch<{ requests: ChatRequest[] }>('/api/match/requests')).requests;
+}
+
+export async function answerChatRequest(requestId: string, accept: boolean): Promise<void> {
+  await apiFetch(`/api/match/requests/${requestId}/respond`, {
+    method: 'POST',
+    body: JSON.stringify({ accept }),
+  });
 }
 
 

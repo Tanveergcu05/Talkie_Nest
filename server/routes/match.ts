@@ -3,6 +3,8 @@ import { deliverMatch } from '../sockets/matchDelivery.js';
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendRouteError } from '../middleware/errors.js';
+import * as chatRequestService from '../services/chatRequestService.js';
+import { isUuid } from '../utils/ids.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
@@ -158,30 +160,70 @@ router.post('/presence', authMiddleware, async (req, res) => {
   }
 });
 
+/** Opens the Safe Zone chat that both people already share. Anyone else must send a request. */
 router.post('/reconnect/:peerId', authMiddleware, async (req, res) => {
   try {
     const userId = req.user!.id;
     const peerId = req.params.peerId;
+    if (!isUuid(peerId)) return res.status(404).json({ error: 'User not found' });
     if (await chatService.isBlockedEitherWay(userId, peerId)) {
       return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
     }
-    const opened = await matchService.openChatWithPeer(userId, peerId);
-    if (!opened) {
-      return res.status(404).json({ error: 'User not found' });
-    }
     const peer = await chatService.buildPeerProfile(peerId);
     if (!peer) return res.status(404).json({ error: 'User not found' });
-    const online = await matchService.isUserOnline(peerId);
+    const opened = await matchService.findLockedRoomWithPeer(userId, peerId);
+    if (!opened) {
+      return res.status(409).json({ error: 'Send a chat request first.', needsRequest: true });
+    }
     res.json({
-      roomId: opened.roomId,
-      chatId: opened.chatId,
+      ...opened,
       mode: 'p2p',
       peer,
-      peerOnline: online,
-      reopened: !opened.created,
+      peerOnline: await matchService.isUserOnline(peerId),
+      reopened: true,
     });
   } catch (err) {
     sendRouteError(res, err, 'Reconnect failed', 500, req);
+  }
+});
+
+router.get('/requests', authMiddleware, async (req, res) => {
+  try {
+    res.json({ requests: await chatRequestService.listChatRequests(req.user!.id) });
+  } catch (err) {
+    sendRouteError(res, err, 'Could not load chat requests', 500, req);
+  }
+});
+
+router.post('/requests', authMiddleware, async (req, res) => {
+  try {
+    const userId = req.user!.id;
+    const { peerId } = req.body ?? {};
+    if (!isUuid(peerId) || peerId === userId) return res.status(404).json({ error: 'User not found' });
+    if (await chatService.isBlockedEitherWay(userId, peerId)) {
+      return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
+    }
+    const result = await chatRequestService.sendChatRequest(userId, peerId);
+    if (!result) return res.status(404).json({ error: 'User not found' });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof chatRequestService.TooManyRequestsError) {
+      return res.status(429).json({ error: err.message });
+    }
+    sendRouteError(res, err, 'Could not send the request', 500, req);
+  }
+});
+
+router.post('/requests/:requestId/respond', authMiddleware, async (req, res) => {
+  try {
+    const { requestId } = req.params;
+    const result = isUuid(requestId)
+      ? await chatRequestService.respondToChatRequest(req.user!.id, requestId, req.body?.accept === true)
+      : null;
+    if (!result) return res.status(404).json({ error: 'This request was not found.' });
+    res.json(result);
+  } catch (err) {
+    sendRouteError(res, err, 'Could not answer the request', 500, req);
   }
 });
 

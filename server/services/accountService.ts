@@ -39,19 +39,19 @@ async function clearFlagDb(userId: string): Promise<void> {
   );
 }
 
-/**
- * Returns true when the user is currently restricted.
- * Auto-clears expired timed bans (`flagged_until` in the past).
- */
-export async function isUserFlagged(userId: string): Promise<boolean> {
-  if (useMemoryStore) return memoryStore.isFlagged(userId);
+interface AccountState { is_flagged: boolean; flagged_until: string | null; token_version: number }
 
-  const result = await query<{ is_flagged: boolean; flagged_until: string | null }>(
-    'SELECT is_flagged, flagged_until FROM users WHERE id = $1',
+async function getAccountState(userId: string): Promise<AccountState | undefined> {
+  const result = await query<AccountState>(
+    'SELECT is_flagged, flagged_until, token_version FROM users WHERE id = $1',
     [userId],
   );
-  const row = result.rows[0];
-  if (!row?.is_flagged) return false;
+  return result.rows[0];
+}
+
+/** Auto-clears expired timed bans (`flagged_until` in the past). */
+async function isRestricted(userId: string, row: AccountState): Promise<boolean> {
+  if (!row.is_flagged) return false;
 
   if (row.flagged_until) {
     const until = new Date(row.flagged_until).getTime();
@@ -61,6 +61,27 @@ export async function isUserFlagged(userId: string): Promise<boolean> {
     }
   }
   return true;
+}
+
+/** Returns true when the user is currently restricted. */
+export async function isUserFlagged(userId: string): Promise<boolean> {
+  if (useMemoryStore) return memoryStore.isFlagged(userId);
+  const row = await getAccountState(userId);
+  return row ? isRestricted(userId, row) : false;
+}
+
+/** 'ended': the account is gone, or its password changed after this login. */
+export async function checkSession(
+  login: { id: string; tv?: number },
+): Promise<'ok' | 'ended' | 'restricted'> {
+  if (useMemoryStore) {
+    const user = memoryStore.getUser(login.id);
+    if (!user || (user.token_version ?? 0) !== (login.tv ?? 0)) return 'ended';
+    return memoryStore.isFlagged(login.id) ? 'restricted' : 'ok';
+  }
+  const row = await getAccountState(login.id);
+  if (!row || row.token_version !== (login.tv ?? 0)) return 'ended';
+  return await isRestricted(login.id, row) ? 'restricted' : 'ok';
 }
 
 export async function getRestrictionMessage(userId: string): Promise<string> {

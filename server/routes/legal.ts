@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
+import { REPORT_EVIDENCE_DAYS } from '../services/dataRetention.js';
+import { photoModerationActive } from '../services/photoModeration.js';
 
 const router = Router();
 
@@ -49,30 +51,49 @@ function privacyBody(reqHost?: string): string {
 
   return `
   <h1>TalkieNest Privacy Policy</h1>
-  <p><strong>Last updated:</strong> August 2026</p>
+  <p><strong>Last updated:</strong> December 2026</p>
   <p>TalkieNest is operated by <strong>Multiversed</strong>, Pakistan. This policy explains how we handle your information.</p>
 
   <h2>Information We Collect</h2>
   <ul>
-    <li><strong>Account data:</strong> Display name, Talkie ID, age, gender, interests, and password credentials.</li>
-    <li><strong>Profile &amp; verification:</strong> Profile photo, phone number, ID document, and selfie when you choose verification.</li>
-    <li><strong>Chat data:</strong> Messages, media, reports, blocks, and Safe Zone chat history.</li>
-    <li><strong>Technical data:</strong> Device/app information, connection and crash logs, and push notification tokens.</li>
-    <li><strong>Purchases:</strong> Product and purchase-verification information for Talkie Coins.</li>
+    <li><strong>Account data:</strong> Display name, Talkie ID, age, gender, interests, and a password that is stored only as a one-way hash.</li>
+    <li><strong>Profile photo:</strong> If you add one. Other users can see it with your name, age, gender and interests.</li>
+    <li><strong>Phone number:</strong> If you verify it. It is checked by SMS through Google Firebase and is used for verification and to reset a forgotten password. Other users never see it.</li>
+    <li><strong>ID card and selfie:</strong> Only if you ask for the verified badge. They are stored encrypted, seen only by our review team, and deleted as soon as the review is decided.</li>
+    <li><strong>Chat data:</strong> Messages, photos, videos and voice notes you send, chat requests, reports and blocks. Chats are not end-to-end encrypted.</li>
+    <li><strong>Technical data:</strong> IP address, app version, crash and connection logs, and a push notification token if you allow notifications.</li>
+    <li><strong>Coins and purchases:</strong> Coin history, and the product and receipt information needed to confirm a purchase. We never receive your card details.</li>
   </ul>
 
   <h2>How We Use Data</h2>
   <ul>
     <li>To provide accounts, matching, chat, verification, and coins features.</li>
-    <li>To prevent abuse, fraud, scams, and security issues.</li>
-    <li>To review reports, enforce our rules, send enabled notifications, and improve reliability.</li>
+    <li>To prevent abuse, fraud, scams, and security issues. Messages are checked automatically for phone numbers and abusive words.${
+      photoModerationActive()
+        ? ' Photos are checked automatically by Google Gemini before others can see them.'
+        : ''
+    }</li>
+    <li>To review reports. When someone reports you, an encrypted copy of the last messages of that chat is kept for our review team, even if the chat ends.</li>
+    <li>To send notifications you allowed and to improve reliability.</li>
   </ul>
 
+  <h2>AI Chat</h2>
+  <p>If you choose to chat with the AI while no one is available, your messages in that chat may be sent to Google Gemini to write the replies. The app always shows that you are talking to an AI.</p>
+
+  <h2>Ads</h2>
+  <p>The app shows ads from Google AdMob. We ask for non-personalised ads. AdMob may use your device's advertising ID, IP address and general ad activity to show and measure ads and to prevent fraud. When you watch an ad for coins, Google tells our server that the ad was watched.</p>
+
   <h2>Data Sharing</h2>
-  <p>We do not sell personal data. We may use trusted providers for hosting, database services, Firebase/Expo notifications, Google Play or Apple purchase verification, advertisements, and optional AI features. We may also disclose information when required by law or needed to protect users.</p>
+  <p>We do not sell personal data. We share only what is needed with: hosting and database providers, Google Firebase (SMS codes), Expo and Google (notifications), Google Play or Apple (purchases), Google AdMob (ads), and Google Gemini (optional AI features). We may also disclose information when required by law or needed to protect users.</p>
 
   <h2>Data Retention</h2>
-  <p>Timed chats may be deleted after timeout or skip. Safe Zone chats may remain until deleted by a user or on account deletion. Limited data may be retained for security, fraud prevention, payments, legal obligations, or disputes.</p>
+  <ul>
+    <li><strong>Timed chats</strong> are deleted from our server when the time ends or someone skips.</li>
+    <li><strong>Safe Zone chats</strong> stay until they are deleted or your account is deleted. The app also keeps a copy on your phone.</li>
+    <li><strong>ID card and selfie pictures</strong> are deleted when the review is approved or rejected.</li>
+    <li><strong>Copies kept for a report</strong> are deleted when the report is closed, and after ${REPORT_EVIDENCE_DAYS} days at the latest.</li>
+    <li>Limited data may be kept longer where the law, payments, or a dispute require it.</li>
+  </ul>
 
   <h2>Account Deletion</h2>
   <p>You can permanently delete your account at any time:</p>
@@ -86,7 +107,7 @@ function privacyBody(reqHost?: string): string {
   <p>Depending on your location, you may request access, correction, deletion, or a copy of your data by contacting <a href="mailto:${support}">${support}</a>.</p>
 
   <h2>Security</h2>
-  <p>We use reasonable safeguards, including password hashing and HTTPS in production. No online service can guarantee complete security.</p>
+  <p>We use reasonable safeguards, including password hashing, encrypted ID pictures and HTTPS in production. No online service can guarantee complete security.</p>
 
   <h2>Children</h2>
   <p>TalkieNest is for adults aged 18 and older. We do not knowingly collect data from users under 18.</p>
@@ -103,7 +124,7 @@ function termsBody(reqHost?: string): string {
 
   return `
   <h1>TalkieNest Terms of Service</h1>
-  <p><strong>Last updated:</strong> August 2026</p>
+  <p><strong>Last updated:</strong> December 2026</p>
   <p>TalkieNest is operated by <strong>Multiversed</strong>, Pakistan. By creating an account or using the app, you agree to these Terms and our <a href="${appUrl}/privacy-policy">Privacy Policy</a>.</p>
 
   <h2>Eligibility</h2>

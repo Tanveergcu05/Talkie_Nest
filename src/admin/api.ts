@@ -71,6 +71,12 @@ export const adminApi = {
   dismissReport: (key: string, reportId: string) =>
     adminFetch<{ ok: boolean }>(`/reports/${reportId}`, key, { method: 'DELETE' }),
 
+  getReportEvidence: (key: string, reportId: string) =>
+    adminFetch<{ evidence: import('./types').AdminReportEvidence[] | null }>(`/reports/${reportId}/evidence`, key),
+
+  removeProfilePhoto: (key: string, userId: string) =>
+    adminFetch<{ ok: boolean }>(`/users/${userId}/remove-photo`, key, { method: 'POST' }),
+
   banUserForReports: (key: string, userId: string) =>
     adminFetch<{ ok: boolean }>(`/ban-reports/${userId}`, key, { method: 'POST' }),
 

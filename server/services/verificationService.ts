@@ -1,6 +1,7 @@
 import { query } from '../db/pool.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { validateVerificationSubmission } from '../utils/validation.js';
+import { isSealed, open, seal } from '../utils/secretBox.js';
 import { isPhoneVerified } from './otpService.js';
 
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | null;
@@ -39,6 +40,53 @@ function toPublicProfile(row: {
     verificationStatus: (row.verification_status as VerificationStatus) ?? null,
     avatarUri: row.avatar_uri || undefined,
   };
+}
+
+const DOC_COLUMNS = ['verification_id_card', 'verification_id_card_back', 'verification_selfie'] as const;
+type DocRow = Record<(typeof DOC_COLUMNS)[number], string | null>;
+
+/** The pictures an admin is about to check. Null once a decision was made. */
+export async function getVerificationPictures(userId: string): Promise<DocRow | null> {
+  if (useMemoryStore) {
+    const u = memoryStore.getUser(userId);
+    return u ? {
+      verification_id_card: u.verification_id_card ?? null,
+      verification_id_card_back: u.verification_id_card_back ?? null,
+      verification_selfie: u.verification_selfie ?? null,
+    } : null;
+  }
+  const result = await query<DocRow>(
+    `SELECT ${DOC_COLUMNS.join(', ')} FROM users WHERE id = $1`,
+    [userId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const read = (value: string | null) => (value && isSealed(value) ? open(value, userId) : value);
+  return {
+    verification_id_card: read(row.verification_id_card),
+    verification_id_card_back: read(row.verification_id_card_back),
+    verification_selfie: read(row.verification_selfie),
+  };
+}
+
+/** Run at startup: pictures sent before encryption existed are encrypted in place. */
+export async function sealStoredVerificationPictures(): Promise<number> {
+  if (useMemoryStore) return 0;
+  const pending = await query<{ id: string }>(
+    `SELECT id FROM users WHERE ${DOC_COLUMNS.map((c) => `${c} LIKE 'data:%'`).join(' OR ')}`,
+  );
+  // One at a time: three pictures per person can be 10 MB.
+  for (const { id } of pending.rows) {
+    const row = (await query<DocRow>(`SELECT ${DOC_COLUMNS.join(', ')} FROM users WHERE id = $1`, [id])).rows[0];
+    if (!row) continue;
+    for (const column of DOC_COLUMNS) {
+      const value = row[column];
+      if (!value || isSealed(value)) continue;
+      // The old value is compared so that a decision made meanwhile is not undone.
+      await query(`UPDATE users SET ${column} = $2 WHERE id = $1 AND ${column} = $3`, [id, seal(value, id), value]);
+    }
+  }
+  return pending.rows.length;
 }
 
 export async function submitVerification(
@@ -95,15 +143,14 @@ export async function submitVerification(
          verification_phone = $2,
          verification_id_card = $3,
          verification_id_card_back = $4,
-         verification_selfie = $5,
-         avatar_uri = COALESCE(avatar_uri, $5)
+         verification_selfie = $5
      WHERE id = $1`,
     [
       userId,
       validated.phone,
-      validated.idCardBase64,
-      validated.idCardBackBase64,
-      validated.selfieBase64,
+      seal(validated.idCardBase64, userId),
+      seal(validated.idCardBackBase64, userId),
+      seal(validated.selfieBase64, userId),
     ],
   );
 

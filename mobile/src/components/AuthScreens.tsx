@@ -36,7 +36,7 @@ function mapLoginError(err: unknown): string {
   return msg;
 }
 
-function PasswordInput({
+export function PasswordInput({
   value,
   onChangeText,
   placeholder,
@@ -367,6 +367,14 @@ export function LoginScreen({
             theme={theme}
           />
           <FieldError message={passwordError} />
+          <TouchableOpacity
+            onPress={() => { if (!busy) onNavigate(AppScreen.FORGOT_PASSWORD); }}
+            style={styles.forgotLink}
+            disabled={busy}
+            hitSlop={8}
+          >
+            <Text style={[styles.switchAccent, { color: theme.primary, fontSize: fontSizes.sm }]}>Forgot password?</Text>
+          </TouchableOpacity>
         </View>
 
         <GradientButton
@@ -849,9 +857,12 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: fontSizes.xs, fontWeight: '600' },
   chipTextActive: { color: '#ffffff' },
+  forgotLink: { alignSelf: 'flex-end', marginTop: spacing.sm },
   switchLink: { marginTop: spacing.lg, alignItems: 'center' },
   switchText: { fontSize: fontSizes.sm },
   switchAccent: { fontWeight: '700' },
   authError: { fontSize: fontSizes.sm, fontWeight: '600', marginBottom: spacing.md, textAlign: 'center' },
   signupScroll: { paddingBottom: 120 },
 });
+
+export const authStyles = styles;
