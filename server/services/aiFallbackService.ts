@@ -64,7 +64,7 @@ function recentBotTexts(messages: { sender: string; text: string }[]): string[] 
 }
 
 /** Persona-aware simulated replies (free — no Gemini). Avoids repeating last replies. */
-function simulatedReply(
+export function simulatedReply(
   text: string,
   persona: AiReplyPersona,
   recentBot: string[] = [],

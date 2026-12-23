@@ -20,7 +20,6 @@ import {
 } from '../services/socketService';
 import {
   MatchResult, joinMatchQueue, cancelMatchQueue, isMatchResult,
-  requestAiFallback,
 } from '../services/matchApi';
 import { hapticSuccess } from '../utils/haptics';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
@@ -33,11 +32,8 @@ interface Props {
 }
 
 function isValidMatch(result: MatchResult): boolean {
-  if (result.mode === 'ai_test' && result.peer?.id) return true;
   return result.mode === 'p2p' && !!result.peer?.id;
 }
-
-const AI_FALLBACK_MS = 7_000;
 
 export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }: Props) {
   const insets = useSafeAreaInsets();
@@ -51,13 +47,10 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
   const animLoopRef = useRef<Animated.CompositeAnimation | null>(null);
   const matchedRef = useRef(false);
   const cancelledRef = useRef(false);
-  const aiTriedRef = useRef(false);
   const pollFailsRef = useRef(0);
   const [statusText, setStatusText] = useState(strings.searching.lookingOnline);
   const [liveCount, setLiveCount] = useState(onlineCount);
   const [restrictedMessage, setRestrictedMessage] = useState<string | null>(null);
-  const [showAiFallback, setShowAiFallback] = useState(false);
-  const [connectingAi, setConnectingAi] = useState(false);
 
   useEffect(() => {
     if (typeof onlineCount === 'number') setLiveCount(onlineCount);
@@ -105,7 +98,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     };
 
     let pollTimer: ReturnType<typeof setInterval> | null = null;
-    let aiTimer: ReturnType<typeof setTimeout> | null = null;
 
     const run = async () => {
       try {
@@ -117,12 +109,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
         onSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
         setStatusText(strings.searching.lookingShort);
         joinQueue();
-        // After 7s offer AI opt-in — do not auto-match
-        aiTimer = setTimeout(() => {
-          if (matchedRef.current || cancelledRef.current) return;
-          setShowAiFallback(true);
-          setStatusText(strings.searching.stillSearchingAi);
-        }, AI_FALLBACK_MS);
       } catch {
         setStatusText(strings.common.connecting);
       }
@@ -141,9 +127,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           if (isMatchResult(res) && isValidMatch(res)) finish(res);
           else {
             setStatusText((prev) => (
-              prev === strings.searching.stillSearchingAi
-              || prev === strings.searching.stillSearching
-              || prev === strings.common.connecting
+              prev === strings.common.connecting
                 ? prev
                 : strings.searching.lookingShort
             ));
@@ -175,7 +159,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       spin.stopAnimation();
       fadeIn.stopAnimation();
       if (pollTimer) clearInterval(pollTimer);
-      if (aiTimer) clearTimeout(aiTimer);
       offSocket('match_found', onMatch as (...args: unknown[]) => void);
       offSocket('presence_update', onPresence as (...args: unknown[]) => void);
       offSocket('account_restricted', onRestricted as (...args: unknown[]) => void);
@@ -204,42 +187,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
     leaveQueue();
     cancelMatchQueue().catch(() => {});
     onCancel();
-  };
-
-  const handleChatWithAi = async () => {
-    if (matchedRef.current || cancelledRef.current || aiTriedRef.current) return;
-    aiTriedRef.current = true;
-    setConnectingAi(true);
-    setStatusText(strings.common.connecting);
-    try {
-      if (!getSocket()?.connected) await connectSocket();
-      if (cancelledRef.current) return;
-      const queued = await joinMatchQueue(getSocket()?.id);
-      if (cancelledRef.current) return;
-      if (isMatchResult(queued) && isValidMatch(queued)) {
-        matchedRef.current = true;
-        setStatusText(strings.searching.matchFound);
-        onMatched(queued);
-        return;
-      }
-      const result = await requestAiFallback();
-      if (cancelledRef.current) return;
-      if (isValidMatch(result)) {
-        matchedRef.current = true;
-        setStatusText(strings.searching.matchFound);
-        onMatched(result);
-      } else {
-        setStatusText(strings.searching.stillSearching);
-        aiTriedRef.current = false;
-      }
-    } catch {
-      if (!cancelledRef.current) {
-        setStatusText(strings.searching.stillSearching);
-        aiTriedRef.current = false;
-      }
-    } finally {
-      setConnectingAi(false);
-    }
   };
 
   if (restrictedMessage) {
@@ -306,14 +253,6 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-        {showAiFallback ? (
-          <GradientButton
-            label={connectingAi ? strings.common.connecting : strings.searching.chatWithAi}
-            onPress={() => { void handleChatWithAi(); }}
-            disabled={connectingAi}
-            style={styles.footerBtn}
-          />
-        ) : null}
         <GradientButton
           label={strings.searching.cancelSearch}
           variant="outline"

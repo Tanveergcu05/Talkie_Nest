@@ -34,7 +34,8 @@ export const env = {
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   /** gemini-2.0-flash, used before, was shut down by Google in June 2026. */
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-  aiFallbackEnabled: process.env.AI_FALLBACK_ENABLED !== 'false',
+  /** AI chat partner, always labelled as AI. Off: the app does not offer it at the moment. */
+  aiFallbackEnabled: process.env.AI_FALLBACK_ENABLED === 'true',
   matchWindowSeconds: parseInt(process.env.MATCH_WINDOW_SECONDS || '90', 10),
   reconnectGraceSeconds: parseInt(process.env.RECONNECT_GRACE_SECONDS || '5', 10),
   adminKey: process.env.ADMIN_KEY || 'talkienest-admin-dev',
