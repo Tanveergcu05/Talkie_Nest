@@ -104,12 +104,12 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     borderColor: colors.rose200,
   },
   chipActive: {
-    backgroundColor: colors.textDark,
-    borderColor: colors.textDark,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   chipDisabled: { opacity: 0.4 },
   chipText: { fontSize: fontSizes.xs, fontWeight: '600', color: colors.textGray },
-  chipTextActive: { color: colors.exploreBg },
+  chipTextActive: { color: colors.white },
   chipTextDisabled: { color: colors.textLight },
   hint: {
     fontSize: fontSizes.xs,

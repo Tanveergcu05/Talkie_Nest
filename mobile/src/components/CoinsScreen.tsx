@@ -301,7 +301,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
 
         {showWelcomeOffer && wallet && (
           <View style={[styles.welcomeBanner, cardShadowStyle]}>
-            <Gift size={22} color={colors.textGray} />
+            <Gift size={22} color={colors.accent} />
             <View style={{ flex: 1 }}>
               {wallet.welcomeBonusUnlocked ? (
                 <>
@@ -359,7 +359,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
         )}
 
         <View style={[styles.welcomeBanner, cardShadowStyle]}>
-          <Play size={22} color={colors.textGray} />
+          <Play size={22} color={colors.accent} />
           <View style={{ flex: 1 }}>
             <Text style={styles.welcomeTitle}>Watch ad for free coins</Text>
             <Text style={styles.welcomeSub}>
@@ -421,7 +421,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
                   {buying === pkg.productId ? (
                     <ActivityIndicator color={colors.accent} size="small" />
                   ) : (
-                    <Coins size={22} color={packsLocked ? colors.textLight : colors.textDark} />
+                    <Coins size={22} color={packsLocked ? colors.textLight : colors.primary} />
                   )}
                   <Text style={styles.packageAmount}>{pkg.amount} coins</Text>
                   <Text style={styles.packagePrice}>
@@ -508,7 +508,7 @@ function createStyles(colors: AppColorPalette) {
       flexDirection: 'row', alignItems: 'center', gap: spacing.md,
     },
     packageLocked: { opacity: 0.55 },
-    packagePopular: { borderColor: colors.textDark, borderWidth: 1.5 },
+    packagePopular: { borderColor: colors.primary, borderWidth: 1.5 },
     popularBadge: {
       fontSize: fontSizes.xs, fontWeight: '700', color: colors.textDark,
       backgroundColor: colors.mutedBg, paddingHorizontal: 6, paddingVertical: 2,

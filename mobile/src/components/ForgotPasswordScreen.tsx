@@ -119,10 +119,10 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
                     accessibilityState={{ checked: chosen }}
                     style={[
                       styles.chip,
-                      { borderColor: chosen ? theme.textDark : theme.rose200, backgroundColor: chosen ? theme.textDark : theme.card },
+                      { borderColor: chosen ? theme.primary : theme.rose200, backgroundColor: chosen ? theme.primary : theme.card },
                     ]}
                   >
-                    <Text style={[styles.chipText, { color: chosen ? theme.exploreBg : theme.textDark }]}>
+                    <Text style={[styles.chipText, { color: chosen ? theme.white : theme.textDark }]}>
                       {a.displayName} · @{a.userId}
                     </Text>
                   </TouchableOpacity>

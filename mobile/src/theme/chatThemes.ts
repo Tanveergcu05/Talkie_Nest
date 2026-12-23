@@ -6,7 +6,7 @@ export interface ChatTheme {
   header: string;
   border: string;
   peerBubble: string;
-  /** Your own messages and the send button. White text on it is always at least 4.5:1. */
+  /** Your own messages; the send button takes the second colour. */
   userBubble: [string, string];
   inputBg: string;
   inputBorder: string;
@@ -37,14 +37,14 @@ export const CHAT_THEMES: ChatTheme[] = [
   {
     ...lightText,
     id: 'light', name: 'Light',
-    bg: '#faf9f7', header: '#ffffff', border: '#ebe8e4', peerBubble: '#ffffff', userBubble: solid('#cf3550'),
-    inputBg: '#f7f5f2', inputBorder: '#dedad4', mutedText: '#646a75',
+    bg: '#fcf9f9', header: '#ffffff', border: '#f3f4f6', peerBubble: '#ffffff', userBubble: ['#ff6050', '#ff4260'],
+    inputBg: '#ffffff', inputBorder: '#ffd5d2', titleText: '#111827', peerText: '#111827', mutedText: '#636b78',
   },
   {
     ...darkText,
     id: 'dark', name: 'Dark',
-    bg: '#0b0f17', header: '#0f1520', border: '#222c3d', peerBubble: '#1b2433', userBubble: solid('#b8324a'),
-    inputBg: '#1b2433', inputBorder: '#2c384c', mutedText: '#8f99a9',
+    bg: '#0b0f17', header: '#111722', border: '#1b2536', peerBubble: '#18202d', userBubble: ['#ff6a50', '#ff4260'],
+    inputBg: '#1a2333', inputBorder: '#26344d', titleText: '#f3f4f6', peerText: '#e5e7eb', mutedText: '#8b93a1',
   },
   {
     ...darkText,

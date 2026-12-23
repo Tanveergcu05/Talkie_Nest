@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-nat
 import { Text } from './AppText';
 import { GradientAvatar } from './GradientAvatar';
 import { fontSizes, MAX_FONT_SCALE } from '../../theme';
+import { useAppTheme } from '../../context/ThemeContext';
 import { strings } from '../../i18n/strings';
 
 /** Total on-screen time: long enough to see both people, short enough not to cost chat time. */
@@ -26,6 +27,7 @@ interface Props {
  * - Reduce Motion on: no animation, just the screen-reader announcement.
  */
 export default function MatchCelebration({ name, me, peer, onDone }: Props) {
+  const { colors } = useAppTheme();
   const progress = useRef(new Animated.Value(0)).current;
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -70,25 +72,26 @@ export default function MatchCelebration({ name, me, peer, onDone }: Props) {
   }, []);
 
   const opacity = progress.interpolate({ inputRange: [0, 0.6, 1, 2], outputRange: [0, 1, 1, 0] });
+  const backdropOpacity = progress.interpolate({ inputRange: [0, 0.6, 1, 2], outputRange: [0, 0.94, 0.94, 0] });
   const meetLeft = progress.interpolate({ inputRange: [0, 1, 2], outputRange: [-90, 0, 0] });
   const meetRight = progress.interpolate({ inputRange: [0, 1, 2], outputRange: [90, 0, 0] });
 
   return (
     <View style={styles.root} pointerEvents="none" importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[styles.backdrop, { opacity }]} />
+      <Animated.View style={[styles.backdrop, { backgroundColor: colors.welcomeBgMid, opacity: backdropOpacity }]} />
       <Animated.View style={[styles.center, { opacity }]}>
         <View style={styles.pair}>
-          <Animated.View style={[styles.face, styles.faceLeft, { transform: [{ translateX: meetLeft }] }]}>
+          <Animated.View style={[styles.face, styles.faceLeft, { backgroundColor: colors.welcomeBgMid }, { transform: [{ translateX: meetLeft }] }]}>
             <GradientAvatar {...me} size={104} />
           </Animated.View>
-          <Animated.View style={[styles.face, { transform: [{ translateX: meetRight }] }]}>
+          <Animated.View style={[styles.face, { backgroundColor: colors.welcomeBgMid }, { transform: [{ translateX: meetRight }] }]}>
             <GradientAvatar {...peer} size={104} />
           </Animated.View>
         </View>
-        <Text style={styles.title} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        <Text style={[styles.title, { color: colors.textDark }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {strings.match.celebrationTitle}
         </Text>
-        <Text style={styles.subtitle} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        <Text style={[styles.subtitle, { color: colors.textGray }]} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
           {strings.match.celebrationSubtitle(name)}
         </Text>
       </Animated.View>
@@ -106,12 +109,11 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(8,11,17,0.88)',
   },
   center: { alignItems: 'center', paddingHorizontal: 32 },
   pair: { flexDirection: 'row', marginBottom: 24 },
-  face: { padding: 4, borderRadius: 56, backgroundColor: '#0b0f17' },
+  face: { padding: 4, borderRadius: 56 },
   faceLeft: { marginRight: -20, zIndex: 1 },
-  title: { fontSize: fontSizes.xxl, fontWeight: '800', color: '#ffffff', textAlign: 'center' },
-  subtitle: { fontSize: fontSizes.md, color: '#c3cad6', marginTop: 4, textAlign: 'center' },
+  title: { fontSize: fontSizes.xxl, fontWeight: '800', textAlign: 'center' },
+  subtitle: { fontSize: fontSizes.md, marginTop: 4, textAlign: 'center' },
 });

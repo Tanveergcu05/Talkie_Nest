@@ -198,9 +198,9 @@ export default function CredentialsSaveModal({
             <View style={[
               styles.checkbox,
               { borderColor: colors.rose200, backgroundColor: colors.card },
-              savedChecked && { backgroundColor: colors.textDark, borderColor: colors.textDark },
+              savedChecked && { backgroundColor: colors.primary, borderColor: colors.primary },
             ]}>
-              {savedChecked ? <Check size={14} color={colors.exploreBg} /> : null}
+              {savedChecked ? <Check size={14} color={colors.white} /> : null}
             </View>
             <Text style={[styles.checkLabel, { color: colors.textDark }]}>
               I saved my Talkie ID and password

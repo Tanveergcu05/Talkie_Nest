@@ -141,7 +141,7 @@ export default function Sidebar({
             {items.map((item) => (
               <TouchableOpacity key={item.label} style={styles.sidebarItem} onPress={item.onPress} activeOpacity={0.7}>
                 <View style={styles.sidebarIconWrap}>
-                  <item.icon size={18} color={colors.textDark} />
+                  <item.icon size={18} color={colors.accent} />
                 </View>
                 <Text style={styles.sidebarItemText}>{item.label}</Text>
                 {'value' in item && item.value ? (
@@ -153,8 +153,8 @@ export default function Sidebar({
               <View style={styles.sidebarItem}>
                 <View style={styles.sidebarIconWrap}>
                   {mode === 'dark'
-                    ? <Moon size={18} color={colors.textDark} />
-                    : <Sun size={18} color={colors.textDark} />}
+                    ? <Moon size={18} color={colors.accent} />
+                    : <Sun size={18} color={colors.accent} />}
                 </View>
                 <Text style={styles.sidebarItemText}>Theme</Text>
               </View>
@@ -164,7 +164,7 @@ export default function Sidebar({
                   onPress={() => setMode('light')}
                   activeOpacity={0.85}
                 >
-                  <Sun size={14} color={mode === 'light' ? colors.exploreBg : colors.textGray} />
+                  <Sun size={14} color={mode === 'light' ? colors.white : colors.textGray} />
                   <Text style={[styles.themeToggleText, mode === 'light' && styles.themeToggleTextActive]}>Light</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -172,7 +172,7 @@ export default function Sidebar({
                   onPress={() => setMode('dark')}
                   activeOpacity={0.85}
                 >
-                  <Moon size={14} color={mode === 'dark' ? colors.exploreBg : colors.textGray} />
+                  <Moon size={14} color={mode === 'dark' ? colors.white : colors.textGray} />
                   <Text style={[styles.themeToggleText, mode === 'dark' && styles.themeToggleTextActive]}>Dark</Text>
                 </TouchableOpacity>
               </View>

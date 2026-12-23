@@ -20,7 +20,7 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<AppThemeMode>('dark');
+  const [mode, setModeState] = useState<AppThemeMode>('light');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {

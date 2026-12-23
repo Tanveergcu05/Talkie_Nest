@@ -96,7 +96,7 @@ const createNavStyles = themedStyles((colors: AppColorPalette) => StyleSheet.cre
     backgroundColor: colors.card,
   },
   textFilled: { color: colors.onPrimary, fontWeight: '700', fontSize: fontSizes.sm },
-  textOutline: { color: colors.textDark, fontWeight: '700', fontSize: fontSizes.sm },
+  textOutline: { color: colors.accent, fontWeight: '700', fontSize: fontSizes.sm },
 }));
 
 interface Props {
@@ -436,7 +436,7 @@ export default function VerificationSection({
                         backgroundColor: prevDone
                           ? colors.emerald600
                           : (active || done)
-                            ? colors.textDark
+                            ? colors.primary
                             : colors.rose200,
                       },
                     ]}
@@ -448,7 +448,7 @@ export default function VerificationSection({
                         borderLeftColor: prevDone
                           ? colors.emerald600
                           : (active || done)
-                            ? colors.textDark
+                            ? colors.primary
                             : colors.rose200,
                       },
                     ]}
@@ -476,9 +476,9 @@ export default function VerificationSection({
                   ]}
                 >
                   {done ? (
-                    <Check size={14} color={colors.exploreBg} strokeWidth={3} />
+                    <Check size={14} color={colors.white} strokeWidth={3} />
                   ) : (
-                    <Icon size={14} color={active ? colors.exploreBg : colors.textGray} />
+                    <Icon size={14} color={active ? colors.white : colors.textGray} />
                   )}
                 </View>
                 <Text
@@ -909,8 +909,8 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     justifyContent: 'center',
   },
   stepperDotActive: {
-    backgroundColor: colors.textDark,
-    borderColor: colors.textDark,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   stepperDotDone: {
     backgroundColor: colors.emerald600,
@@ -960,7 +960,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
     color: colors.textGray,
     textAlign: 'center',
   },
-  stepperLabelActive: { color: colors.textDark },
+  stepperLabelActive: { color: colors.accent },
   stepperLabelDone: { color: colors.emerald600 },
   privacyNoteText: { fontSize: fontSizes.xs, color: colors.textGray, lineHeight: 17, marginBottom: spacing.sm },
   phoneHint: { fontSize: fontSizes.xs, color: colors.textLight, marginTop: 6, lineHeight: 17 },

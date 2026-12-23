@@ -144,7 +144,7 @@ export default function ChatInputBar({
           </TouchableOpacity>
         </View>
         <TouchableOpacity
-          style={[styles.sendBtn, { backgroundColor: theme.userBubble[0] }, !canSend && styles.sendBtnDisabled]}
+          style={[styles.sendBtn, { backgroundColor: theme.userBubble[1] }, !canSend && styles.sendBtnDisabled]}
           onPress={onSend}
           disabled={!canSend}
           hitSlop={2}

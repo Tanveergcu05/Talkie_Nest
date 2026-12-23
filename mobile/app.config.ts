@@ -21,7 +21,7 @@ export default ({ config }: ConfigContext) => ({
   splash: {
     image: './assets/splash-icon.png',
     resizeMode: 'contain',
-    backgroundColor: '#0b0f17',
+    backgroundColor: '#fffaf9',
   },
   ios: {
     supportsTablet: true,
@@ -107,7 +107,7 @@ export default ({ config }: ConfigContext) => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#0b0f17',
+        backgroundColor: '#fffaf9',
         image: './assets/splash-icon.png',
         imageWidth: 200,
       },

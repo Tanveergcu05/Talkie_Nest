@@ -280,7 +280,7 @@ const createStyles = (colors: AppColorPalette) => StyleSheet.create({
   rowTitle: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
   coins: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
   track: { height: 6, borderRadius: 3, marginVertical: 6, backgroundColor: colors.rose200, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3, backgroundColor: colors.textDark },
+  fill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
   small: { fontSize: fontSizes.xs, color: colors.textGray },
   body: { fontSize: fontSizes.sm, color: colors.textGray, lineHeight: 20 },
   grow: { flex: 1 },

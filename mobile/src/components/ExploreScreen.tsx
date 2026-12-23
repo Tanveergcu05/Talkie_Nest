@@ -784,7 +784,7 @@ export default function ExploreScreen({
                 : `Coins balance ${coins.toLocaleString()}. Claim your welcome bonus`
             }
           >
-            <Coins size={14} color={colors.textGray} />
+            <Coins size={14} color={colors.accent} />
             <Text style={styles.coinText}>{coins.toLocaleString()}</Text>
             {!welcomeBonusClaimed ? (
               <Text style={styles.upgradeHint}>Claim bonus</Text>
@@ -886,7 +886,7 @@ export default function ExploreScreen({
                     : strings.home.streak(streak)
                 }
               >
-                <Star size={18} color={colors.textGray} />
+                <Star size={18} color={colors.orange400} />
                 <Text style={styles.rowLabel}>{strings.home.dailyReward}</Text>
                 <Text style={dailyStatus && !dailyStatus.claimedToday ? styles.rowAction : styles.rowValue}>
                   {claimingDaily
@@ -904,7 +904,7 @@ export default function ExploreScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Edit interests"
               >
-                <Compass size={18} color={colors.textGray} />
+                <Compass size={18} color={colors.accent} />
                 <Text style={styles.rowLabel}>{strings.home.interests}</Text>
                 <Text style={styles.rowValue} numberOfLines={1}>
                   {editInterests.length > 0
@@ -1019,7 +1019,7 @@ export default function ExploreScreen({
             accessibilityLabel={chatsUnread > 0 ? strings.tabs.unread(label, chatsUnread) : label}
           >
             <View style={styles.tabIconWrap}>
-              <Icon size={20} color={activeTab === key ? colors.textDark : colors.textLight} />
+              <Icon size={20} color={activeTab === key ? colors.primary : colors.textLight} />
               {chatsUnread > 0 && (
                 <View style={styles.tabUnreadBadge}>
                   <Text style={styles.tabUnreadText} maxFontSizeMultiplier={MAX_FONT_SCALE_TIGHT}>{chatsUnread > 99 ? '99+' : chatsUnread}</Text>

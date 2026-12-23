@@ -235,13 +235,13 @@ export function QuickStartScreen({
               style={[
                 styles.chip,
                 { backgroundColor: theme.card, borderColor: theme.rose200 },
-                gender === g && { backgroundColor: theme.textDark, borderColor: theme.textDark },
+                gender === g && { backgroundColor: theme.primary, borderColor: theme.primary },
               ]}
             >
               <Text style={[
                 styles.chipText,
                 { color: theme.textGray },
-                gender === g && { color: theme.exploreBg },
+                gender === g && { color: theme.white },
               ]}>{g}</Text>
             </TouchableOpacity>
           ))}
@@ -602,13 +602,13 @@ export function SignupScreen({
                 style={[
                   styles.chip,
                   { backgroundColor: theme.card, borderColor: theme.rose200 },
-                  gender === g && { backgroundColor: theme.textDark, borderColor: theme.textDark },
+                  gender === g && { backgroundColor: theme.primary, borderColor: theme.primary },
                 ]}
               >
                 <Text style={[
                   styles.chipText,
                   { color: theme.textGray },
-                  gender === g && { color: theme.exploreBg },
+                  gender === g && { color: theme.white },
                 ]}>{g}</Text>
               </TouchableOpacity>
             ))}
@@ -665,13 +665,13 @@ export function SignupScreen({
                         style={[
                           styles.chip,
                           { backgroundColor: theme.card, borderColor: theme.rose200 },
-                          selected && { backgroundColor: theme.textDark, borderColor: theme.textDark },
+                          selected && { backgroundColor: theme.primary, borderColor: theme.primary },
                         ]}
                       >
                         <Text style={[
                           styles.chipText,
                           { color: theme.textGray },
-                          selected && { color: theme.exploreBg },
+                          selected && { color: theme.white },
                         ]}>@{id}</Text>
                       </TouchableOpacity>
                     );
@@ -793,10 +793,10 @@ export function SignupScreen({
             >
               <View style={[
                 styles.checkbox,
-                { borderColor: termsError ? theme.red500 : termsAccepted ? theme.textDark : theme.rose200 },
-                termsAccepted && { backgroundColor: theme.textDark },
+                { borderColor: termsError ? theme.red500 : termsAccepted ? theme.primary : theme.rose200 },
+                termsAccepted && { backgroundColor: theme.primary },
               ]}>
-                {termsAccepted && <Text style={[styles.checkboxTick, { color: theme.exploreBg }]}>✓</Text>}
+                {termsAccepted && <Text style={[styles.checkboxTick, { color: theme.white }]}>✓</Text>}
               </View>
               <Text style={[styles.termsConsentText, { color: theme.textGray }]}>I am 18 or older and agree to the{' '}
                 <Text style={[styles.termsLink, { color: theme.accent }]} onPress={() => { void openTermsOfService(); }}>Terms of Service</Text>

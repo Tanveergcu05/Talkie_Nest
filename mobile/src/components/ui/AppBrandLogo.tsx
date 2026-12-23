@@ -51,7 +51,7 @@ export default function AppBrandLogo({
           accessibilityRole="image"
           accessibilityLabel="TalkieNest logo"
         />
-        <Text style={[styles.headerName, { color: colors.textDark }]} numberOfLines={1}>
+        <Text style={[styles.headerName, { color: colors.accent }]} numberOfLines={1}>
           TalkieNest
         </Text>
       </View>
@@ -70,7 +70,7 @@ export default function AppBrandLogo({
           accessibilityRole="image"
           accessibilityLabel="TalkieNest"
         />
-        <Text style={[styles.fullName, { color: colors.textDark }]}>TalkieNest</Text>
+        <Text style={[styles.fullName, { color: colors.accent }]}>TalkieNest</Text>
       </View>
     );
   }
