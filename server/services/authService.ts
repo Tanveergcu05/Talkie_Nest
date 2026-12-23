@@ -2,6 +2,7 @@ import { query } from '../db/pool.js';
 import { tokenFor } from '../middleware/auth.js';
 import { validateTalkieId, normalizeUserId, userIdKey, formatSequentialUserId, talkieIdLookupKeys } from '../utils/ids.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
+import { normalizePhone } from '../utils/phone.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
@@ -154,38 +155,40 @@ export async function registerUser(data: {
      VALUES ($1, $2, $3, $4, $5::jsonb, 0, $6)
      RETURNING id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash`,
     [userId, data.fullName, gender, age, JSON.stringify(data.interests), passwordHash],
-  );
+  ).catch((err: { code?: string }) => {
+    // Two people asked for the same ID in the same moment.
+    if (err.code === '23505') throw new Error('This Talkie ID is already taken. Please choose another.');
+    throw err;
+  });
   const user = result.rows[0];
   const publicUser = toPublicUser(user);
   const token = tokenFor(user);
   return { token, user: publicUser };
 }
 
-/**
- * Login accepts a Talkie ID or a display name. Display names are not unique,
- * so every candidate is checked and the one whose password matches wins.
- * Talkie ID matches are tried first.
- */
+/** Login accepts a Talkie ID (with or without "@") or a verified phone number, never a display name. */
 export async function loginUser(identifier: string, password: string) {
   if (!password) throw new Error('Password required');
-  const displayName = identifier.trim();
-  const idKeys = talkieIdLookupKeys(displayName);
+  const idKeys = talkieIdLookupKeys(identifier);
+  const phone = normalizePhone(identifier);
 
   if (useMemoryStore) {
-    const user = memoryStore.login(displayName, password);
+    const user = memoryStore.login(identifier, password);
     if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
     const publicUser = toPublicUser(user as UserRow);
     const token = tokenFor(user);
     return { token, user: publicUser };
   }
 
+  // Several accounts can share one phone: the password picks the account.
   const result = await query<UserRow & { is_flagged?: boolean }>(
     `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged, token_version
      FROM users
-     WHERE UPPER(user_id) = ANY($2::text[]) OR display_name = $1
-     ORDER BY (UPPER(user_id) = ANY($2::text[])) DESC, created_at DESC
+     WHERE UPPER(user_id) = ANY($1::text[])
+        OR (verification_phone = $2 AND verification_phone_verified_at IS NOT NULL)
+     ORDER BY (UPPER(user_id) = ANY($1::text[])) DESC, created_at DESC
      LIMIT 25`,
-    [displayName, idKeys],
+    [idKeys, phone],
   );
 
   if (!result.rows.length) verifyPassword(password, DUMMY_HASH);

@@ -7,6 +7,7 @@ import { useAppTheme } from '../context/ThemeContext';
 import {
   checkResetCode, finishReset, sendResetCode, type ResetAccount, type SentCode,
 } from '../services/passwordApi';
+import { offerToSaveLogin } from '../services/savedLogin';
 import { AppScreen, UserProfile } from '../types';
 import { normalizePakistanPhone, PAKISTAN_PHONE_HINT } from '../utils/pakistanPhone';
 import { PASSWORD_POLICY_HINT, sanitizePasswordInput, validatePassword } from '../utils/passwordPolicy';
@@ -70,6 +71,7 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
     if (problem) throw new Error(problem);
     if (password !== repeat) throw new Error('Both passwords must be the same.');
     await onDone(await finishReset(resetToken, account.userId, password));
+    void offerToSaveLogin(account.userId, password, true);
   });
 
   const inputStyle = [
@@ -121,7 +123,7 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
                     ]}
                   >
                     <Text style={[styles.chipText, { color: chosen ? '#ffffff' : theme.textDark }]}>
-                      {a.displayName} · {a.userId}
+                      {a.displayName} · @{a.userId}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -131,7 +133,7 @@ export default function ForgotPasswordScreen({ onDone, onNavigate }: Props) {
         )}
         {accounts.length === 1 && (
           <Text style={[styles.authSub, { color: theme.textDark, marginTop: 0, marginBottom: 16 }]}>
-            Account: {accounts[0].displayName} · {accounts[0].userId}
+            Account: {accounts[0].displayName} · @{accounts[0].userId}
           </Text>
         )}
         <View style={styles.fieldGroup}>

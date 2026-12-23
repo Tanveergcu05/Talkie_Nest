@@ -43,7 +43,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 function credentialsBody(displayName: string, talkieId: string, password: string): string {
   return (
     `TalkieNest login\n`
-    + `Talkie ID: ${talkieId}\n`
+    + `Talkie ID: @${talkieId}\n`
     + `Display name: ${displayName}\n`
     + `Password: ${password}\n\n`
     + `Log in with your Talkie ID and password.\n`
@@ -148,7 +148,7 @@ export default function CredentialsSaveModal({
           <View style={[styles.field, { backgroundColor: colors.rose50, borderColor: colors.rose100 }]}>
             <Text style={[styles.label, { color: colors.textLight }]}>Talkie ID (use this to log in)</Text>
             <View style={styles.valueRow}>
-              <Text style={[styles.value, { color: colors.textDark }]} selectable>{talkieId}</Text>
+              <Text style={[styles.value, { color: colors.textDark }]} selectable>@{talkieId}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyId(); }} hitSlop={7}
                 accessibilityRole="button" accessibilityLabel={copied === 'id' ? strings.a11y.copied : strings.a11y.copyTalkieId}>
                 {copied === 'id' ? <Check size={18} color={colors.emerald600} /> : <Copy size={18} color={colors.primary} />}

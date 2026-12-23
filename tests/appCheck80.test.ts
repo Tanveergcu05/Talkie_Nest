@@ -75,11 +75,13 @@ describe('TalkieNest App Check — 80 cases', () => {
     expect(res.status).toBe(400);
   });
 
-  it('TC05 login succeeds with display name', async () => {
+  it('TC05 login works with the Talkie ID, not with the display name', async () => {
     const { user } = await registerUser(app, 'Login Hero');
-    const res = await api<{ token: string }>(app, 'POST', '/api/auth/login', {
-      body: { displayName: user.displayName, password: TEST_PASSWORD },
+    const login = (identifier: string) => api<{ token: string }>(app, 'POST', '/api/auth/login', {
+      body: { identifier, password: TEST_PASSWORD },
     });
+    expect((await login(user.displayName)).status).toBe(401);
+    const res = await login(user.userId);
     expect(res.status).toBe(200);
     expect(res.body.token).toBeTruthy();
   });

@@ -25,7 +25,7 @@ describe('security hardening', () => {
       passwordHash: hashPassword('pass1234'),
     });
     memoryStore.setFlagged(user.id, true);
-    await expect(loginUser(user.display_name, 'pass1234')).rejects.toThrow(ACCOUNT_RESTRICTED_MESSAGE);
+    await expect(loginUser(user.user_id, 'pass1234')).rejects.toThrow(ACCOUNT_RESTRICTED_MESSAGE);
   });
 
   it('verification submission stays pending until admin approval', async () => {

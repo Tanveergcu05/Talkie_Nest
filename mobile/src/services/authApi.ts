@@ -118,13 +118,14 @@ export async function registerUser(data: {
 
 
 
-export async function loginUser(displayName: string, password: string): Promise<UserProfile> {
+/** identifier: Talkie ID or verified phone number. */
+export async function loginUser(identifier: string, password: string): Promise<UserProfile> {
 
   const res = await apiFetch<AuthResponse>('/api/auth/login', {
 
     method: 'POST',
 
-    body: JSON.stringify({ displayName, password }),
+    body: JSON.stringify({ identifier, password }),
 
   });
 

@@ -54,7 +54,7 @@ export default function ChatRequestsList({ onAccepted }: { onAccepted: (peerId: 
           <View style={styles.who}>
             <Text style={[styles.name, { color: colors.textDark }]} numberOfLines={1}>{r.from.name}</Text>
             <Text style={{ color: colors.textGray, fontSize: fontSizes.xs }} numberOfLines={1}>
-              {r.from.displayId} · {r.from.age}
+              @{r.from.displayId} · {r.from.age}
             </Text>
           </View>
           <TouchableOpacity

@@ -32,7 +32,7 @@ router.post('/lookup', authMiddleware, async (req, res) => {
   try {
     const raw = String(req.body?.talkieId || '').trim();
     if (!raw || raw.length < 3) {
-      return res.status(400).json({ error: 'Enter a User ID (at least 3 characters)' });
+      return res.status(400).json({ error: 'Enter a Talkie ID (at least 3 characters)' });
     }
 
     const balance = await coinService.getBalance(req.user!.id);
@@ -46,9 +46,9 @@ router.post('/lookup', authMiddleware, async (req, res) => {
     }
 
     const row = await getUserRowByTalkieId(raw);
-    if (!row) return res.status(404).json({ error: 'No user found with that User ID' });
+    if (!row) return res.status(404).json({ error: 'No user found with that Talkie ID' });
     if (row.id === req.user!.id) {
-      return res.status(400).json({ error: 'That is your own User ID' });
+      return res.status(400).json({ error: 'That is your own Talkie ID' });
     }
     if (await chatService.isBlockedEitherWay(req.user!.id, row.id)) {
       return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
@@ -57,7 +57,7 @@ router.post('/lookup', authMiddleware, async (req, res) => {
     const spent = await coinService.deductCoins(
       req.user!.id,
       ID_SEARCH_COST,
-      'Search by User ID',
+      'Search by Talkie ID',
     );
     if (!spent.ok) {
       return res.status(402).json({
@@ -91,7 +91,7 @@ router.post('/lookup', authMiddleware, async (req, res) => {
 
 /** Retired: this free lookup bypassed the paid POST /lookup. */
 router.get('/lookup/:talkieId', authMiddleware, (_req, res) => {
-  res.status(410).json({ error: 'Please update TalkieNest to search by User ID' });
+  res.status(410).json({ error: 'Please update TalkieNest to search by Talkie ID' });
 });
 
 router.post('/join', authMiddleware, async (req, res) => {

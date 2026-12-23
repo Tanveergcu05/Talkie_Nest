@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { talkieIdLookupKeys } from '../utils/ids.js';
+import { normalizePhone } from '../utils/phone.js';
 
 function createLimiter(windowMs: number, max: number) {
   return rateLimit({
@@ -48,7 +49,9 @@ export const failedAdminKeyLimiter = createFailureLimiter(10, (s) => s === 401);
 
 /** "TN-00042" and "TN-00042-M" open the same account, so they share one count. */
 export function loginFailureKey(req: Pick<Request, 'ip' | 'body'>): string {
-  const typed = String(req.body?.displayName ?? '').trim().slice(0, 100);
+  const typed = String(req.body?.identifier ?? req.body?.displayName ?? '').trim().slice(0, 100);
+  const phone = normalizePhone(typed);
+  if (/^\+\d{10,15}$/.test(phone)) return `${req.ip}:${phone}`;
   const shortest = talkieIdLookupKeys(typed).sort((a, b) => a.length - b.length)[0];
   return `${req.ip}:${(shortest ?? typed).toLowerCase()}`;
 }

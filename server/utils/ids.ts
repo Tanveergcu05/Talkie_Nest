@@ -34,7 +34,7 @@ export function formatSequentialUserId(seq: number, gender?: string): string {
 }
 
 export function validateTalkieId(id: string): string | null {
-  const trimmed = id.trim();
+  const trimmed = normalizeUserId(id);
   if (!trimmed) return 'Please enter your Talkie ID';
   if (trimmed.length < 3) return 'Talkie ID must be at least 3 characters';
   if (trimmed.length > 32) return 'Talkie ID can be at most 32 characters';
@@ -48,13 +48,14 @@ export function isValidCustomUserId(id: string): boolean {
   return validateTalkieId(id) === null;
 }
 
+/** People also type the "@" that the app shows in front of a Talkie ID. */
 export function normalizeUserId(id: string): string {
-  return id.trim();
+  return id.trim().replace(/^@/, '');
 }
 
 /** Case-insensitive key for uniqueness checks */
 export function userIdKey(id: string): string {
-  return id.trim().toUpperCase();
+  return normalizeUserId(id).toUpperCase();
 }
 
 const GENDER_SUFFIX_RE = /-[MFN]$/;

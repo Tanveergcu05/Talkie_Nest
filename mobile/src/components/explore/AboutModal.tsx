@@ -52,14 +52,14 @@ export default function AboutModal({
               onPress={() => { void openTermsOfService(); }}
               activeOpacity={0.7}
             >
-              <Text style={styles.aboutLinkText}>Terms</Text>
+              <Text style={styles.aboutLinkText}>App rules</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.aboutLinkBtn}
               onPress={() => { void openPrivacyPolicy(); }}
               activeOpacity={0.7}
             >
-              <Text style={styles.aboutLinkText}>Privacy</Text>
+              <Text style={styles.aboutLinkText}>Your data</Text>
             </TouchableOpacity>
             <GradientButton label="Close" onPress={onClose} style={{ flex: 1 }} />
           </View>

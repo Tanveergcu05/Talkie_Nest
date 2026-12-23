@@ -179,7 +179,7 @@ export default function ChatHeader({
             )}
           </View>
           {showTalkieId ? (
-            <Text style={styles.talkieId} numberOfLines={1}>{talkieId}</Text>
+            <Text style={styles.talkieId} numberOfLines={1}>@{talkieId}</Text>
           ) : null}
           {isAi ? (
             <Text style={[styles.statusText, styles.onlineText]}>AI chat partner · not a real person</Text>

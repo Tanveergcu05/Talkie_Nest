@@ -4,6 +4,7 @@ import {
   generateRoomId, generateAiPeer,
   formatSequentialUserId, validateTalkieId, normalizeUserId, userIdKey, talkieIdLookupKeys,
 } from '../utils/ids.js';
+import { normalizePhone } from '../utils/phone.js';
 import { verifyPassword } from '../utils/password.js';
 import {
   WELCOME_COINS,
@@ -183,13 +184,13 @@ export const memoryStore = {
     return user;
   },
 
-  /** Accepts a Talkie ID or a (non-unique) display name; the password picks the account. */
+  /** Accepts a Talkie ID or a verified phone number; the password picks the account. */
   login(identifier: string, password?: string) {
     const idKeys = new Set(talkieIdLookupKeys(identifier));
     const all = [...users.values()];
     const candidates = [
       ...all.filter((u) => idKeys.has((u.user_id || '').toUpperCase())),
-      ...all.filter((u) => u.display_name === identifier),
+      ...memoryStore.findByVerifiedPhone(normalizePhone(identifier)),
     ];
     if (!candidates.length) throw new Error(INVALID_CREDENTIALS);
     if (!password) {

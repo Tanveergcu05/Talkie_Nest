@@ -6,6 +6,9 @@ import { photoModerationActive } from '../services/photoModeration.js';
 const router = Router();
 
 function legalPage(title: string, bodyHtml: string): string {
+  const navLink = (href: string, label: string) => (
+    `<a href="${href}"${title.endsWith(label) ? ' class="current"' : ''}>${label}</a>`
+  );
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -20,12 +23,14 @@ function legalPage(title: string, bodyHtml: string): string {
     a { color: #e11d48; }
     nav { margin-bottom: 24px; font-size: 14px; }
     nav a { margin-right: 16px; }
+    nav a.current { color: #1a1a1a; font-weight: 700; text-decoration: none; }
+    .summary { background: #fff1f2; border-left: 4px solid #e11d48; border-radius: 6px; padding: 12px 16px; font-weight: 600; }
   </style>
 </head>
 <body>
   <nav>
-    <a href="/privacy-policy">Privacy Policy</a>
-    <a href="/terms-of-service">Terms of Service</a>
+    ${navLink('/terms-of-service', 'Terms of Service')}
+    ${navLink('/privacy-policy', 'Privacy Policy')}
   </nav>
   ${bodyHtml}
 </body>
@@ -51,6 +56,7 @@ function privacyBody(reqHost?: string): string {
 
   return `
   <h1>TalkieNest Privacy Policy</h1>
+  <p class="summary">What data we keep about you, who sees it, and how you delete it. The rules for using the app are in the <a href="/terms-of-service">Terms of Service</a>.</p>
   <p><strong>Last updated:</strong> December 2026</p>
   <p>TalkieNest is operated by <strong>Multiversed</strong>, Pakistan. This policy explains how we handle your information.</p>
 
@@ -58,7 +64,7 @@ function privacyBody(reqHost?: string): string {
   <ul>
     <li><strong>Account data:</strong> Display name, Talkie ID, age, gender, interests, and a password that is stored only as a one-way hash.</li>
     <li><strong>Profile photo:</strong> If you add one. Other users can see it with your name, age, gender and interests.</li>
-    <li><strong>Phone number:</strong> If you verify it. It is checked by SMS through Google Firebase and is used for verification and to reset a forgotten password. Other users never see it.</li>
+    <li><strong>Phone number:</strong> If you verify it. It is checked by SMS through Google Firebase and is used for verification, to log in, and to reset a forgotten password. Other users never see it.</li>
     <li><strong>ID card and selfie:</strong> Only if you ask for the verified badge. They are stored encrypted, seen only by our review team, and deleted as soon as the review is decided.</li>
     <li><strong>Chat data:</strong> Messages, photos, videos and voice notes you send, chat requests, reports and blocks. Chats are not end-to-end encrypted.</li>
     <li><strong>Technical data:</strong> IP address, app version, crash and connection logs, and a push notification token if you allow notifications.</li>
@@ -124,6 +130,7 @@ function termsBody(reqHost?: string): string {
 
   return `
   <h1>TalkieNest Terms of Service</h1>
+  <p class="summary">The rules for using the app: who may use it, what is not allowed, and how coins work. How we handle your data is in the <a href="/privacy-policy">Privacy Policy</a>.</p>
   <p><strong>Last updated:</strong> December 2026</p>
   <p>TalkieNest is operated by <strong>Multiversed</strong>, Pakistan. By creating an account or using the app, you agree to these Terms and our <a href="${appUrl}/privacy-policy">Privacy Policy</a>.</p>
 
