@@ -419,7 +419,8 @@ export default function ExploreScreen({
 
   useEffect(() => {
     if (activeTab === 'chats' || activeTab === 'profile') scheduleRefreshChats();
-  }, [activeTab, scheduleRefreshChats]);
+    // A new message also changes the list.
+  }, [activeTab, scheduleRefreshChats, unreadMap]);
 
   useEffect(() => {
     if (activeTab !== 'chats') setDeleteReadyId(null);

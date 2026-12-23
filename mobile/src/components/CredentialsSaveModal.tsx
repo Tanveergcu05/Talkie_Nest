@@ -43,10 +43,10 @@ async function copyToClipboard(text: string): Promise<boolean> {
 function credentialsBody(displayName: string, talkieId: string, password: string): string {
   return (
     `TalkieNest login\n`
-    + `Display name: ${displayName}\n`
     + `Talkie ID: ${talkieId}\n`
+    + `Display name: ${displayName}\n`
     + `Password: ${password}\n\n`
-    + `Log in with your display name + password (not Talkie ID).\n`
+    + `Log in with your Talkie ID and password.\n`
     + `Keep this private.`
   );
 }
@@ -130,12 +130,12 @@ export default function CredentialsSaveModal({
           </View>
           <Text style={[styles.title, { color: colors.textDark }]}>Save your login</Text>
           <Text style={[styles.sub, { color: colors.textGray }]}>
-            Log in with your display name + password — not your Talkie ID.
+            Log in with your Talkie ID and password.
             This password is shown once. Copy or share it now.
           </Text>
 
           <View style={[styles.field, { backgroundColor: colors.rose50, borderColor: colors.rose100 }]}>
-            <Text style={[styles.label, { color: colors.textLight }]}>Display Name (use this to log in)</Text>
+            <Text style={[styles.label, { color: colors.textLight }]}>Display name (what others see)</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{displayName}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyName(); }} hitSlop={7}
@@ -146,7 +146,7 @@ export default function CredentialsSaveModal({
           </View>
 
           <View style={[styles.field, { backgroundColor: colors.rose50, borderColor: colors.rose100 }]}>
-            <Text style={[styles.label, { color: colors.textLight }]}>Talkie ID (not used for login)</Text>
+            <Text style={[styles.label, { color: colors.textLight }]}>Talkie ID (use this to log in)</Text>
             <View style={styles.valueRow}>
               <Text style={[styles.value, { color: colors.textDark }]} selectable>{talkieId}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={() => { void handleCopyId(); }} hitSlop={7}
@@ -203,13 +203,13 @@ export default function CredentialsSaveModal({
               {savedChecked ? <Check size={14} color="#fff" /> : null}
             </View>
             <Text style={[styles.checkLabel, { color: colors.textDark }]}>
-              I saved my display name and password
+              I saved my Talkie ID and password
             </Text>
           </TouchableOpacity>
 
           {!canContinue ? (
             <Text style={[styles.helper, { color: colors.textLight }]}>
-              Copy or write down your display name + password, then check the box to continue.
+              Copy or write down your Talkie ID and password, then check the box to continue.
             </Text>
           ) : null}
 

@@ -192,7 +192,7 @@ export function QuickStartScreen({
             Just a name and gender — we create your Talkie ID and password. Copy and save them before you continue.
           </Text>
           <Text style={[styles.disclose, { color: theme.textLight }]}>
-            By continuing you confirm that you are 18 or older. Interests start as Music & Movies (change later in Profile). Login uses the display name you type here + password — not your Talkie ID.
+            By continuing you confirm that you are 18 or older. Interests start as Music & Movies (change later in Profile).
           </Text>
         </View>
 
@@ -316,7 +316,7 @@ export function LoginScreen({
         <View style={styles.authHeader}>
           <Text style={[styles.authTitle, { color: theme.textDark }]}>Welcome back</Text>
           <Text style={[styles.authSub, { color: theme.textGray }]}>
-            Log in with your display name and password.
+            Log in with your Talkie ID and password.
           </Text>
         </View>
 
@@ -551,11 +551,11 @@ export function SignupScreen({
           <Text style={[styles.authSub, { color: theme.textGray }]}>Add your details</Text>
 
           <View style={styles.fieldGroup}>
-            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Full Name</Text>
+            <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display name</Text>
             <TextInput
               value={fullName}
               onChangeText={(t) => { setFullName(t); if (t.trim()) setFullNameError(''); }}
-              placeholder="Talkie ID or display name"
+              placeholder="Others see this name"
               placeholderTextColor={theme.textLight}
               style={[
                 styles.input,
@@ -673,7 +673,7 @@ export function SignupScreen({
                 setPassword(sanitizePasswordInput(t));
                 if (t) setPasswordFieldError('');
               }}
-              placeholder="Letters + numbers, 8 to 12"
+              placeholder="Letters + numbers, at least 8"
               returnKeyType="next"
               onFocus={() => scrollToField('password')}
               onSubmitEditing={() => confirmPasswordRef.current?.focus()}

@@ -557,10 +557,10 @@ function TalkieNestAppInner() {
 
   const finishCredentialsSave = useCallback(async () => {
     if (!credentialsSave) return;
-    const { profile, displayName, password } = credentialsSave;
+    const { profile, talkieId, password } = credentialsSave;
     setCredentialsSave(null);
     await clearPendingCredentials().catch(() => {});
-    // Prefer live session; otherwise re-login with saved display name + password
+    // Prefer live session; otherwise log in again with the new account
     try {
       const me = await fetchMe();
       if (me) {
@@ -571,7 +571,7 @@ function TalkieNestAppInner() {
       // fall through
     }
     try {
-      const loggedIn = await loginUser(displayName, password);
+      const loggedIn = await loginUser(talkieId, password);
       await enterApp(loggedIn);
     } catch {
       await enterApp(profile);
