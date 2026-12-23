@@ -61,11 +61,19 @@ export default ({ config }: ConfigContext) => ({
       'INTERNET',
       'CAMERA',
       'RECORD_AUDIO',
-      'READ_MEDIA_IMAGES',
-      'READ_MEDIA_AUDIO',
       'VIBRATE',
       'POST_NOTIFICATIONS',
     ],
+    // Pictures come from the system file picker, which needs no permission. Google Play refuses
+    // READ_MEDIA_IMAGES for apps like this one.
+    blockedPermissions: [
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.READ_MEDIA_AUDIO',
+      ...(isStoreBuild ? ['android.permission.SYSTEM_ALERT_WINDOW'] : []),
+    ],
+    // Private chats do not belong in the phone's cloud backup.
+    allowBackup: false,
   },
   web: {
     favicon: './assets/favicon.png',
@@ -126,7 +134,7 @@ export default ({ config }: ConfigContext) => ({
         },
         android: {
           compileSdkVersion: 36,
-          targetSdkVersion: 35,
+          targetSdkVersion: 36,
           minSdkVersion: 24,
           buildToolsVersion: '36.0.0',
           // Must stay aligned with react-native; local builds use C:\Android\Sdk (no spaces).
