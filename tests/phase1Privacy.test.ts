@@ -16,6 +16,7 @@ import { updateUserProfile } from '../server/services/authService.js';
 import { saveMessage } from '../server/services/chatService.js';
 import * as coins from '../server/services/coinService.js';
 import { joinQueue, leaveQueue } from '../server/services/matchService.js';
+import { openText } from '../server/utils/messageCipher.js';
 import { requestApp } from './helpers/http.js';
 import {
   app, connect, createChat, joinRoom, newUser, PASSWORD, prepareServices,
@@ -85,8 +86,8 @@ describe.skipIf(!servicesAvailable)('phase 1: privacy, coins and security', () =
       return { sender, receiver, outsider, roomId, chatId, s, r, x };
     }
     const row = async (id: string) => (
-      await pool.query('SELECT body, is_deleted, deleted_for, read_at FROM messages WHERE id = $1', [id])
-    ).rows[0];
+      await pool.query('SELECT chat_id, body, is_deleted, deleted_for, read_at FROM messages WHERE id = $1', [id])
+    ).rows.map((r) => ({ ...r, body: openText(r.body, r.chat_id) }))[0];
 
     it('lets only the sender delete for everyone', async () => {
       const { sender, roomId, chatId, s, r, x } = await chatWithOutsider();

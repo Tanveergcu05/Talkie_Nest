@@ -76,6 +76,7 @@ function checkSecret(name, minLen) {
 
 checkSecret('JWT_SECRET', 32);
 checkSecret('ADMIN_KEY', 16);
+checkSecret('DOCUMENT_ENCRYPTION_KEY', 32);
 checkSecret('POSTGRES_PASSWORD', 8);
 
 if (!env.CORS_ORIGIN || placeholders.test(env.CORS_ORIGIN)) {

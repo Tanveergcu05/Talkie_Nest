@@ -1,3 +1,4 @@
+import { openText } from '../utils/messageCipher.js';
 import { randomUUID } from 'crypto';
 import { query, withTransaction } from '../db/pool.js';
 import { applyCoinChange } from './coinService.js';
@@ -467,7 +468,7 @@ export async function getChatMessages(chatId: string): Promise<{ chatId: string;
       senderId: m.sender_id,
       senderDisplayId: m.sender_display_id,
       senderDisplayName: m.sender_display_name,
-      body: m.is_view_once && m.deleted_for ? '[view once]' : (m.body || ''),
+      body: m.is_view_once && m.deleted_for ? '[view once]' : openText(m.body, chatId),
       contentType: m.content_type,
       createdAt: m.created_at,
     })),

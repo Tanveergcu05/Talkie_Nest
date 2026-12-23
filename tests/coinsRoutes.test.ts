@@ -27,6 +27,7 @@ describe('coins route security', () => {
     process.env.JWT_SECRET = originalJwt;
     process.env.ADMIN_KEY = originalAdmin;
     process.env.CORS_ORIGIN = originalCors;
+    delete process.env.DOCUMENT_ENCRYPTION_KEY;
     vi.resetModules();
   });
 
@@ -36,6 +37,7 @@ describe('coins route security', () => {
     process.env.ADMIN_KEY = TEST_ADMIN_KEY;
     if (nodeEnv === 'production') {
       process.env.CORS_ORIGIN = 'https://test.example.com';
+      process.env.DOCUMENT_ENCRYPTION_KEY = 'test-document-key-at-least-32-characters';
     } else {
       delete process.env.CORS_ORIGIN;
     }

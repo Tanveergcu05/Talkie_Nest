@@ -66,7 +66,7 @@ function privacyBody(reqHost?: string): string {
     <li><strong>Profile photo:</strong> If you add one. Other users can see it with your name, age, gender and interests.</li>
     <li><strong>Phone number:</strong> If you verify it. It is checked by SMS through Google Firebase and is used for verification, to log in, and to reset a forgotten password. Other users never see it.</li>
     <li><strong>ID card and selfie:</strong> Only if you ask for the verified badge. They are stored encrypted, seen only by our review team, and deleted as soon as the review is decided.</li>
-    <li><strong>Chat data:</strong> Messages, photos, videos and voice notes you send, chat requests, reports and blocks. Chats are not end-to-end encrypted.</li>
+    <li><strong>Chat data:</strong> Messages, photos, videos and voice notes you send, chat requests, reports and blocks. They are stored encrypted on our server. They are not end-to-end encrypted: our server can read them to block phone numbers and abuse, and to handle reports.</li>
     <li><strong>Technical data:</strong> IP address, app version, crash and connection logs, and a push notification token if you allow notifications.</li>
     <li><strong>Coins and purchases:</strong> Coin history, and the product and receipt information needed to confirm a purchase. We never receive your card details.</li>
     <li><strong>Invites:</strong> If you join with a friend's invite code, that friend sees your display name and whether your invite counted. To pay each phone number only once, we keep a one-way code of the number. It is not linked to your account and stays after you delete it.</li>
@@ -114,7 +114,7 @@ ${env.aiFallbackEnabled ? `  <h2>AI Chat</h2>
   <p>Depending on your location, you may request access, correction, deletion, or a copy of your data by contacting <a href="mailto:${support}">${support}</a>.</p>
 
   <h2>Security</h2>
-  <p>We use reasonable safeguards, including password hashing, encrypted ID pictures and HTTPS in production. No online service can guarantee complete security.</p>
+  <p>We use reasonable safeguards, including password hashing, encrypted chats, photos and ID pictures, and HTTPS in production. No online service can guarantee complete security.</p>
 
   <h2>Children</h2>
   <p>TalkieNest is for adults aged 18 and older. We do not knowingly collect data from users under 18.</p>

@@ -92,7 +92,8 @@ export const env = {
 
 requireProductionSecret('JWT_SECRET', env.jwtSecret, 32);
 requireProductionSecret('ADMIN_KEY', env.adminKey, 16);
-if (env.documentEncryptionKey) requireProductionSecret('DOCUMENT_ENCRYPTION_KEY', env.documentEncryptionKey, 32);
+// Its own key: replacing JWT_SECRET must never make the stored chats unreadable.
+requireProductionSecret('DOCUMENT_ENCRYPTION_KEY', env.documentEncryptionKey, 32);
 
 if (env.nodeEnv === 'production' && !env.corsOrigin.trim()) {
   throw new Error('CORS_ORIGIN must be set to one or more allowed origins in production');

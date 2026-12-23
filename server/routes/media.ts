@@ -1,8 +1,10 @@
+import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { mediaRateLimiter } from '../middleware/rateLimit.js';
-import { findMedia, saveUpload } from '../services/mediaStorage.js';
+import { findMedia, openMedia, saveUpload } from '../services/mediaStorage.js';
 import { useMemoryStore } from '../store/memory.js';
 
 const router = Router();
@@ -26,19 +28,42 @@ router.post(
 );
 
 router.get('/media/:name', async (req, res) => {
-  const file = await findMedia(req.params.name);
-  if (!file) return res.status(404).json({ error: 'Not found' });
-  res.sendFile(file.path, {
-    dotfiles: 'allow',
-    headers: {
-      'Content-Type': file.contentType,
-      'Cache-Control': 'private, max-age=86400',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Robots-Tag': 'noindex',
-    },
-  }, (err) => {
-    if (err && !res.headersSent) res.status(404).json({ error: 'Not found' });
+  const found = await findMedia(req.params.name);
+  const file = found && await openMedia(found.path).catch(() => null);
+  if (!found || !file) return res.status(404).json({ error: 'Not found' });
+  res.set({
+    'Content-Type': found.contentType,
+    'Cache-Control': 'private, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex',
+    'Accept-Ranges': 'bytes',
+    // A name always means the same content.
+    ETag: `"${req.params.name}"`,
   });
+  if (req.fresh) {
+    await file.close();
+    return res.status(304).end();
+  }
+
+  let [start, end] = [0, file.size - 1];
+  const ranges = req.range(file.size, { combine: true });
+  if (ranges === -1) {
+    await file.close();
+    return res.status(416).set('Content-Range', `bytes */${file.size}`).end();
+  }
+  if (Array.isArray(ranges) && ranges.type === 'bytes' && ranges.length === 1) {
+    ({ start, end } = ranges[0]);
+    res.status(206).set('Content-Range', `bytes ${start}-${end}/${file.size}`);
+  }
+  res.set('Content-Length', String(end - start + 1));
+  if (req.method === 'HEAD') {
+    await file.close();
+    return res.end();
+  }
+  // Fails when the phone stops listening.
+  await pipeline(Readable.from(file.read(start, end)), res)
+    .catch(() => res.destroy())
+    .finally(() => file.close());
 });
 
 export default router;

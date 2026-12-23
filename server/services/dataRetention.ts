@@ -2,7 +2,8 @@ import { logger } from '../logging/logger.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { query } from '../db/pool.js';
 import { useMemoryStore } from '../store/memory.js';
-import { deleteReleasedMedia, deleteUnfinishedUploads, moveStoredMediaToFiles } from './mediaStorage.js';
+import { deleteReleasedMedia, deleteUnfinishedUploads, encryptStoredFiles, moveStoredMediaToFiles } from './mediaStorage.js';
+import { sealStoredMessages } from './chatEncryption.js';
 import { sealStoredVerificationPictures } from './verificationService.js';
 
 /** The privacy policy promises this number. */
@@ -26,7 +27,11 @@ export function startDataRetention(): void {
     job().catch((err) => logger.error({ err: sanitizeError(err) }, 'Data retention job failed'));
   };
   run(sealStoredVerificationPictures);
-  run(moveStoredMediaToFiles);
+  run(sealStoredMessages);
+  run(async () => {
+    await moveStoredMediaToFiles();
+    await encryptStoredFiles();
+  });
   run(deleteUnfinishedUploads);
   run(deleteOldData);
   setInterval(() => run(deleteReleasedMedia), MEDIA_CLEANUP_MS).unref();
