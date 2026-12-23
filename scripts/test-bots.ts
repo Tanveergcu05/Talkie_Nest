@@ -124,6 +124,11 @@ export class TestBots {
     await new Promise<void>((resolve, reject) => {
       socket.once('connect', resolve);
       socket.once('connect_error', reject);
+    }).catch((err) => {
+      // It would keep reconnecting by itself while a new bot takes its place.
+      socket.close();
+      this.sockets.delete(socket);
+      throw err;
     });
     return socket;
   }
