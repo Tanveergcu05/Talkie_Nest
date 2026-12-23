@@ -622,7 +622,7 @@ export function SignupScreen({
                   setTalkieId(sanitizeTalkieIdInput(t));
                   if (t.trim()) setTalkieIdError('');
                 }}
-                placeholder="Type your own ID, or pick a suggestion"
+                placeholder="Type an ID or pick one"
                 placeholderTextColor={theme.textLight}
                 style={[
                   styles.input,
