@@ -412,6 +412,8 @@ export function createStyles(colors: AppColorPalette) {
   chatName: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
   chatNameUnread: { fontWeight: '800', color: colors.textDark },
   chatPreview: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 2 },
+  chatPreviewWaiting: { fontWeight: '600' },
+  chatPreviewFailed: { color: colors.red500, fontWeight: '600' },
   chatPreviewUnread: { color: colors.textDark, fontWeight: '600' },
   chatRowUnreadBadge: {
     minWidth: 22,

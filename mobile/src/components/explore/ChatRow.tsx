@@ -94,7 +94,13 @@ export default function ChatRow({
             ) : null}
           </View>
           <Text style={[styles.chatPreview, unread > 0 && styles.chatPreviewUnread]} numberOfLines={1}>
-            {isBlocked ? 'You blocked this user' : preview}
+            {isBlocked ? 'You blocked this user' : (
+              <>
+                {lastMsg?.status === 'pending' ? <Text style={styles.chatPreviewWaiting}>Waiting to send: </Text> : null}
+                {lastMsg?.status === 'failed' ? <Text style={styles.chatPreviewFailed}>Not sent: </Text> : null}
+                {preview}
+              </>
+            )}
           </Text>
           {!!dateLabel && (
             <Text style={styles.chatDate}>{dateLabel}</Text>

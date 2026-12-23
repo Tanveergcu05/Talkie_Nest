@@ -33,6 +33,8 @@ export interface MessagePayload {
   /** Own messages: sent | seen (read receipts). */
   status?: 'sent' | 'seen';
   createdAt?: string;
+  /** Own messages: the id the phone gave it before it was sent. */
+  clientTempId?: string;
 }
 
 
@@ -77,12 +79,13 @@ export async function saveMessage(
   contentType = 'text',
   isViewOnce = false,
   replyTo: MessageReplySnippet | null = null,
+  clientTempId: string | null = null,
 ): Promise<MessagePayload> {
   const replyRecord = replyTo
     ? { id: replyTo.id, text: replyTo.text, senderId: replyTo.senderId ?? null }
     : null;
   if (useMemoryStore) {
-    const m = memoryStore.saveMessage(chatId, senderId, body, contentType, isViewOnce, replyRecord);
+    const m = memoryStore.saveMessage(chatId, senderId, body, contentType, isViewOnce, replyRecord, clientTempId);
     return {
       id: m.id, sender: 'user', text: m.body,
       timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -94,9 +97,9 @@ export async function saveMessage(
     };
   }
   const result = await query<{ id: string; created_at: string }>(
-    `INSERT INTO messages (chat_id, sender_id, content_type, body, is_view_once, reply_to)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, created_at`,
-    [chatId, senderId, contentType, body, isViewOnce, replyRecord ? JSON.stringify(replyRecord) : null],
+    `INSERT INTO messages (chat_id, sender_id, content_type, body, is_view_once, reply_to, client_temp_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, created_at`,
+    [chatId, senderId, contentType, body, isViewOnce, replyRecord ? JSON.stringify(replyRecord) : null, clientTempId],
   );
   const row = result.rows[0];
   const time = new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -113,8 +116,25 @@ export async function saveMessage(
   };
 }
 
-export async function getMessagesForChat(chatId: string, userId: string): Promise<MessagePayload[]> {
-  if (useMemoryStore) return memoryStore.getMessages(chatId, userId);
+/** A message this phone already sent, when it sends it again because our answer got lost. */
+export async function findSentMessage(
+  chatId: string,
+  senderId: string,
+  clientTempId: string,
+): Promise<MessagePayload | null> {
+  const messages = await getMessagesForChat(chatId, senderId, clientTempId);
+  return messages[0] ?? null;
+}
+
+export async function getMessagesForChat(
+  chatId: string,
+  userId: string,
+  onlyClientTempId: string | null = null,
+): Promise<MessagePayload[]> {
+  if (useMemoryStore) {
+    return memoryStore.getMessages(chatId, userId)
+      .filter((m) => !onlyClientTempId || m.clientTempId === onlyClientTempId);
+  }
   const chat = await query<{ user_a_id: string; user_b_id: string | null }>(
     'SELECT user_a_id, user_b_id FROM chats WHERE id = $1',
     [chatId],
@@ -133,9 +153,13 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
     read_at: string | null;
     created_at: string;
     reply_to: { id: string; text: string; senderId: string | null } | null;
+    client_temp_id: string | null;
   }>(
-    `SELECT * FROM messages WHERE chat_id = $1 AND is_deleted = false ORDER BY created_at ASC`,
-    [chatId],
+    `SELECT * FROM messages
+     WHERE chat_id = $1 AND is_deleted = false
+       AND ($2::text IS NULL OR (sender_id = $3 AND client_temp_id = $2))
+     ORDER BY created_at ASC`,
+    [chatId, onlyClientTempId, userId],
   );
 
   return result.rows
@@ -152,6 +176,7 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
         mediaType: mediaTypeFromRow(m.content_type),
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
         status: isSelf ? (m.read_at ? 'seen' as const : 'sent' as const) : undefined,
+        clientTempId: isSelf ? m.client_temp_id ?? undefined : undefined,
         createdAt: m.created_at,
         replyTo: m.reply_to
           ? {

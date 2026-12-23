@@ -127,6 +127,7 @@ function sortKey(session: SavedChatSession): string {
 }
 
 export async function getChatHistory(): Promise<SavedChatSession[]> {
+  await lastChange;
   const [all, hidden] = await Promise.all([readAll(), readHiddenIds()]);
   const hiddenSet = new Set(hidden);
   return all
@@ -136,6 +137,12 @@ export async function getChatHistory(): Promise<SavedChatSession[]> {
 
 export function sessionIdForFriend(friendId: string, isAiChat = false): string {
   return isAiChat ? `ai-${friendId}` : `friend-${friendId}`;
+}
+
+/** Removes a message's local copy once the list also has the one the server stored. */
+export function dropSentDrafts(messages: ChatMessage[]): ChatMessage[] {
+  const stored = new Set(messages.filter((m) => m.clientTempId && m.clientTempId !== m.id).map((m) => m.clientTempId));
+  return messages.filter((m) => !stored.has(m.id));
 }
 
 /** Union messages by id; keep "seen" if either side has it. */
@@ -163,7 +170,7 @@ export function mergeChatMessages(
           : (m.status || prev.status),
     });
   }
-  return Array.from(map.values()).sort((a, b) => {
+  return dropSentDrafts(Array.from(map.values())).sort((a, b) => {
     const ta = a.createdAt || a.id;
     const tb = b.createdAt || b.id;
     return ta.localeCompare(tb);
@@ -194,6 +201,17 @@ export async function unhideChatFriend(friendId: string): Promise<void> {
 
 export function saveChatSession(session: SavedChatSession): Promise<void> {
   return inOrder(() => mergeIntoHistory(session));
+}
+
+/** Changes messages of a chat that is saved on this phone; does nothing when it is not. */
+export function updateSavedMessages(
+  roomId: string,
+  change: (messages: ChatMessage[]) => ChatMessage[],
+): Promise<void> {
+  return inOrder(async () => {
+    const chat = (await readAll()).find((s) => s.roomId === roomId);
+    if (chat) await writeSession({ ...chat, messages: change(chat.messages) });
+  });
 }
 
 async function mergeIntoHistory(session: SavedChatSession): Promise<void> {

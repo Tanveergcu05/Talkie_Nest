@@ -265,9 +265,11 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
     const { roomId } = await createChat(a.id, b.id);
     const s = await connect(a);
     await joinRoom(s, roomId);
+    let count = 0;
     const send = async (text: string) => {
       s.seen.length = 0;
-      s.emit('send_message', { roomId, text, clientTempId: 't1' });
+      count += 1;
+      s.emit('send_message', { roomId, text, clientTempId: `t${count}` });
       await waitFor(() => saw(s, 'message_ack').length + saw(s, 'error_message').length > 0, text);
       return saw(s, 'message_ack').length === 1;
     };

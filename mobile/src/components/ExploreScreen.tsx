@@ -78,6 +78,8 @@ interface Props {
   onlineCount?: number;
 
   unreadMap?: Record<string, number>;
+  /** Changes when the saved chats changed. */
+  chatsVersion?: number;
 
   onStartSearching: () => void;
 
@@ -103,7 +105,7 @@ type Tab = 'explore' | 'profile' | 'chats';
 const chatSessionKey = (session: SavedChatSession) => session.id;
 
 export default function ExploreScreen({
-  userProfile, onlineCount = 0, unreadMap = {}, onStartSearching, onNavigate, onResumeChat,
+  userProfile, onlineCount = 0, unreadMap = {}, chatsVersion = 0, onStartSearching, onNavigate, onResumeChat,
   onChatDeleted, onOpenPeerChat, onProfileUpdate, intent, onIntentConsumed,
 }: Props) {
 
@@ -419,8 +421,8 @@ export default function ExploreScreen({
 
   useEffect(() => {
     if (activeTab === 'chats' || activeTab === 'profile') scheduleRefreshChats();
-    // A new message also changes the list.
-  }, [activeTab, scheduleRefreshChats, unreadMap]);
+    // A new message, or a waiting one that was sent, also changes the list.
+  }, [activeTab, scheduleRefreshChats, unreadMap, chatsVersion]);
 
   useEffect(() => {
     if (activeTab !== 'chats') setDeleteReadyId(null);
