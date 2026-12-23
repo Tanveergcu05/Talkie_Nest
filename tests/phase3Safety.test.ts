@@ -72,6 +72,25 @@ describe.skipIf(!ready)('phase 3', () => {
       expect((await call('get', '/api/coins/balance', u)).status).toBe(401);
     });
 
+    it('logs in with the verified phone number, and never with the display name', async () => {
+      const u = await newUser();
+      const phone = await withPhone(u);
+      const login = (identifier: string) => call('post', '/api/auth/login', undefined, { identifier, password: PASSWORD });
+      const { rows: [{ display_name }] } = await pool.query('SELECT display_name FROM users WHERE id = $1', [u.id]);
+      expect((await login(display_name)).status).toBe(401);
+      expect((await login(`@${u.talkieId}`)).body.user.id).toBe(u.id);
+      expect((await login(phone.replace('+92', '0'))).body.user.id).toBe(u.id);
+      await pool.query('UPDATE users SET verification_phone_verified_at = NULL WHERE id = $1', [u.id]);
+      expect((await login(phone)).status).toBe(401);
+    });
+
+    it('keeps Talkie IDs unique, also in capital letters', async () => {
+      const u = await newUser();
+      const other = await newUser();
+      await expect(pool.query('UPDATE users SET user_id = $2 WHERE id = $1', [other.id, u.talkieId.toLowerCase()]))
+        .rejects.toMatchObject({ code: '23505' });
+    });
+
     it('resets a forgotten password through the verified phone', async () => {
       const u = await newUser();
       const other = await newUser();

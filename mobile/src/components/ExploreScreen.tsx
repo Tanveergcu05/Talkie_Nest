@@ -805,8 +805,8 @@ export default function ExploreScreen({
           windowSize={7}
           ListHeaderComponent={(
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Find by User ID</Text>
-              <Text style={styles.sectionSub}>Type a User ID to send a chat request.</Text>
+              <Text style={styles.sectionTitle}>Find by Talkie ID</Text>
+              <Text style={styles.sectionSub}>Type a Talkie ID to send a chat request.</Text>
               <TalkieIdSearch
                 coins={coins}
                 onBalance={setCoins}

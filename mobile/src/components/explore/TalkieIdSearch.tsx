@@ -37,7 +37,7 @@ export default function TalkieIdSearch({
     setTalkieResult(null);
     setTalkieSearchError('');
     if (q.length < 3) {
-      setTalkieSearchError('Enter at least 3 characters of a User ID.');
+      setTalkieSearchError('Enter at least 3 characters of a Talkie ID.');
       return;
     }
     if (coins < ID_SEARCH_COST) {
@@ -88,7 +88,7 @@ export default function TalkieIdSearch({
           setTalkieSearchError('');
           setTalkieResult(null);
         }}
-        placeholder="Search your spark by ID"
+        placeholder="Search by Talkie ID, like @Ali_20"
         placeholderTextColor={colors.textLight}
         autoCapitalize="none"
         autoCorrect={false}
@@ -130,7 +130,7 @@ export default function TalkieIdSearch({
               {talkieResult.displayName}
             </Text>
             <Text style={styles.userSearchId} numberOfLines={1}>
-              {talkieResult.userId} · {genderLabel(talkieResult.gender)} · {talkieResult.age}
+              @{talkieResult.userId} · {genderLabel(talkieResult.gender)} · {talkieResult.age}
             </Text>
             <Text style={[
               styles.userSearchOnline,

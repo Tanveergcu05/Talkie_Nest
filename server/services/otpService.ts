@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { query } from '../db/pool.js';
 import { env } from '../config/env.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { normalizePhone } from '../utils/phone.js';
 import { isFirebaseAdminReady, verifyFirebaseIdToken } from './firebaseAdmin.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -31,24 +32,6 @@ export function getOtpProvider(): OtpProvider {
   const raw = env.otpProvider;
   if (raw === 'twilio' || raw === 'dev' || raw === 'firebase') return raw;
   return 'firebase';
-}
-
-function normalizePhone(raw: string): string {
-  const cleaned = raw.trim().replace(/[\s\-().]/g, '');
-  let digits = cleaned.replace(/[^\d+]/g, '');
-  if (digits.startsWith('+')) digits = digits.slice(1);
-  digits = digits.replace(/\D/g, '');
-
-  // Pakistan local 03XXXXXXXXX or 3XXXXXXXXX → +923XXXXXXXXX
-  if (/^03\d{9}$/.test(digits)) return `+92${digits.slice(1)}`;
-  if (/^3\d{9}$/.test(digits)) return `+92${digits}`;
-  if (/^923\d{9}$/.test(digits)) return `+${digits}`;
-
-  // Other E.164: keep +digits if already international-looking
-  const loose = cleaned.replace(/[^\d+]/g, '');
-  if (loose.startsWith('+') && /^\+\d{10,15}$/.test(loose)) return loose;
-  if (/^\d{10,15}$/.test(digits)) return `+${digits}`;
-  return loose;
 }
 
 export function validatePhone(phone: string): string {

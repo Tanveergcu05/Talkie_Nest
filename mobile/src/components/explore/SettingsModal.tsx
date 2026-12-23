@@ -80,7 +80,10 @@ export default function SettingsModal({
               >
                 <View style={styles.settingLeft}>
                   <FileText size={18} color={colors.textGray} />
-                  <Text style={styles.settingLabel}>Terms of Service</Text>
+                  <View style={{ flexShrink: 1 }}>
+                    <Text style={styles.settingLabel}>Terms of Service</Text>
+                    <Text style={styles.settingsHint}>The rules for using the app</Text>
+                  </View>
                 </View>
                 <ChevronRight size={18} color={colors.textLight} />
               </TouchableOpacity>
@@ -91,7 +94,10 @@ export default function SettingsModal({
               >
                 <View style={styles.settingLeft}>
                   <Shield size={18} color={colors.textGray} />
-                  <Text style={styles.settingLabel}>Privacy Policy</Text>
+                  <View style={{ flexShrink: 1 }}>
+                    <Text style={styles.settingLabel}>Privacy Policy</Text>
+                    <Text style={styles.settingsHint}>What data we keep, and how you delete it</Text>
+                  </View>
                 </View>
                 <ChevronRight size={18} color={colors.textLight} />
               </TouchableOpacity>

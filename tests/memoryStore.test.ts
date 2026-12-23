@@ -23,14 +23,14 @@ describe('memoryStore', () => {
   });
 
   it('logs in with correct password', () => {
-    registerUser('Bob', 'secure99');
-    const user = memoryStore.login('Bob', 'secure99');
+    const { user_id } = registerUser('Bob', 'secure99');
+    const user = memoryStore.login(user_id, 'secure99');
     expect(user.display_name).toBe('Bob');
   });
 
   it('rejects login with wrong password', () => {
-    registerUser('Carol', 'rightPass1');
-    expect(() => memoryStore.login('Carol', 'wrongPass1')).toThrow(INVALID_CREDENTIALS);
+    const { user_id } = registerUser('Carol', 'rightPass1');
+    expect(() => memoryStore.login(user_id, 'wrongPass1')).toThrow(INVALID_CREDENTIALS);
   });
 
   it('rejects duplicate custom Talkie ID', () => {

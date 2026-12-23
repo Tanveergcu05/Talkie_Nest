@@ -119,7 +119,7 @@ export default function FriendProfileModal({
               )}
             </View>
 
-            <Text style={[styles.userId, { color: theme.mutedText }]}>{profile.userId}</Text>
+            <Text style={[styles.userId, { color: theme.mutedText }]}>@{profile.userId}</Text>
 
             <View style={styles.metaRow}>
               <View style={[styles.metaPill, isDark && { backgroundColor: theme.peerBubble }]}>

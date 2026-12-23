@@ -37,10 +37,14 @@ router.post('/register', authRateLimiter, async (req, res) => {
 
 router.post('/login', authRateLimiter, failedLoginLimiter, async (req, res) => {
   try {
-    const { displayName, password } = req.body;
-    if (!displayName || typeof displayName !== 'string') return res.status(400).json({ error: 'displayName is required' });
+    const { password } = req.body;
+    // Older app builds call it displayName.
+    const identifier = req.body.identifier ?? req.body.displayName;
+    if (!identifier || typeof identifier !== 'string') {
+      return res.status(400).json({ error: 'Talkie ID or phone number is required' });
+    }
     if (!password || typeof password !== 'string') return res.status(400).json({ error: 'password is required' });
-    const result = await authService.loginUser(displayName, password);
+    const result = await authService.loginUser(identifier, password);
     res.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Login failed';

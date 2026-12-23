@@ -18,6 +18,7 @@ import { INTEREST_OPTIONS, MAX_INTEREST_SELECTIONS } from '../utils/chatConstant
 import { sanitizePasswordInput, validatePassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
 import { sanitizeTalkieIdInput, validateTalkieId, suggestTalkieIds } from '../utils/talkieIdPolicy';
 import { toUserMessage } from '../utils/userFacingError';
+import { pickSavedLogin } from '../services/savedLogin';
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
@@ -29,9 +30,9 @@ interface NavProps {
 }
 
 function mapLoginError(err: unknown): string {
-  const msg = toUserMessage(err, 'Wrong Talkie ID, name or password. Please try again.');
+  const msg = toUserMessage(err, 'Wrong Talkie ID, phone number or password. Please try again.');
   if (/not found|invalid|unauthorized|wrong/i.test(msg)) {
-    return 'Wrong Talkie ID, name or password. Please check and try again.';
+    return 'Wrong Talkie ID, phone number or password. Please check and try again.';
   }
   return msg;
 }
@@ -277,11 +278,22 @@ export function LoginScreen({
   const [authError, setAuthError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Android shows its own sheet if this phone has a saved login.
+  useEffect(() => {
+    let left = false;
+    void pickSavedLogin().then((saved) => {
+      if (!saved || left) return;
+      setName(saved.id);
+      setPassword(saved.password);
+    });
+    return () => { left = true; };
+  }, []);
+
   const handleLogin = async () => {
     if (busy) return;
     let ok = true;
     if (!name.trim()) {
-      setNameError('Please enter your Talkie ID or display name.');
+      setNameError('Please enter your Talkie ID or phone number.');
       ok = false;
     } else {
       setNameError('');
@@ -320,7 +332,7 @@ export function LoginScreen({
         <View style={styles.authHeader}>
           <Text style={[styles.authTitle, { color: theme.textDark }]}>Welcome back</Text>
           <Text style={[styles.authSub, { color: theme.textGray }]}>
-            Log in with your Talkie ID and password.
+            Log in with your Talkie ID, or with the phone number you verified.
           </Text>
         </View>
 
@@ -329,10 +341,7 @@ export function LoginScreen({
         ) : null}
 
         <View style={styles.fieldGroup}>
-          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Talkie ID or display name</Text>
-          <Text style={[styles.idHint, { color: theme.textLight, marginTop: 0, marginBottom: 6 }]}>
-            Talkie ID is the safest option because it is unique to you.
-          </Text>
+          <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Talkie ID or phone number</Text>
           <TextInput
             value={name}
             onChangeText={(t) => {
@@ -340,7 +349,7 @@ export function LoginScreen({
               if (t.trim()) setNameError('');
               if (authError) setAuthError('');
             }}
-            placeholder="Talkie ID or display name"
+            placeholder="@YourTalkieID or 03001234567"
             autoComplete="username"
             placeholderTextColor={theme.textLight}
             style={[
@@ -604,31 +613,35 @@ export function SignupScreen({
 
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Your Talkie ID</Text>
-            <TextInput
-              ref={talkieIdRef}
-              value={talkieId}
-              onChangeText={(t) => {
-                setTalkieId(sanitizeTalkieIdInput(t));
-                if (t.trim()) setTalkieIdError('');
-              }}
-              placeholder="Type your own ID, or pick a suggestion"
-              placeholderTextColor={theme.textLight}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.card,
-                  color: theme.textDark,
-                  borderColor: talkieIdError ? theme.red500 : theme.rose200,
-                },
-              ]}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={32}
-              returnKeyType="next"
-              blurOnSubmit={false}
-              onSubmitEditing={() => passwordRef.current?.focus()}
-              editable={!busy}
-            />
+            <View style={styles.passwordWrap}>
+              <TextInput
+                ref={talkieIdRef}
+                value={talkieId}
+                onChangeText={(t) => {
+                  setTalkieId(sanitizeTalkieIdInput(t));
+                  if (t.trim()) setTalkieIdError('');
+                }}
+                placeholder="Type your own ID, or pick a suggestion"
+                placeholderTextColor={theme.textLight}
+                style={[
+                  styles.input,
+                  styles.talkieIdInput,
+                  {
+                    backgroundColor: theme.card,
+                    color: theme.textDark,
+                    borderColor: talkieIdError ? theme.red500 : theme.rose200,
+                  },
+                ]}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={32}
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                editable={!busy}
+              />
+              <Text style={[styles.atSign, { color: theme.textGray }]}>@</Text>
+            </View>
             {idSuggestions.length > 0 && (
               <>
                 <Text style={[styles.idHint, { color: theme.textLight, marginBottom: 6 }]}>
@@ -656,7 +669,7 @@ export function SignupScreen({
                           styles.chipText,
                           { color: theme.textGray },
                           selected && styles.chipTextActive,
-                        ]}>{id}</Text>
+                        ]}>@{id}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -848,6 +861,8 @@ const styles = StyleSheet.create({
   },
   passwordWrap: { position: 'relative' },
   passwordInput: { paddingRight: 48 },
+  talkieIdInput: { paddingLeft: 36 },
+  atSign: { position: 'absolute', left: 18, top: 14, fontSize: fontSizes.sm, fontWeight: '700' },
   eyeBtn: { position: 'absolute', right: 16, top: 15 },
   idHint: { fontSize: fontSizes.xs, marginTop: 6, lineHeight: 16 },
   termsConsent: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: spacing.md },

@@ -30,6 +30,7 @@ import OfflineBanner from './components/OfflineBanner';
 import { resolveApiBaseUrl } from './config';
 import { toUserMessage } from './utils/userFacingError';
 import { loginUser, registerUser, fetchMe } from './services/authApi';
+import { offerToSaveLogin } from './services/savedLogin';
 import {
   connectSocket, disconnectSocket, onSocket, offSocket, setFree,
 } from './services/socketService';
@@ -532,6 +533,7 @@ function TalkieNestAppInner() {
   const handleLogin = useCallback(async (name: string, password: string) => {
     const profile = await loginUser(name, password);
     await enterApp(profile);
+    void offerToSaveLogin(profile.userId || '', password, false);
   }, [enterApp]);
 
   const handleQuickStart = useCallback(async (name: string, gender: string) => {
@@ -563,6 +565,7 @@ function TalkieNestAppInner() {
     const { profile, talkieId, password } = credentialsSave;
     setCredentialsSave(null);
     await clearPendingCredentials().catch(() => {});
+    void offerToSaveLogin(talkieId, password, true);
     // Prefer live session; otherwise log in again with the new account
     try {
       const me = await fetchMe();
@@ -601,9 +604,10 @@ function TalkieNestAppInner() {
       } else {
         // Enter first: closing the dialog any way must not leave them on the sign-up form.
         await enterApp(saved);
+        await offerToSaveLogin(talkieId, password, true);
         showAppDialog(
           'Account created',
-          `Your Talkie ID is ${talkieId}.\n\nNext time, log in with this Talkie ID and your password. Verify your phone in Profile, so you can get back in if you forget the password.`,
+          `Your Talkie ID is @${talkieId}.\n\nNext time, log in with this Talkie ID and your password. Verify your phone in Profile, so you can also log in with your number.`,
           [{ text: 'Continue' }],
           'success',
         );
