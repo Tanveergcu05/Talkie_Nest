@@ -187,6 +187,10 @@ function TalkieNestAppInner() {
         setCurrentScreen(AppScreen.EXPLORE);
         break;
       }
+      case 'referral_reward':
+        setExploreIntent({ openInvites: true });
+        setCurrentScreen(AppScreen.EXPLORE);
+        break;
       case 'chat_request':
         setExploreIntent({ tab: 'chats' });
         setCurrentScreen(AppScreen.EXPLORE);
@@ -618,7 +622,7 @@ function TalkieNestAppInner() {
     }
   }, [credentialsSave, enterApp]);
 
-  const handleSignup = useCallback(async (profile: UserProfile, password: string, customUserId?: string) => {
+  const handleSignup = useCallback(async (profile: UserProfile, password: string, customUserId?: string, inviteCode?: string) => {
     authInFlightRef.current = true;
     try {
       const saved = await registerUser({
@@ -628,6 +632,7 @@ function TalkieNestAppInner() {
         interests: profile.interests,
         password,
         customUserId,
+        inviteCode,
       });
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || profile.fullName;

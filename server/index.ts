@@ -29,6 +29,7 @@ import adminRoutes from './routes/admin.js';
 import healthRoutes from './routes/health.js';
 import mediaRoutes from './routes/media.js';
 import legalRoutes from './routes/legal.js';
+import { inviteApiRoutes, invitePageRoutes } from './routes/invites.js';
 import appConfigRoutes from './routes/appConfig.js';
 
 import { globalErrorHandler } from './middleware/errors.js';
@@ -144,6 +145,9 @@ export async function createAppServer() {
   app.use('/api/match', matchRoutes);
 
   app.use('/api/coins', coinRoutes);
+
+  app.use('/api/invites', inviteApiRoutes);
+  app.use(invitePageRoutes);
 
   app.use('/api/chat', chatRoutes);
 

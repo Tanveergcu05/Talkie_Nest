@@ -9,6 +9,9 @@ import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
 import { hasAbuse } from '../utils/contentModeration.js';
 import { claimUpload, saveDataUri } from './mediaStorage.js';
 import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from './photoModeration.js';
+import { logger } from '../logging/logger.js';
+import { sanitizeError } from '../logging/sanitize.js';
+import { findInviter, UNKNOWN_CODE_MESSAGE, useReferralCode } from './referralService.js';
 import { INVALID_CREDENTIALS, MAX_AGE, MIN_AGE } from '../constants/account.js';
 
 export interface UserRow {
@@ -126,6 +129,8 @@ export async function registerUser(data: {
   interests: string[];
   password: string;
   customUserId?: string;
+  /** A friend's invite code. */
+  inviteCode?: string;
 }) {
   const passwordError = validatePassword(data.password);
   if (passwordError) throw new Error(passwordError);
@@ -148,6 +153,9 @@ export async function registerUser(data: {
     return { token, user: publicUser };
   }
 
+  const hasInvite = !!data.inviteCode?.trim();
+  if (hasInvite && !await findInviter(data.inviteCode)) throw new Error(UNKNOWN_CODE_MESSAGE);
+
   const userId = await resolveRegistrationUserId(gender, data.customUserId);
 
   const result = await query<UserRow>(
@@ -161,6 +169,12 @@ export async function registerUser(data: {
     throw err;
   });
   const user = result.rows[0];
+  if (hasInvite) {
+    // The account exists now. They can enter the code again in Invite Friends.
+    await useReferralCode(user.id, data.inviteCode).catch((err) => {
+      logger.error({ err: sanitizeError(err) }, 'Invite code at sign-up failed');
+    });
+  }
   const publicUser = toPublicUser(user);
   const token = tokenFor(user);
   return { token, user: publicUser };

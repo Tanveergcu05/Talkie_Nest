@@ -101,6 +101,11 @@ export function getAppDownloadUrl(): string {
   return `${base.replace(/\/$/, '')}/download`;
 }
 
+/** The page a friend opens from an invite: it shows the code and leads to the app. */
+export function getInviteUrl(code: string): string {
+  return getAppDownloadUrl().replace(/\/download\/?$/i, `/invite/${code}`);
+}
+
 export function getWsUrl(): string {
   return getApiBaseUrl();
 }

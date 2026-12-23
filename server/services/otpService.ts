@@ -3,6 +3,7 @@ import { query } from '../db/pool.js';
 import { env } from '../config/env.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { normalizePhone } from '../utils/phone.js';
+import { settleReferralSafely } from './referralService.js';
 import { isFirebaseAdminReady, verifyFirebaseIdToken } from './firebaseAdmin.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -118,6 +119,7 @@ async function markPhoneVerified(userId: string, phone: string): Promise<void> {
      WHERE id = $1`,
     [userId, phone],
   );
+  await settleReferralSafely(userId);
 }
 
 async function getPendingPhone(userId: string): Promise<string | null> {

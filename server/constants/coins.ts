@@ -14,3 +14,15 @@ export const AD_REWARD_COINS = 50;
 export const AD_REWARD_MAX_PER_DAY = 5;
 /** Minimum minutes between rewarded-ad claims. */
 export const AD_REWARD_COOLDOWN_MINUTES = 15;
+
+/** Invite Friends: paid when the friend has verified a phone number that is new to TalkieNest. */
+export const REFERRAL_INVITER_COINS = 300;
+export const REFERRAL_FRIEND_COINS = 200;
+/** Extra coins for the inviter on reaching this many friends. */
+export const REFERRAL_MILESTONES = [
+  { friends: 3, coins: 300 },
+  { friends: 10, coins: 1000 },
+  { friends: 25, coins: 3000 },
+] as const;
+/** A new account can use a friend's code this long. */
+export const REFERRAL_CODE_DAYS = 7;

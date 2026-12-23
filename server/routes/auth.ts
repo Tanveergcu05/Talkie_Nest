@@ -15,7 +15,7 @@ const router = Router();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
-    const { fullName, age, gender, interests, password, customUserId } = req.body;
+    const { fullName, age, gender, interests, password, customUserId, inviteCode } = req.body;
     if (!fullName) return res.status(400).json({ error: 'fullName is required' });
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.registerUser({
@@ -25,12 +25,13 @@ router.post('/register', authRateLimiter, async (req, res) => {
       interests: interests || ['Travel', 'Coffee'],
       password,
       customUserId,
+      inviteCode: typeof inviteCode === 'string' ? inviteCode : undefined,
     });
     res.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|already taken|must be|required|use only|not allowed|interest|characters/i.test(msg);
+    const isClientError = /password|talkie id|invite code|already taken|must be|required|use only|not allowed|interest|characters/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });

@@ -5,7 +5,7 @@ import {
   TouchableOpacity,
   ScrollView,
   FlatList,
-  Modal, Share, Image,
+  Modal, Image,
   BackHandler, KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -43,6 +43,7 @@ import AppDialog, { AppDialogConfig } from './ui/AppDialog';
 import { showAppDialog } from '../services/dialogService';
 
 import CoinsScreen from './CoinsScreen';
+import InviteFriendsScreen from './InviteFriendsScreen';
 
 import { getCoinWallet, getDailyRewardStatus, claimDailyReward, DailyRewardStatus } from '../services/coinsApi';
 
@@ -54,7 +55,6 @@ import { getUsersOnlineStatus } from '../services/matchApi';
 import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
 import { getLocalProfile, unsentPhoto, syncLocalProfileFromServer, saveLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile } from '../services/authApi';
-import { getAppDownloadUrl, resolveApiBaseUrl } from '../config';
 import { recordDailyStreak, streakMessage } from '../services/streakService';
 import { INTEREST_OPTIONS } from '../utils/chatConstants';
 import { validateProfileImage } from '../utils/mediaValidation';
@@ -123,6 +123,7 @@ export default function ExploreScreen({
   const [welcomeBonusClaimed, setWelcomeBonusClaimed] = useState(userProfile.welcomeBonusClaimed ?? false);
 
   const [showCoinsScreen, setShowCoinsScreen] = useState(false);
+  const [showInvites, setShowInvites] = useState(false);
 
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
@@ -282,6 +283,7 @@ export default function ExploreScreen({
     if (!intent) return;
     if (intent.tab) setActiveTab(intent.tab);
     if (intent.openCoins) setShowCoinsScreen(true);
+    if (intent.openInvites) setShowInvites(true);
     if (intent.verificationMessage) {
       setActiveTab('profile');
       setProfileNotice({
@@ -446,6 +448,10 @@ export default function ExploreScreen({
         setShowCoinsScreen(false);
         return true;
       }
+      if (showInvites) {
+        setShowInvites(false);
+        return true;
+      }
       if (showLogoutModal) {
         setShowLogoutModal(false);
         return true;
@@ -492,6 +498,7 @@ export default function ExploreScreen({
     return () => sub.remove();
   }, [
     showCoinsScreen,
+    showInvites,
     showLogoutModal,
     showHowItWorks,
     showAbout,
@@ -700,23 +707,6 @@ export default function ExploreScreen({
     );
   };
 
-  const handleShare = async () => {
-    closeSidebar();
-    try {
-      // Prefer live API host so the download link works on the friend's phone
-      await resolveApiBaseUrl().catch(() => {});
-      const downloadUrl = getAppDownloadUrl();
-      const message =
-        `Hey! Join me on TalkieNest — safe anonymous chats.\n\n`
-        + `Download the app here:\n${downloadUrl}`;
-      await Share.share({
-        message,
-        title: 'Invite to TalkieNest',
-        url: downloadUrl,
-      });
-    } catch { /* cancelled */ }
-  };
-
   const tabs: { key: Tab; label: string; icon: typeof Compass }[] = [
 
     { key: 'explore', label: strings.tabs.nest, icon: Compass },
@@ -736,9 +726,13 @@ export default function ExploreScreen({
       onPress: () => { setShowCoinsScreen(true); closeSidebar(); },
       value: coins.toLocaleString(),
     },
-    { icon: Share2, label: 'Invite Friends', onPress: handleShare },
+    { icon: Share2, label: 'Invite Friends', onPress: () => { setShowInvites(true); closeSidebar(); } },
     { icon: Info, label: 'About TalkieNest', onPress: () => { setShowAbout(true); closeSidebar(); } },
   ];
+
+  if (showInvites) {
+    return <InviteFriendsScreen onClose={() => { setShowInvites(false); refreshWallet(); }} />;
+  }
 
   if (showCoinsScreen) {
 
