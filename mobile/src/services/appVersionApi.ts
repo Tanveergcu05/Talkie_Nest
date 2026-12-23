@@ -75,7 +75,11 @@ export async function fetchAppVersionConfig(): Promise<AppVersionConfig | null> 
 export async function checkForceUpdate(): Promise<ForceUpdateInfo | null> {
   const live = await fetchAppVersionConfig();
   if (live) return toForceUpdateInfo(live);
+  return checkCachedForceUpdate();
+}
 
+/** The same check without internet. */
+export async function checkCachedForceUpdate(): Promise<ForceUpdateInfo | null> {
   const cached = await readCachedConfig();
   if (cached) return toForceUpdateInfo(cached);
 
