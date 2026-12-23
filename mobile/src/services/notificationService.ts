@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiFetch } from './apiClient';
+import { apiFetch, getToken } from './apiClient';
 
 const ENABLED_KEY = '@talkienest_notifications_enabled';
 
@@ -80,7 +80,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return true;
 }
 
-async function getExpoPushToken(): Promise<string | null> {
+async function getExpoPushToken(devicePushToken?: Notifications.DevicePushToken): Promise<string | null> {
   if (!Device.isDevice) return null;
 
   const allowed = await ensureNotificationPermission();
@@ -92,7 +92,7 @@ async function getExpoPushToken(): Promise<string | null> {
 
   try {
     const result = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined,
+      { projectId, devicePushToken },
     );
     return result.data;
   } catch {
@@ -105,7 +105,9 @@ async function getExpoPushToken(): Promise<string | null> {
  * Register for push and enable local alerts.
  * Returns true when permission is granted (local alerts work even if Expo push fails).
  */
-export async function registerForPushNotifications(): Promise<boolean> {
+export async function registerForPushNotifications(
+  devicePushToken?: Notifications.DevicePushToken,
+): Promise<boolean> {
   configureNotificationHandler();
   const allowed = await ensureNotificationPermission();
   if (!allowed) {
@@ -115,7 +117,9 @@ export async function registerForPushNotifications(): Promise<boolean> {
 
   await setEnabledPref(true);
 
-  const token = await getExpoPushToken();
+  // Before the login there is no account to attach the token to.
+  if (!(await getToken())) return true;
+  const token = await getExpoPushToken(devicePushToken);
   if (token) {
     try {
       await apiFetch('/api/auth/push-token', {
@@ -229,11 +233,17 @@ export function setupNotificationListeners(
   return () => sub.remove();
 }
 
-/** Re-register Expo push token when the OS rotates the device token. */
+/**
+ * Re-register Expo push token when the OS rotates the device token.
+ * Asking for the token also calls this listener, so the same token must not be asked for again.
+ */
 export function watchPushTokenRefresh(): () => void {
-  const sub = Notifications.addPushTokenListener(() => {
+  let known: unknown;
+  const sub = Notifications.addPushTokenListener((deviceToken) => {
+    if (deviceToken.data === known) return;
+    known = deviceToken.data;
     void getNotificationsEnabled().then((enabled) => {
-      if (enabled) void registerForPushNotifications();
+      if (enabled) void registerForPushNotifications(deviceToken);
     });
   });
   return () => sub.remove();
