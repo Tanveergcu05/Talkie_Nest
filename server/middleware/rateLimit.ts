@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
+import { talkieIdLookupKeys } from '../utils/ids.js';
 
 function createLimiter(windowMs: number, max: number) {
   return rateLimit({
@@ -45,9 +46,16 @@ export function createFailureLimiter(
 /** 10 wrong admin keys per address in 15 minutes. */
 export const failedAdminKeyLimiter = createFailureLimiter(10, (s) => s === 401);
 
+/** "TN-00042" and "TN-00042-M" open the same account, so they share one count. */
+export function loginFailureKey(req: Pick<Request, 'ip' | 'body'>): string {
+  const typed = String(req.body?.displayName ?? '').trim().slice(0, 100);
+  const shortest = talkieIdLookupKeys(typed).sort((a, b) => a.length - b.length)[0];
+  return `${req.ip}:${(shortest ?? typed).toLowerCase()}`;
+}
+
 /** 10 wrong passwords per account and address in 15 minutes. */
 export const failedLoginLimiter = createFailureLimiter(
   10,
   (s) => s === 401,
-  (req) => `${req.ip}:${String(req.body?.displayName ?? '').trim().toLowerCase().slice(0, 100)}`,
+  loginFailureKey,
 );

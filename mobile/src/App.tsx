@@ -54,7 +54,7 @@ import {
   appendInboxToHistory, InboxMessagePayload,
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
-import { getOfflineUser, rememberUser } from './services/profileStorage';
+import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
 import { installCrashGuard } from './services/crashGuard';
@@ -484,6 +484,7 @@ function TalkieNestAppInner() {
       await shutdownIapService().catch(() => {});
       disconnectSocket();
       await clearToken();
+      await forgetUser().catch(() => {});
     }
     setCurrentScreen(screen);
   }, []);
@@ -500,6 +501,7 @@ function TalkieNestAppInner() {
       disconnectSocket();
       void shutdownIapService().catch(() => {});
       void clearToken().finally(() => { leaving = false; });
+      void forgetUser().catch(() => {});
       setCurrentScreen(AppScreen.LOGIN);
       showAppDialog('Signed out', 'Your session has ended. Please sign in again.');
     };

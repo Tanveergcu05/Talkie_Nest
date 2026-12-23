@@ -459,7 +459,12 @@ async function collectEvidence(chatId: string, reportedId: string): Promise<Repo
   })));
 }
 
-/** Filed by the server itself, without a reporter, for messages that it refused. */
+const SAFETY_REPORTS_PER_HOUR = 5;
+
+/**
+ * Filed by the server itself, without a reporter, for messages that it refused.
+ * Somebody who keeps sending them cannot fill the moderators' list.
+ */
 export async function fileSafetyReport(userId: string, text: string): Promise<void> {
   if (useMemoryStore) {
     memoryStore.addReport('system', userId, 'child_safety', null);
@@ -469,8 +474,12 @@ export async function fileSafetyReport(userId: string, text: string): Promise<vo
     { sender: 'reported', type: 'text', body: text, sentAt: new Date().toISOString() },
   ];
   await query(
-    `INSERT INTO reports (reporter_id, reported_user_id, reason, evidence) VALUES (NULL, $1, 'child_safety', $2)`,
-    [userId, seal(JSON.stringify(evidence), userId)],
+    `INSERT INTO reports (reporter_id, reported_user_id, reason, evidence)
+     SELECT NULL, $1::uuid, 'child_safety', $2
+     WHERE (SELECT COUNT(*) FROM reports
+            WHERE reporter_id IS NULL AND reported_user_id = $1::uuid AND reason = 'child_safety'
+              AND created_at > NOW() - INTERVAL '1 hour') < $3`,
+    [userId, seal(JSON.stringify(evidence), userId), SAFETY_REPORTS_PER_HOUR],
   );
 }
 

@@ -190,7 +190,7 @@ function childSafetyBody(): string {
   <h2>What we do</h2>
   <ul>
     <li>Accounts are refused below 18, and accounts of minors are removed.</li>
-    <li>Messages that sexualise minors are blocked before delivery and reported to our moderators.</li>
+    <li>Text messages are checked automatically. Messages recognised as sexualising minors are not delivered, and our moderators are told. Automatic checks do not find everything, so please report what you see.</li>
     <li>Accounts involved in CSAE are banned permanently.</li>
     <li>We report child sexual abuse material to the National Cyber Crime Investigation Agency of Pakistan and other authorities as the law requires.</li>
   </ul>

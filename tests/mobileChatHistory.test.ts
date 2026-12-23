@@ -103,6 +103,15 @@ describe('saved chats on the phone', () => {
     expect(await history.isChatHidden('a')).toBe(false);
   });
 
+  it('after signing out only the id stays, and the same person finds the chats again', async () => {
+    await profile.rememberUser({ id: 'u1', fullName: 'One' } as never);
+    await history.saveChatSession(session('a', [message('1')]));
+    await profile.forgetUser();
+    expect(await profile.getOfflineUser()).toEqual({ id: 'u1' });
+    await profile.rememberUser({ id: 'u1', fullName: 'One' } as never);
+    expect(await history.getChatHistory()).toHaveLength(1);
+  });
+
   it('another account on the same phone does not see the previous chats', async () => {
     await profile.rememberUser({ id: 'u1', fullName: 'One' } as never);
     await history.saveChatSession(session('a', [message('1')]));

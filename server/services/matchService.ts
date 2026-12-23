@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { query } from '../db/pool.js';
+import { query, withTransaction } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { env } from '../config/env.js';
 import { generateAiPeer, generateRoomId } from '../utils/ids.js';
@@ -300,9 +300,10 @@ export async function setUserOffline(userId: string): Promise<void> {
 export async function findLockedRoomWithPeer(
   userId: string,
   peerId: string,
+  run: typeof query = query,
 ): Promise<{ roomId: string; chatId: string } | null> {
   if (useMemoryStore) return memoryStore.findLockedChatWithPeer(userId, peerId);
-  const result = await query<{ room_id: string; id: string }>(
+  const result = await run<{ room_id: string; id: string }>(
     `SELECT room_id, id FROM chats
      WHERE is_locked = true AND mode = 'p2p'
        AND ((user_a_id = $1 AND user_b_id = $2) OR (user_a_id = $2 AND user_b_id = $1))
@@ -317,9 +318,10 @@ export async function findLockedRoomWithPeer(
 async function createLockedChat(
   userAId: string,
   userBId: string,
+  run: typeof query,
 ): Promise<{ roomId: string; chatId: string }> {
   const roomId = generateRoomId();
-  const result = await query<{ id: string }>(
+  const result = await run<{ id: string }>(
     `INSERT INTO chats (room_id, user_a_id, user_b_id, mode, is_locked, expires_at, user_a_agreed, user_b_agreed)
      VALUES ($1, $2, $3, 'p2p', true, NULL, true, true) RETURNING id`,
     [roomId, userAId, userBId],
@@ -337,12 +339,16 @@ export async function openChatWithPeer(
   const peer = await getUserRowById(peerId);
   if (!peer) return null;
 
-  const existing = await findLockedRoomWithPeer(userId, peerId);
-  if (existing) return { ...existing, created: false };
-
-  await clearCooldown(userId, peerId);
-  const opened = await createLockedChat(userId, peerId);
-  return { ...opened, created: true };
+  // One at a time per pair, or two people opening the chat together would get two rooms.
+  const chat = await withTransaction(async (client) => {
+    const run = ((text: string, params?: unknown[]) => client.query(text, params)) as typeof query;
+    await run('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [[userId, peerId].sort().join(':')]);
+    const existing = await findLockedRoomWithPeer(userId, peerId, run);
+    if (existing) return { ...existing, created: false };
+    return { ...await createLockedChat(userId, peerId, run), created: true };
+  });
+  if (chat.created) await clearCooldown(userId, peerId);
+  return chat;
 }
 
 export async function peekMatchResult(userId: string): Promise<MatchResult | null> {
