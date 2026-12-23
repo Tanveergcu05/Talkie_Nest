@@ -1,6 +1,7 @@
 /** Phase 8: texts written without internet are sent once, in order, when the phone is back. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pool } from '../server/db/pool.js';
+import { openText } from '../server/utils/messageCipher.js';
 import {
   connect, createChat, joinRoom, newUser, prepareServices, resetClients, saw, settle, startStack, stopStack, waitFor,
 } from './helpers/stack.js';
@@ -33,7 +34,7 @@ describe.skipIf(!servicesAvailable)('sending again after a lost answer', () => {
 
   const bodies = async (chatId: string) => (
     await pool.query('SELECT body FROM messages WHERE chat_id = $1 ORDER BY created_at', [chatId])
-  ).rows.map((r) => r.body);
+  ).rows.map((r) => openText(r.body, chatId));
 
   it('stores the message once, tells the other person once, and confirms both times', async () => {
     const [a, b] = [await newUser(), await newUser()];
@@ -54,6 +55,11 @@ describe.skipIf(!servicesAvailable)('sending again after a lost answer', () => {
     });
     expect(await bodies(chatId)).toEqual(['salam']);
     expect(saw(sb, 'new_message')).toHaveLength(1);
+
+    await pool.query("UPDATE messages SET is_deleted = true, deleted_for = 'everyone' WHERE chat_id = $1", [chatId]);
+    again.emit('send_message', message);
+    await waitFor(() => saw(again, 'message_ack').length === 2, 'an answer for the deleted message');
+    expect(saw(again, 'message_ack')[1].data.id).toBe(saw(sa, 'message_ack')[0].data.id);
   });
 
   it('stores it once when the old and the new connection deliver it together', async () => {

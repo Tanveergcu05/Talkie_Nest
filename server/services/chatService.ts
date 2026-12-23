@@ -1,6 +1,7 @@
 import { isUuid } from '../utils/ids.js';
 import { readAsDataUri } from './mediaStorage.js';
 import { seal } from '../utils/secretBox.js';
+import { openText, sealText } from '../utils/messageCipher.js';
 import { query } from '../db/pool.js';
 import { getRedis, KEYS } from '../redis/client.js';
 import { generateAiReply } from './aiFallbackService.js';
@@ -96,10 +97,13 @@ export async function saveMessage(
       createdAt: m.created_at,
     };
   }
+  const storedReply = replyRecord && { ...replyRecord, text: sealText(replyRecord.text, chatId) };
+  // An address of a photo stays readable: the database frees the file when the message goes.
+  const storedBody = contentType === 'text' ? sealText(body, chatId) : body;
   const result = await query<{ id: string; created_at: string }>(
     `INSERT INTO messages (chat_id, sender_id, content_type, body, is_view_once, reply_to, client_temp_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, created_at`,
-    [chatId, senderId, contentType, body, isViewOnce, replyRecord ? JSON.stringify(replyRecord) : null, clientTempId],
+    [chatId, senderId, contentType, storedBody, isViewOnce, storedReply && JSON.stringify(storedReply), clientTempId],
   );
   const row = result.rows[0];
   const time = new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -116,7 +120,7 @@ export async function saveMessage(
   };
 }
 
-/** A message this phone already sent, when it sends it again because our answer got lost. */
+/** A message this phone already sent, also if deleted since, when our answer got lost and it is sent again. */
 export async function findSentMessage(
   chatId: string,
   senderId: string,
@@ -156,8 +160,8 @@ export async function getMessagesForChat(
     client_temp_id: string | null;
   }>(
     `SELECT * FROM messages
-     WHERE chat_id = $1 AND is_deleted = false
-       AND ($2::text IS NULL OR (sender_id = $3 AND client_temp_id = $2))
+     WHERE chat_id = $1
+       AND CASE WHEN $2::text IS NULL THEN is_deleted = false ELSE sender_id = $3 AND client_temp_id = $2 END
      ORDER BY created_at ASC`,
     [chatId, onlyClientTempId, userId],
   );
@@ -170,7 +174,7 @@ export async function getMessagesForChat(
       return {
         id: m.id,
         sender: isSelf ? 'user' as const : 'matched' as const,
-        text: m.is_view_once && m.deleted_for ? 'VIEW ONCE' : m.body,
+        text: m.is_view_once && m.deleted_for ? 'VIEW ONCE' : openText(m.body, chatId),
         timestamp: time,
         type: messageTypeFromRow(m.content_type, m.is_view_once),
         mediaType: mediaTypeFromRow(m.content_type),
@@ -181,7 +185,7 @@ export async function getMessagesForChat(
         replyTo: m.reply_to
           ? {
             id: m.reply_to.id,
-            text: m.reply_to.text,
+            text: openText(m.reply_to.text, chatId),
             sender: m.reply_to.senderId === userId ? 'user' as const : 'matched' as const,
           }
           : undefined,
@@ -431,7 +435,7 @@ export async function generateAiResponse(
   const result = await query<{ id: string; created_at: string }>(
     `INSERT INTO messages (chat_id, sender_id, content_type, body)
      VALUES ($1, NULL, 'text', $2) RETURNING id, created_at`,
-    [chatId, replyText],
+    [chatId, sealText(replyText, chatId)],
   );
   const time = new Date(result.rows[0].created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return { id: result.rows[0].id, sender: 'matched', text: replyText, timestamp: time };
@@ -479,7 +483,7 @@ async function collectEvidence(chatId: string, reportedId: string): Promise<Repo
   return Promise.all(rows.map(async (m) => ({
     sender: m.sender_id === reportedId ? 'reported' as const : 'reporter' as const,
     type: m.content_type,
-    body: (m.content_type === 'image' && m.body ? await readAsDataUri(m.body) : m.body) ?? '',
+    body: (m.content_type === 'image' && m.body ? await readAsDataUri(m.body) : openText(m.body, chatId)) ?? '',
     sentAt: m.created_at.toISOString(),
   })));
 }

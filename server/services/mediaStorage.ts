@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import { createWriteStream } from 'fs';
-import { mkdir, open, readdir, readFile, rename, stat, unlink } from 'fs/promises';
+import { mkdir, open, readdir, rename, stat, unlink } from 'fs/promises';
 import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -8,6 +8,7 @@ import { env } from '../config/env.js';
 import { query } from '../db/pool.js';
 import { logger } from '../logging/logger.js';
 import { sanitizeError } from '../logging/sanitize.js';
+import { encryptFile, plainSize, readFileIv, readPlain } from '../utils/fileCipher.js';
 import { useMemoryStore } from '../store/memory.js';
 import type { MediaKind } from '../utils/mediaValidation.js';
 
@@ -51,19 +52,10 @@ export function detectFileType(data: Buffer, wanted?: MediaKind): FileType | nul
   return null;
 }
 
-async function readStart(file: string): Promise<Buffer> {
-  const handle = await open(file, 'r');
-  try {
-    const { buffer, bytesRead } = await handle.read(Buffer.alloc(16), 0, 16, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
-  }
-}
-
 /** Fails as soon as too much has arrived, so that a huge upload never fills the disk. */
-async function* limited(source: AsyncIterable<Buffer>, max: number, count: { bytes: number }) {
+async function* limited(source: AsyncIterable<Buffer>, max: number, count: { bytes: number; start: Buffer }) {
   for await (const chunk of source) {
+    if (count.start.length < 16) count.start = Buffer.concat([count.start, chunk.subarray(0, 16)]);
     count.bytes += chunk.length;
     if (count.bytes > max) throw new Error('Media too large');
     yield chunk;
@@ -74,14 +66,15 @@ async function* limited(source: AsyncIterable<Buffer>, max: number, count: { byt
 export async function saveUpload(ownerId: string, source: Buffer | Readable, wanted: MediaKind): Promise<string> {
   const id = randomBytes(24).toString('hex');
   const part = mediaPath(id + UNFINISHED);
-  const count = { bytes: 0 };
+  const count = { bytes: 0, start: Buffer.alloc(0) };
   await mkdir(root, { recursive: true });
   try {
     await pipeline(
       limited(Buffer.isBuffer(source) ? Readable.from([source]) : source, MAX_BYTES[wanted], count),
+      encryptFile(),
       createWriteStream(part, { mode: 0o600 }),
     );
-    const type = detectFileType(await readStart(part), wanted);
+    const type = detectFileType(count.start, wanted);
     if (type?.kind !== wanted) throw new Error(`Invalid ${wanted} file`);
 
     const name = `${id}.${type.ext}`;
@@ -139,13 +132,62 @@ export async function findMedia(name: string): Promise<{ path: string; contentTy
   return result.rows[0] ? { path: mediaPath(name), contentType: result.rows[0].content_type } : null;
 }
 
+/** An opened file, decrypted while reading. Call read once: it also closes the file. */
+export async function openMedia(file: string): Promise<{
+  size: number;
+  read: (start: number, end: number) => AsyncGenerator<Buffer>;
+  close: () => Promise<void>;
+}> {
+  const handle = await open(file, 'r');
+  try {
+    const iv = await readFileIv(handle);
+    const size = plainSize((await handle.stat()).size, iv);
+    return { size, read: (start, end) => readPlain(handle, iv, start, end), close: () => handle.close() };
+  } catch (err) {
+    await handle.close();
+    throw err;
+  }
+}
+
+/** Run at startup: encrypts files that older versions stored in the open. */
+export async function encryptStoredFiles(): Promise<number> {
+  if (useMemoryStore) return 0;
+  let encrypted = 0;
+  for (const name of await readdir(root).catch(() => [])) {
+    if (!NAME.test(name)) continue;
+    // Another server may be encrypting the same file: each writes its own copy, and either is complete.
+    const part = mediaPath(randomBytes(24).toString('hex') + UNFINISHED);
+    try {
+      const handle = await open(mediaPath(name), 'r');
+      const iv = await readFileIv(handle);
+      if (iv) {
+        await handle.close();
+        continue;
+      }
+      const { size } = await handle.stat();
+      await pipeline(readPlain(handle, null, 0, size - 1), encryptFile(), createWriteStream(part, { mode: 0o600 }));
+      // Fails when the file was removed meanwhile, so that it does not come back.
+      await stat(mediaPath(name));
+      await rename(part, mediaPath(name));
+      encrypted += 1;
+    } catch (err) {
+      await unlink(part).catch(() => {});
+      logger.warn({ err: sanitizeError(err) }, 'Old media file could not be encrypted');
+    }
+  }
+  return encrypted;
+}
+
 /** For places that need the picture itself, such as the evidence of a report. */
 export async function readAsDataUri(ref: string): Promise<string | null> {
   if (ref.startsWith('data:')) return ref;
   const file = await findMedia(ref.replace(/^\/media\//, ''));
   if (!file) return null;
   try {
-    return `data:${file.contentType};base64,${await readFile(file.path, 'base64')}`;
+    const { size, read } = await openMedia(file.path);
+    const parts: Buffer[] = [];
+    for await (const part of read(0, size - 1)) parts.push(part);
+    return `data:${file.contentType};base64,${Buffer.concat(parts).toString('base64')}`;
   } catch {
     return null;
   }

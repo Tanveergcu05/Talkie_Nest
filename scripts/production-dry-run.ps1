@@ -77,6 +77,7 @@ if (-not (Test-Path '.env.production')) {
   Write-Host '  No .env.production — creating temporary dry-run file...' -ForegroundColor Yellow
   $jwt = node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
   $admin = node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
+  $docKey = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
   $pg = node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
   $redis = node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
   @"
@@ -92,6 +93,7 @@ REDIS_URL=redis://redis:6379
 REDIS_PASSWORD=$redis
 JWT_SECRET=$jwt
 ADMIN_KEY=$admin
+DOCUMENT_ENCRYPTION_KEY=$docKey
 CORS_ORIGIN=http://localhost:3000
 TRUST_PROXY=true
 LOG_LEVEL=info
