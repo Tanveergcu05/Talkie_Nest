@@ -27,6 +27,8 @@ export const env = {
   socketRedisAdapter: parseSocketRedisAdapterMode(process.env.SOCKET_REDIS_ADAPTER),
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret-change-in-production',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  /** Folder for photos, videos and voice notes. Back it up together with the database. */
+  mediaDir: process.env.MEDIA_DIR || 'data/media',
   /** Encrypts ID pictures and report evidence. Derived from JWT_SECRET when empty. */
   documentEncryptionKey: process.env.DOCUMENT_ENCRYPTION_KEY || '',
   geminiApiKey: process.env.GEMINI_API_KEY || '',

@@ -47,28 +47,11 @@ Talkie_Nest/
 | Database | PostgreSQL 16 |
 | Cache / Queues | Redis 7 |
 | Auth | JWT + scrypt password hashing |
-| AI | Google Gemini (`gemini-2.0-flash`) with simulated fallback |
+| AI | Google Gemini (`gemini-3.5-flash-lite`) with simulated fallback |
 | Mobile | Expo SDK 57, React Native 0.86 |
 | Web prototype | React 19, Vite 6, Tailwind CSS 4 |
 
 ## Documentation
-
-**Complete technical documentation:**
-
-| File | Format |
-|------|--------|
-| [TalkieNest-Complete-Documentation.pdf](TalkieNest-Complete-Documentation.pdf) | PDF |
-| [TalkieNest-Complete-Documentation.docx](TalkieNest-Complete-Documentation.docx) | Word (DOCX) |
-
-**Complete workflow documentation (A to Z + use case diagrams):**
-
-| File | Format |
-|------|--------|
-| [TalkieNest-Workflow-Documentation.pdf](TalkieNest-Workflow-Documentation.pdf) | PDF |
-| [TalkieNest-Workflow-Documentation.docx](TalkieNest-Workflow-Documentation.docx) | Word (DOCX) |
-| [TalkieNest-Workflow-Documentation.md](TalkieNest-Workflow-Documentation.md) | Markdown (source) |
-
-Regenerate: `npm run docs:all` (both) · `npm run docs:workflow` (workflow only)
 
 | Document | Description |
 |----------|-------------|

@@ -179,3 +179,6 @@ const styles = StyleSheet.create({
   confirmHalf: { flex: 1 },
   confirmFull: { width: '100%' },
 });
+
+/** How a screen passes its dialog to the parts it is made of. */
+export type ShowDialog = (title: string, message: string, variant?: AppDialogConfig['variant']) => void;

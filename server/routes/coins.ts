@@ -6,7 +6,8 @@ import { sanitizeError } from '../logging/sanitize.js';
 import { validateCoinLoadAmount } from '../utils/validation.js';
 import { validateMediaRef } from '../utils/mediaValidation.js';
 import { verifyAdCallback } from '../services/adVerification.js';
-import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from '../services/photoModeration.js';
+import { isPhotoAllowed, photoModerationActive, PHOTO_REFUSED_MESSAGE } from '../services/photoModeration.js';
+import { claimUpload, readAsDataUri, releaseMedia, saveDataUri } from '../services/mediaStorage.js';
 import * as coinService from '../services/coinService.js';
 import * as chatService from '../services/chatService.js';
 import * as matchService from '../services/matchService.js';
@@ -42,8 +43,9 @@ async function handleSendMedia(req: Request, res: Response) {
     : mediaType === 'audio'
       ? 'audio'
       : 'image';
+  const uploaded = ref.startsWith('/media/');
   try {
-    validateMediaRef(ref, kind);
+    if (!uploaded) validateMediaRef(ref, kind);
   } catch (e: unknown) {
     return res.status(400).json({ error: e instanceof Error ? e.message : 'Invalid media' });
   }
@@ -65,19 +67,31 @@ async function handleSendMedia(req: Request, res: Response) {
     return res.status(403).json({ error: 'You cannot message this user' });
   }
 
-  if (kind === 'image' && !await isPhotoAllowed(ref)) {
+  if (kind === 'image' && photoModerationActive() && !await isPhotoAllowed(await readAsDataUri(ref) ?? '')) {
     return res.status(400).json({ error: PHOTO_REFUSED_MESSAGE });
   }
 
+  let stored: string;
+  try {
+    stored = uploaded ? ref : await saveDataUri(req.user!.id, ref, kind);
+  } catch (err) {
+    return res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid media' });
+  }
+  if (stored.startsWith('/media/') && !await claimUpload(req.user!.id, stored, kind)) {
+    return res.status(400).json({ error: 'This file is no longer available. Please send it again.' });
+  }
+
   const { ok, balance } = await coinService.deductCoins(req.user!.id, MEDIA_COST, spendLabel);
+  if (!ok) await releaseMedia(stored);
   if (!ok) return res.status(402).json({ error: 'Insufficient coins', balance });
 
   const contentType = kind;
 
   let msg: Awaited<ReturnType<typeof chatService.saveMessage>>;
   try {
-    msg = await chatService.saveMessage(chat.id, req.user!.id, ref, contentType, isViewOnce);
+    msg = await chatService.saveMessage(chat.id, req.user!.id, stored, contentType, isViewOnce);
   } catch (err) {
+    await releaseMedia(stored);
     // E.g. the chat timed out between the check and the save: do not keep the coins.
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Media send failed, refunding');
     const refunded = await coinService.refundCoins(req.user!.id, MEDIA_COST, `Refund: ${spendLabel}`);

@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Image, Pressable, StyleSheet, ImageStyle, StyleProp, ViewStyle } from 'react-native';
+import { ImageOff } from 'lucide-react-native';
+import { mediaUrl } from '../../utils/mediaUrl';
 import { strings } from '../../i18n/strings';
 
 interface Props {
@@ -20,10 +22,28 @@ export default function ProtectedChatImage({
   onPress,
   containerStyle,
 }: Props) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri]);
+
+  if (failed) {
+    // Offline, or the photo was deleted.
+    return (
+      <Pressable
+        style={[style as StyleProp<ViewStyle>, styles.failed]}
+        onPress={() => setFailed(false)}
+        accessibilityRole="button"
+        accessibilityLabel={strings.a11y.reloadPhoto}
+      >
+        <ImageOff size={28} color="#94a3b8" />
+      </Pressable>
+    );
+  }
+
   return (
     <View style={[styles.wrap, containerStyle]} collapsable={false}>
       <Image
-        source={{ uri }}
+        source={{ uri: mediaUrl(uri) }}
+        onError={() => setFailed(true)}
         style={style}
         resizeMode={resizeMode}
         accessible={false}
@@ -49,6 +69,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
+  failed: { backgroundColor: '#1e293b', alignItems: 'center', justifyContent: 'center' },
   shield: {
     ...StyleSheet.absoluteFill,
   },

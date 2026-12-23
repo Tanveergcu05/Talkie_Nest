@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * npm audit gate for CI — fails on high/critical in production runtime deps.
- * Dev-only tooling (puppeteer, html-to-docx) is reported but does not fail the build.
+ * Dev-only tooling (vitest, vite) is reported but does not fail the build.
  *
  * Usage: node scripts/validate-audit.mjs
  */
@@ -25,10 +25,8 @@ const PROD_RUNTIME_ROOTS = new Set([
   'express-rate-limit',
 ]);
 
-/** Dev-only — docs generation, local tooling (not in production container). */
+/** Dev-only — local tooling (not in production container). */
 const DEV_ONLY_ROOTS = new Set([
-  'puppeteer-core',
-  'html-to-docx',
   'vitest',
   'esbuild',
   'tsx',
@@ -37,8 +35,6 @@ const DEV_ONLY_ROOTS = new Set([
   '@vitejs/plugin-react',
   '@tailwindcss/vite',
   'tailwindcss',
-  'autoprefixer',
-  'marked',
 ]);
 
 function parseAudit() {

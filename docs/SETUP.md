@@ -180,7 +180,7 @@ Agar Docker nahi hai, app in-memory mode mein chalegi (data restart par wipe ho 
 
 ### Android native build fail
 
-- Android Studio mein SDK Platform 35+ install karein
+- Android Studio mein SDK Platform 36 install karein
 - NDK 27.1.12297006 install karein: `npm run ndk` progress check karein
 - `npm run phone:finish` SDK setup complete karein
 

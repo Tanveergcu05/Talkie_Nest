@@ -1,21 +1,67 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, SavedChatSession } from '../types';
 
-const STORAGE_KEY = '@talkienest_chat_history';
+/** Older versions kept every chat, with its photos, in this one value. */
+const OLD_KEY = '@talkienest_chat_history';
+/** One value per chat: Android cannot read back a value larger than about 2 MB. */
+const CHAT_PREFIX = '@talkienest_chat:';
+const MAX_SAVED_MESSAGES = 500;
 const HIDDEN_KEY = '@talkienest_hidden_chats';
+
+function parse<T>(raw: string | null): T | null {
+  try {
+    return raw ? JSON.parse(raw) as T : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeSession(session: SavedChatSession): Promise<void> {
+  const messages = (session.messages ?? [])
+    // Photos inside the text are from older versions. They are too large to keep here.
+    .filter((m) => !m.text?.startsWith('data:'))
+    .slice(-MAX_SAVED_MESSAGES);
+  await AsyncStorage.setItem(CHAT_PREFIX + session.id, JSON.stringify({ ...session, messages }));
+}
+
+let migration: Promise<void> | null = null;
+
+async function moveOldHistory(): Promise<void> {
+  // Fails if the old value grew too large to read. Then it is lost already, and only takes up space.
+  const raw = await AsyncStorage.getItem(OLD_KEY).catch(() => '');
+  if (raw === null) return;
+  const old = parse<SavedChatSession[]>(raw);
+  if (Array.isArray(old)) {
+    for (const session of old) if (session?.id) await writeSession(session);
+  }
+  await AsyncStorage.removeItem(OLD_KEY);
+}
 
 async function readAll(): Promise<SavedChatSession[]> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as SavedChatSession[];
+    migration ??= moveOldHistory();
+    await migration;
+  } catch {
+    migration = null;
+  }
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CHAT_PREFIX));
+    const values = await AsyncStorage.multiGet(keys);
+    return values
+      .map(([, raw]) => parse<SavedChatSession>(raw))
+      .filter((s): s is SavedChatSession => !!s?.id);
   } catch {
     return [];
   }
 }
 
-async function writeAll(sessions: SavedChatSession[]): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+let lastChange: Promise<unknown> = Promise.resolve();
+
+/** One change at a time, so that two saves of the same chat cannot drop each other's messages. */
+function inOrder<T>(change: () => Promise<T>): Promise<T> {
+  const result = lastChange.then(change, change);
+  lastChange = result.catch(() => {});
+  return result;
 }
 
 async function readHiddenIds(): Promise<string[]> {
@@ -146,7 +192,11 @@ export async function unhideChatFriend(friendId: string): Promise<void> {
   if (next.length !== hidden.length) await writeHiddenIds(next);
 }
 
-export async function saveChatSession(session: SavedChatSession): Promise<void> {
+export function saveChatSession(session: SavedChatSession): Promise<void> {
+  return inOrder(() => mergeIntoHistory(session));
+}
+
+async function mergeIntoHistory(session: SavedChatSession): Promise<void> {
   // Actively chatting again → allow this conversation back in the list
   if (session.friendId && !session.isAiChat) {
     await unhideChatFriend(session.friendId);
@@ -157,11 +207,10 @@ export async function saveChatSession(session: SavedChatSession): Promise<void> 
     session.lastMessageAt,
     lastMessageAtFromMessages(session.messages),
   );
-  const idx = all.findIndex(
+  const prev = all.find(
     (s) => s.id === session.id || (!session.isAiChat && s.friendId === session.friendId && !s.isAiChat),
   );
-  if (idx >= 0) {
-    const prev = all[idx];
+  if (prev) {
     const mergedMessages = mergeChatMessages(prev.messages, session.messages);
     const messageTime = firstValidIso(
       lastMessageAtFromMessages(mergedMessages),
@@ -169,7 +218,7 @@ export async function saveChatSession(session: SavedChatSession): Promise<void> 
     );
     // Keep previous lastMessageAt when reopening without a newer SMS
     const mergedLast = messageTime || prev.lastMessageAt || '';
-    all[idx] = {
+    await writeSession({
       ...prev,
       ...session,
       id: prev.id,
@@ -178,29 +227,27 @@ export async function saveChatSession(session: SavedChatSession): Promise<void> 
       isLocked: session.isLocked ?? prev.isLocked,
       lastMessageAt: mergedLast,
       savedAt: prev.savedAt || session.savedAt,
-    };
+    });
   } else {
-    all.unshift({
+    await writeSession({
       ...session,
       lastMessageAt: derivedLast || firstValidIso(session.lastMessageAt) || '',
     });
   }
-  await writeAll(all);
 }
 
 export async function deleteChatSession(
   sessionId: string,
   friendId?: string,
 ): Promise<void> {
-  const all = await readAll();
-  await writeAll(
-    all.filter((s) => {
-      if (sessionId && s.id === sessionId) return false;
+  await inOrder(async () => {
+    const gone = (await readAll()).filter((s) => (
+      (sessionId && s.id === sessionId)
       // Also drop by friend so reconnect chatIds can't leave a ghost row
-      if (friendId && !s.isAiChat && s.friendId === friendId) return false;
-      return true;
-    }),
-  );
+      || (friendId && !s.isAiChat && s.friendId === friendId)
+    ));
+    await AsyncStorage.multiRemove(gone.map((s) => CHAT_PREFIX + s.id));
+  });
   if (friendId) await hideChatFriend(friendId);
 }
 
@@ -218,5 +265,8 @@ export async function getChatSessionByFriendId(
 }
 
 export async function clearAllChatHistory(): Promise<void> {
-  await AsyncStorage.multiRemove([STORAGE_KEY, HIDDEN_KEY]);
+  await inOrder(async () => {
+    const chats = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CHAT_PREFIX));
+    await AsyncStorage.multiRemove([...chats, OLD_KEY, HIDDEN_KEY]);
+  });
 }

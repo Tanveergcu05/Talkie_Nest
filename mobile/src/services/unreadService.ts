@@ -38,6 +38,10 @@ export async function clearUnread(friendId: string): Promise<UnreadMap> {
   return map;
 }
 
+export async function clearAllUnread(): Promise<void> {
+  await AsyncStorage.removeItem(UNREAD_KEY);
+}
+
 export function totalUnread(map: UnreadMap): number {
   return Object.values(map).reduce((sum, n) => sum + (Number(n) || 0), 0);
 }

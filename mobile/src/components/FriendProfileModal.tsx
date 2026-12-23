@@ -13,6 +13,7 @@ import { Text } from './ui/AppText';
 import { strings, genderLabel } from '../i18n/strings';
 import { X, ShieldCheck, Ban, UserCheck } from 'lucide-react-native';
 import { PublicUserProfile } from '../types';
+import { mediaUrl } from '../utils/mediaUrl';
 import { colors, spacing, radius, fontSizes } from '../theme';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../theme/chatThemes';
 import InterestScrollBox from './ui/InterestScrollBox';
@@ -83,7 +84,7 @@ export default function FriendProfileModal({
             <View style={styles.avatarWrap}>
               {showAvatar ? (
                 <Image
-                  source={{ uri: profile.avatarUri }}
+                  source={{ uri: mediaUrl(profile.avatarUri) }}
                   style={styles.avatar}
                   onError={() => setAvatarFailed(true)}
                 />

@@ -3,6 +3,7 @@ import { View, StyleSheet, ViewStyle } from 'react-native';
 import { Text } from '../ui/AppText';
 import { useVideoPlayer, VideoView, VideoContentFit } from 'expo-video';
 import { Play } from 'lucide-react-native';
+import { mediaUrl } from '../../utils/mediaUrl';
 import { fontSizes } from '../../theme';
 
 interface Props {
@@ -22,7 +23,7 @@ export default function AvVideo({
   isLooping = false,
   shouldPlay = false,
 }: Props) {
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useVideoPlayer(mediaUrl(uri) ?? null, (p) => {
     p.loop = isLooping;
     if (shouldPlay) p.play();
   });

@@ -7,8 +7,8 @@ import { ChatMessage } from '../../types';
 import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
-import AvVideo from './AvVideo';
 import ProtectedChatImage from './ProtectedChatImage';
+import { isMediaRef } from '../../utils/mediaUrl';
 
 interface Props {
   message: ChatMessage;
@@ -86,7 +86,7 @@ function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['rep
       <Text style={[styles.replyQuoteName, isUser ? styles.replyQuoteNameUser : styles.replyQuoteNamePeer]}>
         {replyTo.sender === 'user' ? 'You' : 'Them'}
       </Text>
-      <Text style={[styles.replyQuoteText, isUser ? styles.replyQuoteTextUser : styles.replyQuoteTextPeer]} numberOfLines={2}>{replyTo.text}</Text>
+      <Text style={[styles.replyQuoteText, isUser ? styles.replyQuoteTextUser : styles.replyQuoteTextPeer]} numberOfLines={2}>{isMediaRef(replyTo.text) ? 'Photo' : replyTo.text}</Text>
     </View>
   );
 }
@@ -97,12 +97,8 @@ function ChatMedia({ uri, isVideo, onOpen }: { uri: string; isVideo: boolean; on
   if (isVideo) {
     return (
       <Pressable onPress={onOpen} disabled={!onOpen} style={styles.mediaTap}>
-        <AvVideo
-          uri={uri}
-          style={styles.chatImage}
-          resizeMode="cover"
-          useNativeControls={false}
-        />
+        {/* No player here: phones have only a few video decoders, and a chat can hold many videos. */}
+        <View style={[styles.chatImage, styles.videoTile]} />
         <View style={styles.playOverlay} pointerEvents="none">
           <View style={styles.playCircle}>
             <Play size={28} color={colors.white} fill={colors.white} />
@@ -340,6 +336,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   replyQuoteText: { fontSize: fontSizes.xs, marginTop: 1 },
   replyQuoteTextUser: { color: 'rgba(255,255,255,0.9)' },
   replyQuoteTextPeer: { color: colors.textGray },
+  videoTile: { backgroundColor: '#1e293b' },
   chatImage: {
     width: 200, height: 200, borderRadius: 16,
     borderWidth: 1, borderColor: colors.modalBorder,

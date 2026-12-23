@@ -28,4 +28,5 @@ coverage/
 *.docx
 temp_doc.zip
 backups/
+data/
 .docx_text.txt

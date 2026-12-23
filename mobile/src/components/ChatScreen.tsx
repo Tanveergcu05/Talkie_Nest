@@ -3,18 +3,13 @@ import {
   View,
   StyleSheet,
   StatusBar,
-  Pressable,
-  TouchableOpacity,
-  FlatList,
+  Pressable, FlatList,
   Keyboard,
   Platform,
   KeyboardEvent,
   Dimensions,
   BackHandler,
 } from 'react-native';
-import { Text } from './ui/AppText';
-import * as ImagePicker from 'expo-image-picker';
-import { shrinkPickedImages } from '../utils/pickImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../types';
 import { fetchChatReply } from '../services/chatApi';
@@ -31,12 +26,12 @@ import {
   connectSocket, extendChat, sendGift, emitSocket, emitTyping, markMessagesSeen,
   isSocketConnected,
 } from '../services/socketService';
-import { sendMedia, getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
-import { validateChatImage, validateChatVideo, videoUriToDataUri } from '../utils/mediaValidation';
-import { colors, fontSizes } from '../theme';
+import { getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
+import { colors } from '../theme';
 import { getChatThemeById } from '../theme/chatThemes';
 import { useAppTheme } from '../context/ThemeContext';
 import { useNetwork } from '../context/NetworkContext';
+import { useChatMedia } from '../hooks/useChatMedia';
 import { useChatScreenProtection, useChatScreenshotAlert } from '../hooks/useChatScreenProtection';
 import ChatHeader from './chat/ChatHeader';
 import MessageBubble from './chat/MessageBubble';
@@ -59,6 +54,7 @@ import {
 } from '../utils/chatConstants';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 
+import InboxBanner from './chat/InboxBanner';
 import ChatSelectionBar from './chat/ChatSelectionBar';
 import ExtensionPromptModal from './chat/ExtensionPromptModal';
 import MessageInfoModal from './chat/MessageInfoModal';
@@ -143,11 +139,6 @@ export default function ChatScreen({
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
-  const [showPhotoPreview, setShowPhotoPreview] = useState(false);
-  const [pendingMediaUri, setPendingMediaUri] = useState<string | null>(null);
-  const [pendingMediaType, setPendingMediaType] = useState<'image' | 'video'>('image');
-  const [pendingViewOnce, setPendingViewOnce] = useState(false);
-  const [isSendingPhoto, setIsSendingPhoto] = useState(false);
   const [dialog, setDialog] = useState<AppDialogConfig>({ visible: false, title: '', message: '' });
   const [errorMessage, setErrorMessage] = useState('');
   const [coinBalance, setCoinBalance] = useState(userProfile.coinsBalance ?? 0);
@@ -814,6 +805,15 @@ export default function ChatScreen({
     onSkip();
   }, [roomId, onSkip]);
 
+  const { pickMedia, previewProps } = useChatMedia({
+    roomId,
+    canSend: !isAiChat,
+    refreshWallet,
+    showDialog,
+    onBalance: setCoinBalance,
+    onSent: (message) => setMessages((prev) => [...prev, message]),
+  });
+
   useEffect(() => {
     const onBackPress = () => {
       if (showExtensionPrompt) {
@@ -844,9 +844,8 @@ export default function ChatScreen({
         closeViewOnceModal();
         return true;
       }
-      if (showPhotoPreview) {
-        setShowPhotoPreview(false);
-        setPendingMediaUri(null);
+      if (previewProps.visible) {
+        previewProps.onClose();
         return true;
       }
       if (showCameraModal) {
@@ -884,7 +883,7 @@ export default function ChatScreen({
     showMessageInfo,
     showDeleteOverlay,
     showViewOnceModal,
-    showPhotoPreview,
+    previewProps.visible,
     showCameraModal,
     showGiftModal,
     showMenu,
@@ -924,106 +923,6 @@ export default function ChatScreen({
     setSecondsLeft(EXTENSION_SECONDS);
     addExtensionNotice();
   };
-
-  const pickMedia = useCallback(async () => {
-    setShowCameraModal(false);
-
-    if (!roomId || isAiChat) {
-      showDialog('Real chat only', 'Photos and videos can only be sent in a live chat.', 'info');
-      return;
-    }
-
-    const camPerm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!camPerm.granted) {
-      showDialog('Permission needed', 'Allow camera access to take a photo or video.', 'info');
-      return;
-    }
-
-    // Photos are downscaled before base64 so low-RAM phones don't hold a 12 MP bitmap.
-    const result = await shrinkPickedImages(await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images', 'videos'],
-      allowsEditing: false,
-      quality: 0.9,
-      base64: false,
-      videoMaxDuration: 30,
-    }), { base64: true, quality: 0.7 });
-
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
-    const isVideo = asset.type === 'video';
-    const uri = !isVideo && asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-
-    try {
-      if (isVideo) {
-        await validateChatVideo(uri, asset.duration ?? undefined);
-      } else {
-        await validateChatImage(uri);
-      }
-    } catch (e: unknown) {
-      const msg = toUserMessage(e, 'This media cannot be sent.');
-      showDialog('Invalid media', msg, 'error');
-      return;
-    }
-
-    setPendingMediaUri(uri);
-    setPendingMediaType(isVideo ? 'video' : 'image');
-    setPendingViewOnce(false);
-    setShowPhotoPreview(true);
-  }, [roomId, isAiChat, showDialog]);
-
-  const confirmPendingPhoto = useCallback(async () => {
-    if (!roomId || !pendingMediaUri || isSendingPhoto) return;
-
-    setIsSendingPhoto(true);
-    try {
-      const balance = await refreshWallet();
-      if (balance < PHOTO_COST) {
-        // Keep preview — user can buy coins and retry without retaking
-        showDialog('Need coins', `You need ${PHOTO_COST} coins to send media. You have ${balance}.`, 'info');
-        return;
-      }
-
-      let mediaRef = pendingMediaUri;
-      if (pendingMediaType === 'video') {
-        await validateChatVideo(pendingMediaUri);
-        mediaRef = await videoUriToDataUri(pendingMediaUri);
-      } else {
-        await validateChatImage(pendingMediaUri);
-      }
-
-      const { balance: newBalance, message } = await sendMedia(
-        roomId, mediaRef, pendingMediaType, pendingViewOnce,
-      );
-      setCoinBalance(newBalance);
-      const timeStr = message?.timestamp
-        || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const msgType = pendingViewOnce ? 'view-once' : pendingMediaType;
-      setMessages((prev) => [...prev, {
-        id: message?.id || `media-${Date.now()}`,
-        sender: 'user',
-        text: message?.text || mediaRef,
-        type: (message?.type as ChatMessage['type']) || msgType,
-        mediaType: pendingMediaType,
-        timestamp: timeStr,
-        status: 'sent',
-      }]);
-      setShowPhotoPreview(false);
-      setPendingMediaUri(null);
-      setPendingViewOnce(false);
-    } catch (e: unknown) {
-      // Keep pendingMediaUri so user can tap Send again without retaking
-      const msg = toUserMessage(e, 'Please try again.');
-      showDialog('Could not send', msg, 'error');
-    } finally {
-      setIsSendingPhoto(false);
-    }
-  }, [roomId, pendingMediaUri, pendingMediaType, pendingViewOnce, isSendingPhoto, refreshWallet, showDialog]);
-
-  const retakePendingPhoto = useCallback(async () => {
-    setShowPhotoPreview(false);
-    setPendingMediaUri(null);
-    await pickMedia();
-  }, [pickMedia]);
 
   const openSelectionInfo = () => {
     if (selectedIds.size !== 1) return;
@@ -1640,31 +1539,11 @@ export default function ChatScreen({
           onPressName={openFriendProfile}
         />
         {inboxBanner && (
-          <TouchableOpacity
-            style={styles.inboxBanner}
-            activeOpacity={0.9}
-            onPress={() => onOpenInboxFriend?.(inboxBanner.friendId)}
-          >
-            <View style={styles.inboxBannerTextCol}>
-              <Text style={styles.inboxBannerName} numberOfLines={1}>{inboxBanner.name}</Text>
-              <Text style={styles.inboxBannerPreview} numberOfLines={1}>{inboxBanner.preview}</Text>
-            </View>
-            <View style={styles.inboxBannerBadge}>
-              <Text style={styles.inboxBannerBadgeText}>
-                {inboxBanner.count > 99 ? '99+' : inboxBanner.count}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={(e) => {
-                e.stopPropagation?.();
-                onDismissInboxBanner?.();
-              }}
-              hitSlop={10}
-              style={styles.inboxBannerClose}
-            >
-              <Text style={styles.inboxBannerCloseText}>✕</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
+          <InboxBanner
+            {...inboxBanner}
+            onOpen={() => onOpenInboxFriend?.(inboxBanner.friendId)}
+            onDismiss={onDismissInboxBanner}
+          />
         )}
         </>
       )}
@@ -1762,21 +1641,7 @@ export default function ChatScreen({
 
       <AppDialog {...dialog} />
 
-      <PhotoPreviewModal
-        visible={showPhotoPreview}
-        mediaUri={pendingMediaUri || ''}
-        mediaType={pendingMediaType}
-        viewOnce={pendingViewOnce}
-        sending={isSendingPhoto}
-        onViewOnceChange={setPendingViewOnce}
-        onRetake={retakePendingPhoto}
-        onSend={confirmPendingPhoto}
-        onClose={() => {
-          setShowPhotoPreview(false);
-          setPendingMediaUri(null);
-          setPendingViewOnce(false);
-        }}
-      />
+      <PhotoPreviewModal {...previewProps} />
       <ViewOnceModal
         visible={showViewOnceModal}
         mediaUri={activeViewOnceMsg?.text}
@@ -1877,33 +1742,4 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary, opacity: 0.4 },
   dotMid: { opacity: 0.7 },
   dotLast: { opacity: 1 },
-  inboxBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 10,
-    marginBottom: 6,
-    marginTop: 2,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: 'rgba(244,63,94,0.35)',
-  },
-  inboxBannerTextCol: { flex: 1, minWidth: 0 },
-  inboxBannerName: { color: '#fff', fontSize: fontSizes.sm, fontWeight: '800' },
-  inboxBannerPreview: { color: '#94a3b8', fontSize: fontSizes.xs, marginTop: 2 },
-  inboxBannerBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    paddingHorizontal: 6,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inboxBannerBadgeText: { color: '#fff', fontSize: fontSizes.xs, fontWeight: '800' },
-  inboxBannerClose: { padding: 4 },
-  inboxBannerCloseText: { color: '#94a3b8', fontSize: fontSizes.sm, fontWeight: '700' },
 });

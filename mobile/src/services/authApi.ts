@@ -1,4 +1,4 @@
-import { apiFetch, setToken, clearToken } from './apiClient';
+import { ApiError, apiFetch, getToken, setToken, clearToken } from './apiClient';
 
 import { UserProfile } from '../types';
 
@@ -136,20 +136,16 @@ export async function loginUser(displayName: string, password: string): Promise<
 
 
 
+/** Null: this login is no longer valid. Throws if the server could not be reached. */
 export async function fetchMe(): Promise<UserProfile | null> {
-
+  if (!await getToken()) return null;
   try {
-
     const res = await apiFetch<{ user: AuthResponse['user'] }>('/api/auth/me');
-
     return toProfile(res.user);
-
-  } catch {
-
-    return null;
-
+  } catch (err) {
+    if (err instanceof ApiError && [401, 403, 404].includes(err.status)) return null;
+    throw err;
   }
-
 }
 
 

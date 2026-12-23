@@ -102,6 +102,7 @@ const en = {
     deleteMessages: (count: number) => (count === 1 ? 'Delete message' : `Delete ${count} messages`),
     selectedCount: (count: number) => `${count} selected`,
     openPhoto: 'Open photo',
+    reloadPhoto: 'Photo could not be loaded. Tap to try again',
   },
 };
 
