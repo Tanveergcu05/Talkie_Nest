@@ -453,11 +453,6 @@ export function SignupScreen({
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
   };
 
-  // Soften autofocus: only blur confirm when valid — do not jump focus to age.
-  useEffect(() => {
-    if (confirmValid) confirmPasswordRef.current?.blur();
-  }, [confirmValid]);
-
   const handleAgeChange = (t: string) => {
     setAge(t);
     const n = parseInt(t, 10);
