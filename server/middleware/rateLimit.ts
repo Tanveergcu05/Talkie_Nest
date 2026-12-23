@@ -1,3 +1,4 @@
+import type { Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 
@@ -18,3 +19,33 @@ export const reportRateLimiter = createLimiter(60 * 1000, 10);
 export const verificationRateLimiter = createLimiter(60 * 1000, 5);
 export const adminRateLimiter = createLimiter(60 * 1000, 120);
 export const chatRespondRateLimiter = createLimiter(60 * 1000, 20);
+
+/** Counts only responses that match isFailure, so normal use is never slowed down. */
+export function createFailureLimiter(
+  max: number,
+  isFailure: (statusCode: number) => boolean,
+  keyFor: (req: Request) => string = (req) => req.ip ?? 'unknown',
+  skip = () => env.nodeEnv === 'test',
+) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many failed attempts. Please try again in 15 minutes.' },
+    keyGenerator: keyFor,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => !isFailure(res.statusCode),
+    skip,
+  });
+}
+
+/** 10 wrong admin keys per address in 15 minutes. */
+export const failedAdminKeyLimiter = createFailureLimiter(10, (s) => s === 401);
+
+/** 10 wrong passwords per account and address in 15 minutes. */
+export const failedLoginLimiter = createFailureLimiter(
+  10,
+  (s) => s === 401,
+  (req) => `${req.ip}:${String(req.body?.displayName ?? '').trim().toLowerCase().slice(0, 100)}`,
+);

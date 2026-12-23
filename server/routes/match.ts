@@ -15,15 +15,12 @@ router.get('/online-count', async (_req, res) => {
   res.json({ count, freeCount: freeIds.length });
 });
 
-/** Live online users for searching screen (max 20), labeled boy/girl. */
-router.get('/online-preview', authMiddleware, async (req, res) => {
-  try {
-    const limit = Math.min(parseInt(String(req.query.limit || '20'), 10) || 20, 20);
-    const users = await matchService.getOnlinePreview(req.user!.id, limit);
-    res.json({ users, count: users.length });
-  } catch (err) {
-    sendRouteError(res, err, 'Failed to load online users', 500, req);
-  }
+/**
+ * Retired: it handed out names and Talkie IDs of everyone online.
+ * Older app builds still call it, so answer with an empty list.
+ */
+router.get('/online-preview', authMiddleware, (_req, res) => {
+  res.json({ users: [], count: 0 });
 });
 
 /** Find any registered user by User / Talkie ID (costs coins; charged only when found). */
@@ -88,38 +85,9 @@ router.post('/lookup', authMiddleware, async (req, res) => {
   }
 });
 
-/** @deprecated Prefer POST /lookup (paid). Kept for older clients. */
-router.get('/lookup/:talkieId', authMiddleware, async (req, res) => {
-  try {
-    const raw = decodeURIComponent(req.params.talkieId || '').trim();
-    if (!raw || raw.length < 3) {
-      return res.status(400).json({ error: 'Enter a User ID (at least 3 characters)' });
-    }
-    const row = await getUserRowByTalkieId(raw);
-    if (!row) return res.status(404).json({ error: 'No user found with that User ID' });
-    if (row.id === req.user!.id) {
-      return res.status(400).json({ error: 'That is your own User ID' });
-    }
-    if (await chatService.isBlockedEitherWay(req.user!.id, row.id)) {
-      return res.status(403).json({ error: 'Messaging is blocked with this user', blocked: true });
-    }
-    const online = await matchService.isUserOnline(row.id);
-    res.json({
-      user: {
-        id: row.id,
-        userId: row.user_id,
-        displayName: row.display_name,
-        age: row.age || 18,
-        gender: row.gender || 'Non-binary',
-        interests: Array.isArray(row.interests) ? row.interests : [],
-        isVerified: !!(row as { is_verified?: boolean }).is_verified,
-        avatarUri: (row as { avatar_uri?: string | null }).avatar_uri || undefined,
-        online,
-      },
-    });
-  } catch (err) {
-    sendRouteError(res, err, 'Lookup failed', 500, req);
-  }
+/** Retired: this free lookup bypassed the paid POST /lookup. */
+router.get('/lookup/:talkieId', authMiddleware, (_req, res) => {
+  res.status(410).json({ error: 'Please update TalkieNest to search by User ID' });
 });
 
 router.post('/join', authMiddleware, async (req, res) => {

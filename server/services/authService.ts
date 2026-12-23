@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword } from '../utils/password.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
+import { INVALID_CREDENTIALS, MAX_AGE, MIN_AGE } from '../constants/account.js';
 
 export interface UserRow {
   id: string;
@@ -102,6 +103,17 @@ async function resolveRegistrationUserId(gender: string, customUserId?: string):
   throw new Error('Could not create a unique Talkie ID. Please try again.');
 }
 
+function validateAge(raw: unknown): number {
+  const age = Number(raw);
+  if (raw === null || raw === '' || !Number.isInteger(age) || age < MIN_AGE || age > MAX_AGE) {
+    throw new Error(`Age must be between ${MIN_AGE} and ${MAX_AGE}`);
+  }
+  return age;
+}
+
+/** Checked when no account matches, so a wrong name takes as long as a wrong password. */
+const DUMMY_HASH = hashPassword('no-such-account');
+
 export async function registerUser(data: {
   fullName: string;
   age: number;
@@ -113,12 +125,14 @@ export async function registerUser(data: {
   const passwordError = validatePassword(data.password);
   if (passwordError) throw new Error(passwordError);
 
+  const age = validateAge(data.age);
   const gender = normalizeGender(data.gender);
   const passwordHash = hashPassword(data.password);
 
   if (useMemoryStore) {
     const user = memoryStore.register({
       ...data,
+      age,
       gender,
       passwordHash,
       customUserId: data.customUserId?.trim() || undefined,
@@ -134,7 +148,7 @@ export async function registerUser(data: {
     `INSERT INTO users (user_id, display_name, gender, age, interests, coins_balance, password_hash)
      VALUES ($1, $2, $3, $4, $5::jsonb, 0, $6)
      RETURNING id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash`,
-    [userId, data.fullName, gender, data.age, JSON.stringify(data.interests), passwordHash],
+    [userId, data.fullName, gender, age, JSON.stringify(data.interests), passwordHash],
   );
   const user = result.rows[0];
   const publicUser = toPublicUser(user);
@@ -169,11 +183,11 @@ export async function loginUser(identifier: string, password: string) {
     [displayName, idKeys],
   );
 
-  if (!result.rows.length) throw new Error('User not found');
+  if (!result.rows.length) verifyPassword(password, DUMMY_HASH);
   const user = result.rows.find(
     (row) => !!row.password_hash && verifyPassword(password, row.password_hash),
   );
-  if (!user) throw new Error('Invalid password');
+  if (!user) throw new Error(INVALID_CREDENTIALS);
   if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
 
   const publicUser = toPublicUser(user);
@@ -210,11 +224,7 @@ function validateProfileUpdate(data: {
     data.interests = data.interests.map((i) => String(i).trim()).filter(Boolean);
   }
   if (data.age !== undefined) {
-    const age = Number(data.age);
-    if (!Number.isFinite(age) || age < 13 || age > 120) {
-      throw new Error('Age must be between 13 and 120');
-    }
-    data.age = Math.round(age);
+    data.age = validateAge(data.age);
   }
   if (data.gender !== undefined) {
     data.gender = normalizeGender(String(data.gender));

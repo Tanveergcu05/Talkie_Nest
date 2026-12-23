@@ -31,6 +31,13 @@ export interface MessagePayload {
   createdAt?: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Clients can send anything, including ids of messages still being sent. */
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
 function messageTypeFromRow(contentType: string, isViewOnce: boolean): MessagePayload['type'] {
   if (isViewOnce) return 'view-once';
   if (contentType === 'video') return 'video';
@@ -156,26 +163,28 @@ export async function getMessagesForChat(chatId: string, userId: string): Promis
     });
 }
 
-/** Mark peer-authored messages as read by this reader; returns ids that were updated. */
+/** Mark peer-authored messages in this chat as read by this reader; returns ids that were updated. */
 export async function markMessagesSeenByReader(
+  chatId: string,
   readerId: string,
   messageIds: string[],
 ): Promise<string[]> {
-  const ids = [...new Set(messageIds.filter(Boolean))].slice(0, 200);
+  const ids = [...new Set(messageIds.filter(isUuid))].slice(0, 200);
   if (!ids.length) return [];
 
   if (useMemoryStore) {
-    return memoryStore.markMessagesSeen(readerId, ids);
+    return memoryStore.markMessagesSeen(chatId, readerId, ids);
   }
 
   const result = await query<{ id: string }>(
     `UPDATE messages
      SET read_at = COALESCE(read_at, NOW())
      WHERE id = ANY($1::uuid[])
+       AND chat_id = $3
        AND sender_id IS NOT NULL
        AND sender_id != $2
      RETURNING id`,
-    [ids, readerId],
+    [ids, readerId, chatId],
   );
   return result.rows.map((r) => r.id);
 }
@@ -224,32 +233,56 @@ export async function wipeChat(chatId: string, roomId: string): Promise<void> {
   await redis.del(KEYS.room(roomId));
 }
 
+/**
+ * Delete a message: 'everyone' only by its sender, 'me' by either person in the chat.
+ * Returns the room it belongs to, or null when this user may not delete it.
+ */
 export async function deleteMessage(
   messageId: string,
   userId: string,
   scope: 'me' | 'everyone',
-): Promise<boolean> {
-  if (useMemoryStore) { memoryStore.deleteMessage(messageId, scope); return true; }
-  if (scope === 'everyone') {
-    await query(
-      `UPDATE messages SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted' WHERE id = $1`,
-      [messageId],
-    );
-  } else {
-    await query(
-      `UPDATE messages SET deleted_for = 'me' WHERE id = $1 AND sender_id != $2`,
+): Promise<string | null> {
+  if (!isUuid(messageId)) return null;
+  if (useMemoryStore) return memoryStore.deleteMessage(messageId, userId, scope);
+  const result = scope === 'everyone'
+    ? await query<{ room_id: string }>(
+      `UPDATE messages m
+       SET is_deleted = true, deleted_for = 'everyone', body = 'This message was deleted'
+       FROM chats c
+       WHERE m.id = $1 AND c.id = m.chat_id
+         AND $2 IN (c.user_a_id, c.user_b_id)
+         AND m.sender_id = $2
+       RETURNING c.room_id`,
+      [messageId, userId],
+    )
+    : await query<{ room_id: string }>(
+      `UPDATE messages m
+       SET deleted_for = CASE
+         WHEN m.sender_id IS DISTINCT FROM $2 AND m.deleted_for IS NULL THEN 'me'
+         ELSE m.deleted_for END
+       FROM chats c
+       WHERE m.id = $1 AND c.id = m.chat_id AND $2 IN (c.user_a_id, c.user_b_id)
+       RETURNING c.room_id`,
       [messageId, userId],
     );
-  }
-  return true;
+  return result.rows[0]?.room_id ?? null;
 }
 
-export async function markViewOnceRead(messageId: string): Promise<void> {
-  if (useMemoryStore) { memoryStore.markViewOnceRead(messageId); return; }
-  await query(
-    `UPDATE messages SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed' WHERE id = $1`,
-    [messageId],
+/** Burn a view-once message. Only the person it was sent to can; returns its room, else null. */
+export async function markViewOnceRead(messageId: string, userId: string): Promise<string | null> {
+  if (!isUuid(messageId)) return null;
+  if (useMemoryStore) return memoryStore.markViewOnceRead(messageId, userId);
+  const result = await query<{ room_id: string }>(
+    `UPDATE messages m
+     SET read_at = NOW(), body = 'VIEW ONCE', deleted_for = 'viewed'
+     FROM chats c
+     WHERE m.id = $1 AND c.id = m.chat_id AND m.is_view_once
+       AND $2 IN (c.user_a_id, c.user_b_id)
+       AND m.sender_id IS DISTINCT FROM $2
+     RETURNING c.room_id`,
+    [messageId, userId],
   );
+  return result.rows[0]?.room_id ?? null;
 }
 
 export async function generateAiResponse(

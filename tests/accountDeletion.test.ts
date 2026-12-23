@@ -9,6 +9,7 @@ import {
   deleteUserAccount,
 } from '../server/services/accountDeletionService.js';
 import { getUserById, loginUser } from '../server/services/authService.js';
+import { INVALID_CREDENTIALS } from '../server/constants/account.js';
 
 beforeAll(() => {
   setUseMemoryStoreForTests(true);
@@ -47,7 +48,7 @@ describe('account deletion', () => {
     await deleteUserAccount(user.id, 'deleteMe99', 'DELETE');
 
     expect(await getUserById(user.id)).toBeNull();
-    await expect(loginUser('GoneUser', 'deleteMe99')).rejects.toThrow(/not found/i);
+    await expect(loginUser('GoneUser', 'deleteMe99')).rejects.toThrow(INVALID_CREDENTIALS);
   });
 
   it('removes chats started by deleted user', async () => {

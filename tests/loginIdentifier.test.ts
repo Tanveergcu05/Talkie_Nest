@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { hashPassword } from '../server/utils/password.js';
 import { memoryStore, setUseMemoryStoreForTests } from '../server/store/memory.js';
 import { loginUser } from '../server/services/authService.js';
+import { INVALID_CREDENTIALS } from '../server/constants/account.js';
 
 beforeAll(() => {
   setUseMemoryStoreForTests(true);
@@ -33,7 +34,7 @@ describe('login identifier', () => {
 
   it('rejects a wrong password and an unknown identifier', async () => {
     register('WrongPassUser', 'rightPass1');
-    await expect(loginUser('WrongPassUser', 'wrongPass1')).rejects.toThrow(/invalid password/i);
-    await expect(loginUser('NobodyHere-xyz', 'whatever1')).rejects.toThrow(/not found/i);
+    await expect(loginUser('WrongPassUser', 'wrongPass1')).rejects.toThrow(INVALID_CREDENTIALS);
+    await expect(loginUser('NobodyHere-xyz', 'whatever1')).rejects.toThrow(INVALID_CREDENTIALS);
   });
 });

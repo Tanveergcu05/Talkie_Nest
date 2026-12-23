@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { authRateLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
+import { authRateLimiter, failedLoginLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { ACCOUNT_RESTRICTED_MESSAGE } from '../services/accountService.js';
@@ -19,7 +19,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
     if (!password) return res.status(400).json({ error: 'password is required' });
     const result = await authService.registerUser({
       fullName,
-      age: age || 24,
+      age,
       gender: gender || 'Non-binary',
       interests: interests || ['Travel', 'Coffee'],
       password,
@@ -34,11 +34,11 @@ router.post('/register', authRateLimiter, async (req, res) => {
   }
 });
 
-router.post('/login', authRateLimiter, async (req, res) => {
+router.post('/login', authRateLimiter, failedLoginLimiter, async (req, res) => {
   try {
     const { displayName, password } = req.body;
-    if (!displayName) return res.status(400).json({ error: 'displayName is required' });
-    if (!password) return res.status(400).json({ error: 'password is required' });
+    if (!displayName || typeof displayName !== 'string') return res.status(400).json({ error: 'displayName is required' });
+    if (!password || typeof password !== 'string') return res.status(400).json({ error: 'password is required' });
     const result = await authService.loginUser(displayName, password);
     res.json(result);
   } catch (err: unknown) {

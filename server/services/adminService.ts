@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
-import { query } from '../db/pool.js';
+import { query, withTransaction } from '../db/pool.js';
+import { applyCoinChange } from './coinService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import * as matchService from './matchService.js';
 import { sendPushToUser } from './pushService.js';
@@ -571,8 +572,8 @@ export async function adjustCoins(
   amount: number,
   description: string,
 ): Promise<{ ok: boolean; balance: number; error?: string }> {
-  if (!Number.isFinite(amount) || amount === 0) {
-    return { ok: false, balance: 0, error: 'Amount must be a non-zero number' };
+  if (!Number.isInteger(amount) || amount === 0) {
+    return { ok: false, balance: 0, error: 'Amount must be a non-zero whole number' };
   }
   if (useMemoryStore) {
     const result = amount > 0
@@ -586,19 +587,12 @@ export async function adjustCoins(
   }
   const user = await getUser(userId);
   if (!user) return { ok: false, balance: 0, error: 'User not found' };
-  if (amount < 0 && user.coinsBalance < Math.abs(amount)) {
+  const balance = await withTransaction((client) => (
+    applyCoinChange(client, userId, amount, amount > 0 ? 'bonus' : 'spend', description)
+  ));
+  if (balance === null) {
     return { ok: false, balance: user.coinsBalance, error: 'Insufficient balance' };
   }
-  const type = amount > 0 ? 'bonus' : 'spend';
-  await query(
-    `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
-    [userId, amount, type, description],
-  );
-  const updated = await query<{ coins_balance: number }>(
-    `UPDATE users SET coins_balance = coins_balance + $2 WHERE id = $1 RETURNING coins_balance`,
-    [userId, amount],
-  );
-  const balance = updated.rows[0]?.coins_balance ?? 0;
   logAdminAction('adjust_coins', userId, user.userId, `${amount > 0 ? '+' : ''}${amount}: ${description}`);
   return { ok: true, balance };
 }
