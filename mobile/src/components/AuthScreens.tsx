@@ -192,7 +192,7 @@ export function QuickStartScreen({
             Just a name and gender — we create your Talkie ID and password. Copy and save them before you continue.
           </Text>
           <Text style={[styles.disclose, { color: theme.textLight }]}>
-            Age is set to 18+ and interests to Music & Movies (change later in Profile). Login uses the display name you type here + password — not your Talkie ID.
+            By continuing you confirm that you are 18 or older. Interests start as Music & Movies (change later in Profile). Login uses the display name you type here + password — not your Talkie ID.
           </Text>
         </View>
 

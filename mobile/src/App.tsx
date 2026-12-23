@@ -58,32 +58,13 @@ import { getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
 import { installCrashGuard } from './services/crashGuard';
+import { generateQuickStartPassword } from './utils/quickStartPassword';
 import AppDialogHost from './components/ui/AppDialogHost';
 import {
   savePendingCredentials,
   loadPendingCredentials,
   clearPendingCredentials,
 } from './services/credentialsSaveStorage';
-
-function generateQuickStartPassword(): string {
-  const alphanum = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const len = 10;
-  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
-  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
-    const bytes = new Uint8Array(len);
-    cryptoObj.getRandomValues(bytes);
-    let out = '';
-    for (let i = 0; i < len; i += 1) {
-      out += alphanum[bytes[i]! % alphanum.length];
-    }
-    return out;
-  }
-  let password = '';
-  for (let i = 0; i < len; i += 1) {
-    password += alphanum[Math.floor(Math.random() * alphanum.length)];
-  }
-  return password;
-}
 
 const AUTH_SCREENS = [
   AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.FORGOT_PASSWORD, AppScreen.SIGNUP, AppScreen.QUICKSTART,
