@@ -116,7 +116,9 @@ describe.skipIf(!servicesAvailable)('stored chats', () => {
     await writeFile(file, photo);
     const load = async () => Buffer.from(await (await fetch(baseUrl() + ref)).arrayBuffer());
     expect((await load()).equals(photo)).toBe(true);
-    expect(await encryptStoredFiles()).toBe(1);
+    // Two servers starting together
+    expect(await Promise.all([encryptStoredFiles(), encryptStoredFiles()])).toContain(1);
+    expect((await load()).equals(photo)).toBe(true);
     expect(await encryptStoredFiles()).toBe(0);
     expect((await readFile(file)).includes('salaam')).toBe(false);
     expect((await load()).equals(photo)).toBe(true);

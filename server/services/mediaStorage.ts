@@ -155,7 +155,8 @@ export async function encryptStoredFiles(): Promise<number> {
   let encrypted = 0;
   for (const name of await readdir(root).catch(() => [])) {
     if (!NAME.test(name)) continue;
-    const part = mediaPath(name.split('.')[0] + UNFINISHED);
+    // Another server may be encrypting the same file: each writes its own copy, and either is complete.
+    const part = mediaPath(randomBytes(24).toString('hex') + UNFINISHED);
     try {
       const handle = await open(mediaPath(name), 'r');
       const iv = await readFileIv(handle);
