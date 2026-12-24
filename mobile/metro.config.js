@@ -9,4 +9,9 @@ config.resolver.blockList = [
   /node_modules[\\/].*[\\/]ios[\\/]build[\\/].*/,
 ];
 
+// Run a file when something first uses it, not all files at start.
+config.transformer.getTransformOptions = async () => ({
+  transform: { experimentalImportSupport: true, inlineRequires: true },
+});
+
 module.exports = config;

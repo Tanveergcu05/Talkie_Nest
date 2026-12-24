@@ -146,6 +146,8 @@ export default ({ config }: ConfigContext) => ({
           // Drops the Java code nobody calls. Phones with little memory start the app much faster.
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
+          // Libraries look up some classes by name.
+          extraProguardRules: '-dontobfuscate',
         },
       },
     ],
