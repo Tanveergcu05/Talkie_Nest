@@ -8,6 +8,9 @@ import {
   AD_REWARD_COINS,
   AD_REWARD_MAX_PER_DAY,
   AD_REWARD_COOLDOWN_MINUTES,
+  WELCOME_NEEDS_CONTINUE,
+  WELCOME_NEEDS_PHONE,
+  WELCOME_PHONE_USED,
 } from '../constants/coins.js';
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
 import { env } from '../config/env.js';
@@ -18,6 +21,7 @@ import {
 } from './playBillingService.js';
 import { verifyAppStorePurchase } from './appleBillingService.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
+import { phoneHash } from '../utils/phoneHash.js';
 
 export interface CoinTransaction {
   id: string;
@@ -107,32 +111,40 @@ export async function claimWelcomeBonus(userId: string): Promise<{ ok: boolean; 
   if (useMemoryStore) return memoryStore.claimWelcomeBonus(userId);
 
   return withTransaction(async (client) => {
-    // Only one concurrent request can flip the flag, so the bonus is paid once.
-    const claimed = await client.query(
-      `UPDATE users SET welcome_bonus_claimed = TRUE
-       WHERE id = $1 AND welcome_bonus_claimed = FALSE AND welcome_bonus_unlocked = TRUE`,
-      [userId],
-    );
-    if (claimed.rowCount) {
-      const balance = await applyCoinChange(
-        client, userId, WELCOME_COINS, 'welcome', 'Welcome bonus — 1,000 coins',
-      );
-      return { ok: true, balance: balance ?? 0 };
-    }
-
-    const row = await client.query<{ welcome_bonus_claimed: boolean; coins_balance: number }>(
-      'SELECT welcome_bonus_claimed, coins_balance FROM users WHERE id = $1',
+    // Locks the account, so requests arriving together are paid once.
+    const row = await client.query<{
+      welcome_bonus_claimed: boolean; welcome_bonus_unlocked: boolean; coins_balance: number; phone: string | null;
+    }>(
+      `SELECT welcome_bonus_claimed, welcome_bonus_unlocked, coins_balance,
+              CASE WHEN verification_phone_verified_at IS NOT NULL THEN verification_phone END AS phone
+       FROM users WHERE id = $1 FOR UPDATE`,
       [userId],
     );
     const u = row.rows[0];
     if (!u) return { ok: false, balance: 0, error: 'User not found' };
-    return {
-      ok: false,
-      balance: u.coins_balance,
-      error: u.welcome_bonus_claimed
-        ? 'Already claimed'
-        : 'Tap Continue in a chat first to unlock your bonus',
-    };
+    const refuse = (error: string) => ({ ok: false, balance: u.coins_balance, error });
+    if (u.welcome_bonus_claimed) return refuse('Already claimed');
+    if (!u.welcome_bonus_unlocked) return refuse(WELCOME_NEEDS_CONTINUE);
+    if (!u.phone) return refuse(WELCOME_NEEDS_PHONE);
+
+    // Accounts paid before the list of numbers existed are found by the number itself.
+    const paidAccount = await client.query(
+      `SELECT 1 FROM users
+       WHERE verification_phone = $1 AND verification_phone_verified_at IS NOT NULL
+         AND welcome_bonus_claimed = TRUE AND id <> $2 LIMIT 1`,
+      [u.phone, userId],
+    );
+    const isNewPhone = !paidAccount.rowCount && !!(await client.query(
+      'INSERT INTO welcome_bonus_phones (phone_hash) VALUES ($1) ON CONFLICT DO NOTHING',
+      [phoneHash('welcome', u.phone)],
+    )).rowCount;
+    if (!isNewPhone) return refuse(WELCOME_PHONE_USED);
+
+    await client.query('UPDATE users SET welcome_bonus_claimed = TRUE WHERE id = $1', [userId]);
+    const balance = await applyCoinChange(
+      client, userId, WELCOME_COINS, 'welcome', 'Welcome bonus — 1,000 coins',
+    );
+    return { ok: true, balance: balance ?? 0 };
   });
 }
 

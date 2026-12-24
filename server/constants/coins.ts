@@ -1,5 +1,8 @@
-/** Coins granted when a user claims the welcome bonus after unlocking in chat. */
+/** Coins for the welcome bonus: after Continue in a chat, and once for each verified phone number. */
 export const WELCOME_COINS = 1000;
+export const WELCOME_NEEDS_CONTINUE = 'Tap Continue in a chat first to unlock your bonus';
+export const WELCOME_NEEDS_PHONE = 'Verify your phone number in Profile first. Then claim your 1,000 coins.';
+export const WELCOME_PHONE_USED = 'This phone number already got the welcome bonus on another account.';
 
 export const DAILY_REWARD_BASE = 50;
 export const DAILY_REWARD_STREAK_BONUS = 10;

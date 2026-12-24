@@ -4,7 +4,21 @@ import { logger } from '../logging/logger.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { captureException } from '../logging/sentry.js';
 
+/** PostgreSQL's own errors carry a five-character code. Their text names tables and columns. */
+function databaseErrorCode(err: unknown): string | null {
+  const { code, severity } = (err ?? {}) as { code?: unknown; severity?: unknown };
+  return severity && typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : null;
+}
+
+/** Class 22: the request carried a value of the wrong form, such as an id that is not one. */
+function statusOf(err: unknown): number | undefined {
+  if (databaseErrorCode(err)?.startsWith('22')) return 400;
+  const { status, statusCode } = (err ?? {}) as { status?: number; statusCode?: number };
+  return status ?? statusCode;
+}
+
 export function safeErrorMessage(err: unknown, fallback = 'Request failed'): string {
+  if (databaseErrorCode(err)) return fallback;
   if (err instanceof Error && err.message) return err.message;
   return fallback;
 }
@@ -25,7 +39,8 @@ export function sendRouteError(
   req?: Request,
 ): void {
   const message = safeErrorMessage(err, fallback);
-  const status = isLikelyClientError(message) ? 400 : serverStatus;
+  const isClientError = databaseErrorCode(err) ? statusOf(err) === 400 : isLikelyClientError(message);
+  const status = isClientError ? 400 : serverStatus;
   const log = routeLog(req);
 
   if (status >= 500) {
@@ -54,9 +69,7 @@ export function globalErrorHandler(
   _next: NextFunction,
 ): void {
   const log = routeLog(req);
-  const status = (err as { status?: number }).status
-    ?? (err as { statusCode?: number }).statusCode
-    ?? 500;
+  const status = statusOf(err) ?? 500;
 
   log.error({
     err: sanitizeError(err),
@@ -77,7 +90,7 @@ export function globalErrorHandler(
 
   const message = env.nodeEnv === 'production' && status >= 500
     ? 'Internal server error'
-    : safeErrorMessage(err, 'Internal server error');
+    : safeErrorMessage(err, status < 500 ? 'Invalid request' : 'Internal server error');
 
   if (!res.headersSent) {
     res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });

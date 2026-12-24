@@ -14,6 +14,15 @@ function requireProductionSecret(name: string, value: string, minLength = 32): v
   }
 }
 
+/** Printed in older versions of this public repository, so it opens nothing. */
+const PUBLIC_ADMIN_KEY = 'talkienest-admin-dev';
+
+/** Empty when no own key is set: the admin panel then refuses everyone. */
+function ownAdminKey(): string {
+  const key = process.env.ADMIN_KEY || '';
+  return key === PUBLIC_ADMIN_KEY ? '' : key;
+}
+
 export const env = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -38,7 +47,7 @@ export const env = {
   aiFallbackEnabled: process.env.AI_FALLBACK_ENABLED === 'true',
   matchWindowSeconds: parseInt(process.env.MATCH_WINDOW_SECONDS || '90', 10),
   reconnectGraceSeconds: parseInt(process.env.RECONNECT_GRACE_SECONDS || '5', 10),
-  adminKey: process.env.ADMIN_KEY || 'talkienest-admin-dev',
+  adminKey: ownAdminKey(),
   corsOrigin: process.env.CORS_ORIGIN || '',
   /** Test servers show SMS codes in the app. Never on a test server that is open to the internet. */
   showTestCodes: process.env.NODE_ENV !== 'production' && process.env.HIDE_TEST_CODES !== '1',

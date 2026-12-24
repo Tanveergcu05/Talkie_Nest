@@ -20,7 +20,7 @@ import { openText } from '../server/utils/messageCipher.js';
 import { requestApp } from './helpers/http.js';
 import {
   app, connect, createChat, joinRoom, newUser, PASSWORD, prepareServices,
-  resetClients, saw, settle, startStack, stopStack, waitFor,
+  resetClients, saw, settle, startStack, stopStack, verifyPhone, waitFor,
 } from './helpers/stack.js';
 
 const servicesAvailable = await prepareServices();
@@ -150,6 +150,7 @@ describe.skipIf(!servicesAvailable)('phase 1: privacy, coins and security', () =
     it('pays each reward once when requests arrive together', async () => {
       const u = await newUser();
       await coins.unlockWelcomeBonus(u.id);
+      await verifyPhone(u.id, '+923001115551');
       const welcome = await times(10, () => coins.claimWelcomeBonus(u.id));
       expect(welcome.filter((r) => r.ok)).toHaveLength(1);
       expect(await coins.getBalance(u.id)).toBe(WELCOME_COINS);

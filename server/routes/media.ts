@@ -1,13 +1,13 @@
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { mediaRateLimiter } from '../middleware/rateLimit.js';
 import { findMedia, openMedia, saveUpload } from '../services/mediaStorage.js';
 import { useMemoryStore } from '../store/memory.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 
 /** The file itself is the request body. The answer goes into /api/coins/send-media. */
 router.post(

@@ -20,6 +20,7 @@ const CODE_TTL_SEC = 10 * 60;
 const RESEND_COOLDOWN_SEC = 45;
 const MAX_ATTEMPTS = 5;
 const RESET_TOKEN_TTL_SEC = 15 * 60;
+const RESET_INVALID_MESSAGE = 'This password reset is invalid or has expired. Start again.';
 /** Not the login secret, so a reset token can never be used as a login. */
 const RESET_SECRET = `${env.jwtSecret}:password-reset`;
 
@@ -120,6 +121,20 @@ async function useCode(phone: string, code: string): Promise<boolean> {
   return await redis.del(codeKey(phone)) === 1;
 }
 
+const usedResets = new Map<string, number>();
+
+/** True once per reset token: whoever finds it later cannot change the password again. */
+async function useResetToken(id: string | undefined): Promise<boolean> {
+  if (!id) return false;
+  if (useMemoryStore) {
+    for (const [used, until] of usedResets) if (until < Date.now()) usedResets.delete(used);
+    if (usedResets.has(id)) return false;
+    usedResets.set(id, Date.now() + RESET_TOKEN_TTL_SEC * 1000);
+    return true;
+  }
+  return await getRedis().set(`password-reset:used:${id}`, '1', 'EX', RESET_TOKEN_TTL_SEC, 'NX') === 'OK';
+}
+
 /** The answer is the same whether or not an account uses the number. */
 export async function startReset(phoneRaw: string) {
   const phone = validatePhone(phoneRaw);
@@ -148,22 +163,24 @@ export async function verifyReset(proof: { phone?: string; code?: string; idToke
     throw new Error('No account found with this verified phone number.');
   }
   return {
-    resetToken: jwt.sign({ phone }, RESET_SECRET, { expiresIn: RESET_TOKEN_TTL_SEC }),
+    resetToken: jwt.sign({ phone }, RESET_SECRET, { expiresIn: RESET_TOKEN_TTL_SEC, jwtid: crypto.randomUUID() }),
     accounts: accounts.map((a) => ({ userId: a.user_id, displayName: a.display_name })),
   };
 }
 
 export async function finishReset(resetToken: string, talkieId: string, newPassword: string) {
   let phone: string;
+  let tokenId: string | undefined;
   try {
-    phone = (jwt.verify(resetToken, RESET_SECRET) as { phone: string }).phone;
+    ({ phone, jti: tokenId } = jwt.verify(resetToken, RESET_SECRET) as { phone: string; jti?: string });
   } catch {
-    throw new Error('This password reset is invalid or has expired. Start again.');
+    throw new Error(RESET_INVALID_MESSAGE);
   }
   requireValidPassword(newPassword);
   const ids = new Set(talkieIdLookupKeys(talkieId));
   const account = (await accountsWithPhone(phone)).find((a) => ids.has(a.user_id.toUpperCase()));
   if (!account) throw new Error('Account not found for this phone number.');
   if (await isUserFlagged(account.id)) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
+  if (!await useResetToken(tokenId)) throw new Error(RESET_INVALID_MESSAGE);
   return savePassword(account.id, newPassword);
 }

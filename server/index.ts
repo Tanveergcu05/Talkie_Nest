@@ -259,6 +259,9 @@ export async function startServer() {
       storage: useMemoryStore ? 'in-memory (dev)' : 'PostgreSQL + Redis',
       socketAdapter: useMemoryStore ? 'disabled' : env.socketRedisAdapter,
     }, 'TalkieNest server running');
+    if (!env.adminKey) {
+      logger.warn('The admin panel is off. Set your own ADMIN_KEY in .env to open it.');
+    }
 
   });
 

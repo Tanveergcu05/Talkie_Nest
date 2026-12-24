@@ -11,6 +11,9 @@ import {
   DAILY_REWARD_BASE,
   DAILY_REWARD_STREAK_BONUS,
   DAILY_REWARD_MAX_BONUS_DAYS,
+  WELCOME_NEEDS_CONTINUE,
+  WELCOME_NEEDS_PHONE,
+  WELCOME_PHONE_USED,
 } from '../constants/coins.js';
 import { getCoinsForProduct, isValidProductId } from '../constants/products.js';
 import { isDevSimulatedToken } from '../services/playBillingService.js';
@@ -130,6 +133,7 @@ const reports: {
   created_at: string;
 }[] = [];
 const coinTransactions: MemCoinTransaction[] = [];
+const welcomeBonusPhones = new Set<string>();
 const purchaseReceipts: MemPurchaseReceipt[] = [];
 /** "blockerId:blockedId" pairs */
 const blocks = new Set<string>();
@@ -339,8 +343,12 @@ export const memoryStore = {
     if (!u) return { ok: false, balance: 0, error: 'User not found' };
     if (u.welcome_bonus_claimed) return { ok: false, balance: u.coins_balance, error: 'Already claimed' };
     if (!u.welcome_bonus_unlocked) {
-      return { ok: false, balance: u.coins_balance, error: 'Tap Continue in a chat first to unlock your bonus' };
+      return { ok: false, balance: u.coins_balance, error: WELCOME_NEEDS_CONTINUE };
     }
+    const phone = u.verification_phone_verified_at ? u.verification_phone : null;
+    if (!phone) return { ok: false, balance: u.coins_balance, error: WELCOME_NEEDS_PHONE };
+    if (welcomeBonusPhones.has(phone)) return { ok: false, balance: u.coins_balance, error: WELCOME_PHONE_USED };
+    welcomeBonusPhones.add(phone);
     u.coins_balance += WELCOME_COINS;
     u.welcome_bonus_claimed = true;
     coinTransactions.push({
@@ -1317,6 +1325,7 @@ export function resetMemoryStoreForTests(): void {
   cooldowns.clear();
   reports.length = 0;
   coinTransactions.length = 0;
+  welcomeBonusPhones.clear();
   purchaseReceipts.length = 0;
   blocks.clear();
   nextUserSeq = 1;

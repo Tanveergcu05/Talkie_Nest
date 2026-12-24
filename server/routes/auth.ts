@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { authRateLimiter, failedLoginLimiter, passwordRateLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
 import { sendRouteError } from '../middleware/errors.js';
@@ -10,8 +9,9 @@ import * as verificationService from '../services/verificationService.js';
 import * as otpService from '../services/otpService.js';
 import * as pushService from '../services/pushService.js';
 import { deleteUserAccount } from '../services/accountDeletionService.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 
 router.post('/register', authRateLimiter, async (req, res) => {
   try {
