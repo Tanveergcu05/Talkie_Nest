@@ -72,7 +72,7 @@ export async function appendInboxToHistory(payload: InboxMessagePayload): Promis
   const now = new Date().toISOString();
   const msg: ChatMessage = {
     id: message.id,
-    sender: 'matched',
+    sender: (message.type as string) === 'system' ? 'system' : 'matched',
     text: message.text,
     timestamp: message.timestamp,
     type: message.type,

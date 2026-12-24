@@ -132,6 +132,25 @@ async function notifyPeerInbox(
   }
 }
 
+/** Someone pressed Continue and left the screen: put the chat in their list now that it is kept. */
+async function announceKept(
+  io: Server,
+  chat: { id: string; user_a_id: string; user_b_id: string | null },
+  userId: string,
+  roomId: string,
+): Promise<void> {
+  const peerId = chatService.peerIdFromChat(chat, userId);
+  if (!peerId) return;
+  const inRoom = await io.in(roomId).fetchSockets();
+  if (inRoom.some((s) => s.rooms.has(matchService.userRoom(peerId)))) return;
+  await notifyPeerInbox(io, { ...chat, is_locked: true }, userId, roomId, {
+    id: `kept-${chat.id}`,
+    type: 'system',
+    text: 'You both chose to continue. This chat is saved.',
+    createdAt: new Date().toISOString(),
+  });
+}
+
 async function broadcastPresence(io: Server) {
   const onlineCount = await matchService.getOnlineCount();
   const freeIds = await matchService.getFreeUserIds();
@@ -344,6 +363,13 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         if (secondsLeft !== null) {
           socket.emit('timer_tick', { roomId, secondsLeft, extensionCount: chat.extension_count ?? 0 });
         }
+        // Back after a lost connection: what each person already chose.
+        const isA = chat.user_a_id === userId;
+        if (isA ? chat.user_a_agreed : chat.user_b_agreed) {
+          socket.emit('continue_waiting', { roomId, message: 'Waiting for them to continue...' });
+        } else if (isA ? chat.user_b_agreed : chat.user_a_agreed) {
+          socket.emit('peer_continue_request', { roomId, message: 'Would you like to continue chat?' });
+        }
       }
 
       socket.to(roomId).emit('peer_status', { userId, online: true });
@@ -501,6 +527,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
           roomId,
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
         });
+        await announceKept(io, chat, userId, roomId);
       } else if (result.wiped) {
         socket.emit('room_unavailable', { roomId });
       } else {

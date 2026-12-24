@@ -260,6 +260,23 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       await waitFor(() => saw(reconnected, 'session_wiped').length > 0, 'skip');
     });
 
+    it('tells who already continued: after a reconnect, and when that person left the screen', async () => {
+      const { a, roomId, sa, sb } = await openChat();
+      sa.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sb, 'peer_continue_request').length > 0, 'the question');
+      sa.disconnect();
+      const back = await connect(a);
+      sb.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(back, 'inbox_message').length > 0, 'the kept chat');
+      expect(saw(back, 'inbox_message')[0].data).toMatchObject({ roomId, isLocked: true });
+
+      const next = await openChat();
+      next.sa.emit('decision', { roomId: next.roomId, decision: 'agree' });
+      await waitFor(() => saw(next.sa, 'continue_waiting').length > 0, 'the answer');
+      next.sb.emit('join_room', { roomId: next.roomId });
+      await waitFor(() => saw(next.sb, 'peer_continue_request').length > 1, 'the question again');
+    });
+
     it('closing the screen ends an open chat, but never one that both kept', async () => {
       const open = await openChat();
       open.sa.emit('decision', { roomId: open.roomId, decision: 'leave' });
