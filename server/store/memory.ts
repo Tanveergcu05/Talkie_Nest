@@ -132,6 +132,8 @@ const reports: {
   chat_id?: string | null;
   reason?: string;
   created_at: string;
+  resolution?: 'dismissed' | 'banned' | null;
+  resolved_at?: string | null;
 }[] = [];
 const coinTransactions: MemCoinTransaction[] = [];
 const welcomeBonusPhones = new Set<string>();
@@ -899,7 +901,7 @@ export const memoryStore = {
       reason,
       created_at: new Date().toISOString(),
     });
-    const count = new Set(reports.filter((r) => r.reported_user_id === reportedId).map((r) => r.reporter_id)).size;
+    const count = new Set(reports.filter((r) => r.reported_user_id === reportedId && r.resolution !== 'dismissed').map((r) => r.reporter_id)).size;
     if (count >= 5) {
       const u = users.get(reportedId);
       if (u) {
@@ -1051,15 +1053,7 @@ export const memoryStore = {
   },
 
   adminListUsers() {
-    return [...users.values()].map((u) => ({
-      id: u.id, userId: u.user_id, displayName: u.display_name,
-      gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
-      purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(u.id),
-      isFlagged: u.is_flagged, isVerified: u.is_verified,
-      verificationStatus: u.verification_status ?? null,
-      hasPurchasedCoins: u.has_purchased_coins,
-      online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
-    }));
+    return [...users.keys()].map((id) => memoryStore.adminGetUser(id)!);
   },
 
   adminListReports() {
@@ -1067,12 +1061,17 @@ export const memoryStore = {
       id: r.id,
       reporterId: r.reporter_id,
       reporterDisplayId: users.get(r.reporter_id)?.user_id ?? null,
+      reporterName: users.get(r.reporter_id)?.display_name ?? null,
       reportedUserId: r.reported_user_id,
       reportedDisplayId: users.get(r.reported_user_id)?.user_id ?? null,
+      reportedName: users.get(r.reported_user_id)?.display_name ?? null,
+      reportedBanned: memoryStore.isFlagged(r.reported_user_id),
       chatId: r.chat_id ?? null,
       reason: r.reason ?? null,
       createdAt: r.created_at,
-    }));
+      resolution: r.resolution ?? null,
+      resolvedAt: r.resolved_at ?? null,
+    })).reverse();
   },
 
   adminListUserChats(userId: string) {
@@ -1111,7 +1110,7 @@ export const memoryStore = {
           senderId: m.sender_id,
           senderDisplayId: sender?.user_id ?? null,
           senderDisplayName: sender?.display_name ?? null,
-          body: m.is_view_once && m.deleted_for ? '[view once]' : (m.body ?? ''),
+          body: m.is_view_once ? '[view once]' : (m.body ?? ''),
           contentType: m.content_type,
           createdAt: m.created_at,
         };
@@ -1119,11 +1118,18 @@ export const memoryStore = {
     return { chatId, messages: msgs };
   },
 
-  adminDismissReport(reportId: string) {
-    const idx = reports.findIndex((r) => r.id === reportId);
-    if (idx < 0) return false;
-    reports.splice(idx, 1);
+  adminResolveReport(reportId: string, resolution: 'dismissed' | 'banned' | null) {
+    const report = reports.find((r) => r.id === reportId);
+    if (!report) return false;
+    report.resolution = resolution;
+    report.resolved_at = resolution && new Date().toISOString();
     return true;
+  },
+
+  adminCloseReportsAbout(userId: string) {
+    for (const r of reports) {
+      if (r.reported_user_id === userId && !r.resolved_at) memoryStore.adminResolveReport(r.id, 'banned');
+    }
   },
 
   adminGetUser(userId: string) {
@@ -1133,10 +1139,12 @@ export const memoryStore = {
       id: u.id, userId: u.user_id, displayName: u.display_name,
       gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
       purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(u.id),
-      isFlagged: u.is_flagged, isVerified: u.is_verified,
+      isFlagged: memoryStore.isFlagged(u.id), flaggedUntil: u.flagged_until ?? null, isVerified: u.is_verified,
       verificationStatus: u.verification_status ?? null,
       hasPurchasedCoins: u.has_purchased_coins,
       verificationPhone: u.verification_phone ?? null,
+      avatarUri: u.avatar_uri ?? null,
+      openReports: reports.filter((r) => r.reported_user_id === u.id && !r.resolved_at).length,
       online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
     };
   },
@@ -1185,16 +1193,9 @@ export const memoryStore = {
 
   adminListVerifications() {
     return [...users.values()]
-      .filter((u) => u.verification_status || u.verification_phone || u.verification_selfie)
-      .map((u) => ({
-        id: u.id, userId: u.user_id, displayName: u.display_name,
-        gender: u.gender, age: u.age, coinsBalance: u.coins_balance,
-        purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(u.id),
-        isFlagged: u.is_flagged, isVerified: u.is_verified,
-        verificationStatus: u.verification_status ?? null,
-        verificationPhone: u.verification_phone ?? null,
-        online: onlineUsers.has(u.id), createdAt: u.created_at ?? null,
-      }));
+      .filter((u) => u.is_verified || u.verification_status || u.verification_selfie)
+      .map((u) => memoryStore.adminGetUser(u.id)!)
+      .sort((a, b) => Number(b.verificationStatus === 'pending') - Number(a.verificationStatus === 'pending'));
   },
 
   adminListTransactions(limit = 100) {
@@ -1204,15 +1205,15 @@ export const memoryStore = {
       .reverse()
       .map((t) => ({
         id: t.id, userId: t.user_id, displayId: users.get(t.user_id)?.user_id ?? null,
-        amount: t.amount, type: t.type, description: t.description, createdAt: t.created_at,
+        displayName: users.get(t.user_id)?.display_name ?? null, amount: t.amount, type: t.type, description: t.description, createdAt: t.created_at,
       }));
   },
 
   adminGetUserCoinOverview(userId: string) {
     const u = users.get(userId);
     if (!u) return null;
-    const purchases = coinTransactions
-      .filter((t) => t.user_id === userId && t.type === 'purchase')
+    const history = coinTransactions
+      .filter((t) => t.user_id === userId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, 100)
       .map((t) => ({
@@ -1229,7 +1230,8 @@ export const memoryStore = {
       coinsBalance: u.coins_balance,
       purchasedCoinsTotal: memoryStore.adminPurchasedCoinsTotal(userId),
       hasPurchasedCoins: u.has_purchased_coins,
-      purchases,
+      purchases: history.filter((t) => t.type === 'purchase'),
+      history,
       rewardClaims: { dailyRewardClaims, welcomeBonusClaims },
     };
   },
@@ -1300,7 +1302,7 @@ export const memoryStore = {
     users.delete(userId);
   },
 
-  adminStats() {
+  adminStats(timeZone = 'UTC', dayCount = 14) {
     const pendingVerifications = [...users.values()].filter(
       (u) =>
         u.verification_status === 'pending'
@@ -1311,14 +1313,26 @@ export const memoryStore = {
           && (!!u.verification_selfie || !!u.verification_id_card)
         ),
     ).length;
+    // Swedish dates are written YYYY-MM-DD.
+    const dayOf = (at: string | number) => new Date(at).toLocaleDateString('sv-SE', { timeZone });
+    const days = Array.from({ length: dayCount }, (_, i) => dayOf(Date.now() - (dayCount - 1 - i) * 86_400_000));
     return {
       totalUsers: users.size,
       onlineUsers: onlineUsers.size,
       activeChats: [...chats.values()].filter((c) => c.mode === 'p2p').length,
-      flaggedUsers: [...users.values()].filter((u) => u.is_flagged).length,
+      flaggedUsers: [...users.keys()].filter((id) => memoryStore.isFlagged(id)).length,
       totalReports: reports.length,
+      openReports: reports.filter((r) => !r.resolved_at).length,
+      openChildSafetyReports: reports.filter((r) => !r.resolved_at && /^(child_safety|underage)$/.test(r.reason ?? '')).length,
       totalMessages: messages.length,
       pendingVerifications,
+      daily: days.map((day) => ({
+        day,
+        signups: [...users.values()].filter((u) => u.created_at && dayOf(u.created_at) === day).length,
+        purchasedCoins: coinTransactions
+          .filter((t) => t.type === 'purchase' && dayOf(t.created_at) === day)
+          .reduce((sum, t) => sum + t.amount, 0),
+      })),
     };
   },
 };

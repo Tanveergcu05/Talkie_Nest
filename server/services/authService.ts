@@ -5,7 +5,7 @@ import { hashPassword, verifyPassword } from '../utils/password.js';
 import { normalizePhone } from '../utils/phone.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
-import { ACCOUNT_RESTRICTED_MESSAGE } from './accountService.js';
+import { getRestrictionMessage, isUserFlagged } from './accountService.js';
 import { hasAbuse } from '../utils/contentModeration.js';
 import { claimUpload, saveDataUri } from './mediaStorage.js';
 import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from './photoModeration.js';
@@ -188,15 +188,15 @@ export async function loginUser(identifier: string, password: string) {
 
   if (useMemoryStore) {
     const user = memoryStore.login(identifier, password);
-    if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
+    if (await isUserFlagged(user.id)) throw new Error(await getRestrictionMessage(user.id));
     const publicUser = toPublicUser(user as UserRow);
     const token = tokenFor(user);
     return { token, user: publicUser };
   }
 
   // Several accounts can share one phone: the password picks the account.
-  const result = await query<UserRow & { is_flagged?: boolean }>(
-    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, is_flagged, token_version
+  const result = await query<UserRow>(
+    `SELECT id, user_id, display_name, gender, age, interests, coins_balance, has_purchased_coins, password_hash, token_version
      FROM users
      WHERE UPPER(user_id) = ANY($1::text[])
         OR (verification_phone = $2 AND verification_phone_verified_at IS NOT NULL)
@@ -210,7 +210,8 @@ export async function loginUser(identifier: string, password: string) {
     (row) => !!row.password_hash && verifyPassword(password, row.password_hash),
   );
   if (!user) throw new Error(INVALID_CREDENTIALS);
-  if (user.is_flagged) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
+  // Also ends a timed ban that is over.
+  if (await isUserFlagged(user.id)) throw new Error(await getRestrictionMessage(user.id));
 
   const publicUser = toPublicUser(user);
   const token = tokenFor(user);

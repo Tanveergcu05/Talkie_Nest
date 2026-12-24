@@ -3,9 +3,11 @@ import { env } from '../config/env.js';
 import { adminRateLimiter, failedAdminKeyLimiter } from '../middleware/rateLimit.js';
 import { secureCompareSecret } from '../utils/secureCompare.js';
 import { isUuid } from '../utils/ids.js';
+import { MAX_BAN_HOURS } from '../services/adminService.js';
 import * as adminService from '../services/adminService.js';
 import {
   getAdminAppConfig,
+  SettingsError,
   updateRuntimeSettings,
   type AppRuntimeSettings,
 } from '../services/appSettingsService.js';
@@ -27,13 +29,20 @@ function parseBool(val: unknown): boolean | undefined {
   return undefined;
 }
 
+function parseCount(val: unknown, fallback: number, max: number): number {
+  const n = Number(val);
+  return Number.isInteger(n) && n >= 0 ? Math.min(n, max) : fallback;
+}
+
+const SORTS: adminService.UserSort[] = ['newest', 'oldest', 'balance', 'purchased'];
+
 // Limiters first: wrong keys must be counted too, or the key can be guessed without limit.
 router.use(adminRateLimiter);
 router.use(failedAdminKeyLimiter);
 router.use(adminGuard);
 
-router.get('/stats', async (_req, res) => {
-  res.json(await adminService.getStats());
+router.get('/stats', async (req, res) => {
+  res.json(await adminService.getStats(typeof req.query.tz === 'string' ? req.query.tz : undefined));
 });
 
 /** Force-update, OTP/Firebase status, coin product catalog — admin control panel. */
@@ -57,8 +66,8 @@ router.patch('/app-config', async (req, res) => {
     }));
     res.json(await getAdminAppConfig());
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Could not update settings';
-    res.status(400).json({ error: msg });
+    if (!(err instanceof SettingsError)) throw err;
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -68,8 +77,10 @@ router.get('/users', async (req, res) => {
     flagged: parseBool(req.query.flagged),
     verified: parseBool(req.query.verified),
     online: parseBool(req.query.online),
-    limit: req.query.limit ? parseInt(String(req.query.limit), 10) : 100,
-    offset: req.query.offset ? parseInt(String(req.query.offset), 10) : 0,
+    reported: parseBool(req.query.reported),
+    sort: SORTS.find((s) => s === req.query.sort),
+    limit: parseCount(req.query.limit, 100, 500),
+    offset: parseCount(req.query.offset, 0, 10_000_000),
   });
   res.json(result);
 });
@@ -86,8 +97,12 @@ router.get('/users/:userId/coin-overview', async (req, res) => {
   res.json(overview);
 });
 
-router.get('/reports', async (_req, res) => {
-  res.json({ reports: await adminService.listReports() });
+router.get('/reports', async (req, res) => {
+  const reports = await adminService.listReports({
+    open: parseBool(req.query.open),
+    userId: typeof req.query.userId === 'string' ? req.query.userId : undefined,
+  });
+  res.json({ reports });
 });
 
 router.get('/reports/:reportId/evidence', async (req, res) => {
@@ -100,17 +115,16 @@ router.post('/users/:userId/remove-photo', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Closes the report. It stays on record. */
 router.delete('/reports/:reportId', async (req, res) => {
   const ok = await adminService.dismissReport(req.params.reportId);
   if (!ok) return res.status(404).json({ error: 'Report not found' });
-  adminService.logAdminAction('dismiss_report', req.params.reportId, null);
   res.json({ ok: true });
 });
 
-/** 24h ban from reports (user sees report-related restriction message). */
-router.post('/ban-reports/:userId', async (req, res) => {
-  const ok = await adminService.banUserForReports(req.params.userId);
-  if (!ok) return res.status(404).json({ error: 'User not found' });
+router.post('/reports/:reportId/reopen', async (req, res) => {
+  const ok = await adminService.reopenReport(req.params.reportId);
+  if (!ok) return res.status(404).json({ error: 'Report not found' });
   res.json({ ok: true });
 });
 
@@ -128,7 +142,7 @@ router.get('/chats/:chatId/messages', async (req, res) => {
 
 /** Global purchase history only (Play/App Store). Free/daily claims are not listed here. */
 router.get('/transactions', async (req, res) => {
-  const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 200;
+  const limit = parseCount(req.query.limit, 200, 1000);
   res.json({ transactions: await adminService.listTransactions(limit) });
 });
 
@@ -137,12 +151,19 @@ router.get('/verifications', async (_req, res) => {
 });
 
 router.get('/audit-log', async (req, res) => {
-  const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
+  const limit = parseCount(req.query.limit, 100, 1000);
   res.json({ entries: await adminService.getAuditLog(limit) });
 });
 
+/** Without hours the ban has no end. */
 router.post('/ban/:userId', async (req, res) => {
-  const ok = await adminService.banUser(req.params.userId);
+  const { hours, reason } = (req.body || {}) as { hours?: unknown; reason?: unknown };
+  if (hours != null && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= MAX_BAN_HOURS)) {
+    return res.status(400).json({ error: `hours must be a whole number from 1 to ${MAX_BAN_HOURS}` });
+  }
+  const ok = await adminService.banUser(
+    req.params.userId, (hours as number | undefined) ?? null, String(reason ?? '').trim().slice(0, 300),
+  );
   if (!ok) return res.status(404).json({ error: 'User not found' });
   res.json({ ok: true });
 });
@@ -159,7 +180,7 @@ router.post('/users/:userId/coins', async (req, res) => {
   const result = await adminService.adjustCoins(
     req.params.userId,
     Number(amount),
-    description || 'Admin adjustment',
+    String(description || 'Admin adjustment').trim().slice(0, 200),
   );
   if (!result.ok) return res.status(400).json({ error: result.error, balance: result.balance });
   res.json(result);

@@ -1,13 +1,14 @@
-import {StrictMode} from 'react';
+import {lazy, StrictMode, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
-import AdminApp from './admin/AdminApp.tsx';
 import './index.css';
 
-const isAdmin = window.location.pathname.startsWith('/admin');
+// Loaded apart, so the admin panel does not carry the prototype and the other way round.
+const Page = window.location.pathname.startsWith('/admin')
+  ? lazy(() => import('./admin/AdminApp.tsx'))
+  : lazy(() => import('./App.tsx'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isAdmin ? <AdminApp /> : <App />}
+    <Suspense fallback={null}><Page /></Suspense>
   </StrictMode>,
 );

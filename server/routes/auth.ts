@@ -2,7 +2,6 @@ import { authMiddleware } from '../middleware/auth.js';
 import { authRateLimiter, failedLoginLimiter, passwordRateLimiter, verificationRateLimiter } from '../middleware/rateLimit.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { sanitizeError } from '../logging/sanitize.js';
-import { ACCOUNT_RESTRICTED_MESSAGE } from '../services/accountService.js';
 import * as authService from '../services/authService.js';
 import * as passwordService from '../services/passwordService.js';
 import * as verificationService from '../services/verificationService.js';
@@ -50,7 +49,7 @@ router.post('/login', authRateLimiter, failedLoginLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Login failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Login error');
-    if (msg === ACCOUNT_RESTRICTED_MESSAGE || msg.toLowerCase().includes('restricted')) {
+    if (msg.toLowerCase().includes('restricted')) {
       return res.status(403).json({ error: msg, restricted: true });
     }
     res.status(msg.includes('not found') || msg.includes('Invalid') || msg.includes('Password') ? 401 : 500).json({ error: msg });

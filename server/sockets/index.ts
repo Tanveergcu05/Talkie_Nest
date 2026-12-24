@@ -4,7 +4,7 @@ import { verifyToken } from '../middleware/auth.js';
 import { env } from '../config/env.js';
 import { logger } from '../logging/logger.js';
 import { isChildAbuse, maskAbuse } from '../utils/contentModeration.js';
-import { ACCOUNT_RESTRICTED_MESSAGE, checkSession, isUserFlagged } from '../services/accountService.js';
+import { checkSession, getRestrictionMessage, isUserFlagged } from '../services/accountService.js';
 import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
@@ -288,7 +288,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
     }
     if (session === 'restricted') {
       logSocketAuthFailure(socket, 'account_restricted');
-      return next(new Error(ACCOUNT_RESTRICTED_MESSAGE));
+      return next(new Error(await getRestrictionMessage(user.id)));
     }
     socket.user = user;
     next();
@@ -322,7 +322,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
 
     socket.on('join_queue', safeSocketHandler(socket, 'join_queue', async () => {
       if (await isUserFlagged(userId)) {
-        socket.emit('account_restricted', { message: ACCOUNT_RESTRICTED_MESSAGE });
+        socket.emit('account_restricted', { message: await getRestrictionMessage(userId) });
         socket.disconnect(true);
         return;
       }

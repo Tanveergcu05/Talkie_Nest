@@ -4,7 +4,7 @@ import { memoryStore, setUseMemoryStoreForTests } from '../server/store/memory.j
 import { loginUser } from '../server/services/authService.js';
 import { submitVerification } from '../server/services/verificationService.js';
 import { submitReport, isChatParticipant } from '../server/services/chatService.js';
-import { ACCOUNT_RESTRICTED_MESSAGE } from '../server/services/accountService.js';
+import { ACCOUNT_RESTRICTED_ADMIN_MESSAGE } from '../server/services/accountService.js';
 import { validateCoinLoadAmount, validateVerificationSubmission } from '../server/utils/validation.js';
 import { createAppChecker, api } from './helpers/appFactory.js';
 import { env } from '../server/config/env.js';
@@ -25,7 +25,7 @@ describe('security hardening', () => {
       passwordHash: hashPassword('pass1234'),
     });
     memoryStore.setFlagged(user.id, true);
-    await expect(loginUser(user.user_id, 'pass1234')).rejects.toThrow(ACCOUNT_RESTRICTED_MESSAGE);
+    await expect(loginUser(user.user_id, 'pass1234')).rejects.toThrow(ACCOUNT_RESTRICTED_ADMIN_MESSAGE);
   });
 
   it('verification submission stays pending until admin approval', async () => {

@@ -9,7 +9,7 @@ import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { talkieIdLookupKeys } from '../utils/ids.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
-import { ACCOUNT_RESTRICTED_MESSAGE, isUserFlagged } from './accountService.js';
+import { getRestrictionMessage, isUserFlagged } from './accountService.js';
 import { getUserById } from './authService.js';
 import {
   deliverTwilioOtp, generateCode, hashCode, phoneFromFirebaseToken, resolveSendProvider, validatePhone,
@@ -180,7 +180,7 @@ export async function finishReset(resetToken: string, talkieId: string, newPassw
   const ids = new Set(talkieIdLookupKeys(talkieId));
   const account = (await accountsWithPhone(phone)).find((a) => ids.has(a.user_id.toUpperCase()));
   if (!account) throw new Error('Account not found for this phone number.');
-  if (await isUserFlagged(account.id)) throw new Error(ACCOUNT_RESTRICTED_MESSAGE);
+  if (await isUserFlagged(account.id)) throw new Error(await getRestrictionMessage(account.id));
   if (!await useResetToken(tokenId)) throw new Error(RESET_INVALID_MESSAGE);
   return savePassword(account.id, newPassword);
 }

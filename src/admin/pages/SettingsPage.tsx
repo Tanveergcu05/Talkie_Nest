@@ -1,248 +1,105 @@
-import React, { useEffect, useState } from 'react';
-import { Save, Shield, Smartphone } from 'lucide-react';
+import React, { useState } from 'react';
 import { adminApi } from '../api';
-import type { AdminAppConfig } from '../types';
+import { Badge, Button, Card, ConfirmDialog, Field, inputClass, Loader } from '../components/ui';
+import { useAction, useLoad } from '../context';
+import { formatNumber } from '../format';
+import type { AdminAppConfig, AdminAppSettings } from '../types';
 
-interface SettingsPageProps {
-  adminKey: string;
-}
+function UpdateForm({ saved }: { saved: AdminAppSettings }) {
+  const [form, setForm] = useState(saved);
+  const [force, setForce] = useState(!!saved.minAppVersion);
+  const [asking, setAsking] = useState(false);
+  const { busy, run } = useAction();
 
-export default function SettingsPage({ adminKey }: SettingsPageProps) {
-  const [config, setConfig] = useState<AdminAppConfig | null>(null);
-  const [forceEnabled, setForceEnabled] = useState(false);
-  const [minAppVersion, setMinAppVersion] = useState('');
-  const [latestAppVersion, setLatestAppVersion] = useState('');
-  const [forceUpdateMessage, setForceUpdateMessage] = useState('');
-  const [androidStoreUrl, setAndroidStoreUrl] = useState('');
-  const [iosStoreUrl, setIosStoreUrl] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-
-  const load = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await adminApi.getAppConfig(adminKey);
-      setConfig(data);
-      const min = data.settings.minAppVersion || '';
-      setForceEnabled(!!min);
-      setMinAppVersion(min);
-      setLatestAppVersion(data.settings.latestAppVersion || '');
-      setForceUpdateMessage(data.settings.forceUpdateMessage || '');
-      setAndroidStoreUrl(data.settings.androidStoreUrl || '');
-      setIosStoreUrl(data.settings.iosStoreUrl || '');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load settings');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adminKey]);
-
+  const next = { ...form, minAppVersion: force ? form.minAppVersion.trim() : '' };
+  const changed = (Object.keys(saved) as (keyof AdminAppSettings)[]).some((k) => next[k] !== saved[k]);
+  const input = (key: keyof AdminAppSettings, placeholder = '') => (
+    <input value={form[key]} placeholder={placeholder} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className={inputClass} />
+  );
   const save = async () => {
-    setSaving(true);
-    setMessage('');
-    setError('');
-    try {
-      const min = forceEnabled ? minAppVersion.trim() : '';
-      if (forceEnabled && !min) {
-        setError('Minimum version required when force update is ON (e.g. 1.0.1)');
-        setSaving(false);
-        return;
-      }
-      const data = await adminApi.updateAppConfig(adminKey, {
-        minAppVersion: min,
-        latestAppVersion: latestAppVersion.trim() || min,
-        forceUpdateMessage,
-        androidStoreUrl,
-        iosStoreUrl,
-      });
-      setConfig(data);
-      setForceEnabled(!!data.settings.minAppVersion);
-      setMinAppVersion(data.settings.minAppVersion || '');
-      setMessage(
-        data.settings.minAppVersion
-          ? `Force update ON — apps below ${data.settings.minAppVersion} are blocked until they update`
-          : 'Force update OFF — all app versions can open',
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save settings');
-    } finally {
-      setSaving(false);
-    }
+    await run(() => adminApi.updateAppConfig(next), 'Settings saved');
+    setAsking(false);
   };
-
-  if (loading) return <p className="text-gray-500">Loading settings…</p>;
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {message}
-          <button type="button" onClick={() => setMessage('')} className="text-emerald-600">×</button>
-        </div>
-      )}
-      {error && (
-        <div className="bg-red-500/10 text-red-400 text-sm px-4 py-2 rounded-lg">{error}</div>
-      )}
-
-      <div className="bg-[#161922] border border-white/5 rounded-xl p-5 space-y-4">
-        <h3 className="font-semibold flex items-center gap-2">
-          <Smartphone size={18} className="text-[#ff6040]" />
-          Force update
-        </h3>
-        <p className="text-sm text-gray-500">
-          Jab ON hoga, purani app wale users app use nahi kar sakenge — sirf Play Store /
-          App Store update button dikhega. Back button bhi band.
-        </p>
-
-        <label className="flex items-center justify-between gap-3 bg-[#0f1117] border border-white/10 rounded-lg px-4 py-3 cursor-pointer">
-          <div>
-            <p className="text-sm font-medium">Force update enabled</p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {forceEnabled ? 'Older installs are blocked' : 'All versions can open the app'}
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={forceEnabled}
-            onChange={(e) => {
-              const on = e.target.checked;
-              setForceEnabled(on);
-              if (on && !minAppVersion.trim()) {
-                setMinAppVersion(latestAppVersion.trim() || '1.0.1');
-              }
-            }}
-            className="h-5 w-5 accent-[#ff6040]"
-          />
-        </label>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <label className="block text-sm">
-            <span className="text-gray-400">Minimum version (required)</span>
-            <input
-              value={minAppVersion}
-              onChange={(e) => setMinAppVersion(e.target.value)}
-              placeholder="e.g. 1.0.1"
-              disabled={!forceEnabled}
-              className="mt-1 w-full bg-[#0f1117] border border-white/10 rounded-lg px-3 py-2 text-sm disabled:opacity-40"
-            />
-            <span className="text-[11px] text-gray-600 mt-1 block">
-              Example: store app is 1.0.1 → set 1.0.1 so 1.0.0 users must update
-            </span>
-          </label>
-          <label className="block text-sm">
-            <span className="text-gray-400">Latest version</span>
-            <input
-              value={latestAppVersion}
-              onChange={(e) => setLatestAppVersion(e.target.value)}
-              placeholder="e.g. 1.0.1"
-              className="mt-1 w-full bg-[#0f1117] border border-white/10 rounded-lg px-3 py-2 text-sm"
-            />
-          </label>
-        </div>
-        <label className="block text-sm">
-          <span className="text-gray-400">Message</span>
-          <textarea
-            value={forceUpdateMessage}
-            onChange={(e) => setForceUpdateMessage(e.target.value)}
-            rows={3}
-            className="mt-1 w-full bg-[#0f1117] border border-white/10 rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-gray-400">Android store URL</span>
-          <input
-            value={androidStoreUrl}
-            onChange={(e) => setAndroidStoreUrl(e.target.value)}
-            className="mt-1 w-full bg-[#0f1117] border border-white/10 rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-gray-400">iOS store URL</span>
-          <input
-            value={iosStoreUrl}
-            onChange={(e) => setIosStoreUrl(e.target.value)}
-            className="mt-1 w-full bg-[#0f1117] border border-white/10 rounded-lg px-3 py-2 text-sm"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={saving}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[#ff6040] hover:bg-[#ff7040] disabled:opacity-50"
-        >
-          <Save size={16} />
-          {saving ? 'Saving…' : 'Save force-update settings'}
-        </button>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Only a new block needs a second look.
+        if (next.minAppVersion && next.minAppVersion !== saved.minAppVersion) setAsking(true);
+        else void save();
+      }}
+    >
+      <label className="flex items-center justify-between gap-4 bg-ink rounded-lg px-4 py-3 cursor-pointer">
+        <span>
+          <span className="block text-sm font-medium">Old versions must update</span>
+          <span className="block text-xs text-soft mt-0.5">When this is on, older apps show only an update button.</span>
+        </span>
+        <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} className="size-5 accent-brand" />
+      </label>
+      <div className="grid sm:grid-cols-2 gap-4">
+        {force && <Field label="Oldest version that still works">{input('minAppVersion', '1.0.1')}</Field>}
+        <Field label="Newest version in the store">{input('latestAppVersion', '1.0.1')}</Field>
       </div>
+      <Field label="Message on the update screen">
+        <textarea rows={3} maxLength={500} value={form.forceUpdateMessage} onChange={(e) => setForm({ ...form, forceUpdateMessage: e.target.value })} className={inputClass} />
+      </Field>
+      <Field label="Play Store link">{input('androidStoreUrl')}</Field>
+      <Field label="App Store link">{input('iosStoreUrl')}</Field>
+      <Button type="submit" variant="primary" disabled={busy || !changed || (force && !next.minAppVersion)}>Save</Button>
+      {asking && (
+        <ConfirmDialog
+          title="Block old versions?"
+          message={`Everyone with a version older than ${next.minAppVersion} cannot use the app until they update. Do this only when the new version is already in the store.`}
+          confirmLabel="Block old versions"
+          danger
+          busy={busy}
+          onClose={() => setAsking(false)}
+          onConfirm={() => void save()}
+        />
+      )}
+    </form>
+  );
+}
 
-      <div className="bg-[#161922] border border-white/5 rounded-xl p-5 space-y-3">
-        <h3 className="font-semibold flex items-center gap-2">
-          <Shield size={18} className="text-emerald-400" />
-          Auth & verification controls
-        </h3>
-        <p className="text-sm text-gray-500">
-          Phone OTP only confirms a phone number. The verified badge is granted
-          only after admin approval of ID documents — never automatically.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-          <div className="bg-[#0f1117] rounded-lg p-3 border border-white/5">
-            <p className="text-gray-500">OTP provider</p>
-            <p className="font-medium mt-1">{config?.otpProvider || '—'}</p>
-            <p className="text-xs text-gray-600 mt-1">Set via OTP_PROVIDER env</p>
-          </div>
-          <div className="bg-[#0f1117] rounded-lg p-3 border border-white/5">
-            <p className="text-gray-500">Firebase Admin</p>
-            <p className={`font-medium mt-1 ${config?.firebaseReady ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {config?.firebaseReady ? 'Ready' : 'Not configured'}
-            </p>
-          </div>
-          <div className="bg-[#0f1117] rounded-lg p-3 border border-white/5">
-            <p className="text-gray-500">Force update live</p>
-            <p className={`font-medium mt-1 ${config?.forceUpdateEnabled ? 'text-emerald-400' : 'text-gray-400'}`}>
-              {config?.forceUpdateEnabled ? `Yes (≥ ${config.minVersion})` : 'Off'}
-            </p>
-          </div>
-          <div className="bg-[#0f1117] rounded-lg p-3 border border-white/5">
-            <p className="text-gray-500">Verified badge</p>
-            <p className="font-medium mt-1 text-emerald-400">Admin approval only</p>
-          </div>
-        </div>
+function Status({ config }: { config: AdminAppConfig }) {
+  return (
+    <dl className="text-sm divide-y divide-line/40">
+      <div className="flex justify-between py-2.5">
+        <dt className="text-soft">SMS codes are sent by</dt><dd>{config.otpProvider}</dd>
       </div>
+      <div className="flex justify-between py-2.5">
+        <dt className="text-soft">Firebase</dt>
+        <dd>{config.firebaseReady ? <Badge color="green">Ready</Badge> : <Badge color="yellow">Not set up</Badge>}</dd>
+      </div>
+    </dl>
+  );
+}
 
-      {config?.coinProducts && config.coinProducts.length > 0 && (
-        <div className="bg-[#161922] border border-white/5 rounded-xl p-5 space-y-3">
-          <h3 className="font-semibold">Play IAP coin packs</h3>
-          <p className="text-sm text-gray-500">Catalog used by the app (configure products in Play Console).</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-gray-500 text-left border-b border-white/5">
-                  <th className="py-2 pr-3 font-medium">Product ID</th>
-                  <th className="py-2 pr-3 font-medium">Coins</th>
-                  <th className="py-2 font-medium">Fallback price</th>
-                </tr>
-              </thead>
-              <tbody>
-                {config.coinProducts.map((p) => (
-                  <tr key={p.productId} className="border-b border-white/5">
-                    <td className="py-2 pr-3 font-mono text-xs">{p.productId}</td>
-                    <td className="py-2 pr-3">{p.coins}</td>
-                    <td className="py-2 text-gray-400">{p.fallbackPrice}</td>
-                  </tr>
+export default function SettingsPage() {
+  const config = useLoad('settings', adminApi.getAppConfig);
+  return (
+    <Loader of={config}>
+      {(c) => (
+        <div className="grid lg:grid-cols-[3fr_2fr] gap-4 items-start">
+          <Card title="App updates"><UpdateForm key={JSON.stringify(c.settings)} saved={c.settings} /></Card>
+          <div className="space-y-4">
+            <Card title="Server"><Status config={c} /></Card>
+            <Card title="Coin packs">
+              <ul className="text-sm divide-y divide-line/40">
+                {c.coinProducts.map((p) => (
+                  <li key={p.productId} className="flex justify-between gap-3 py-2.5">
+                    <span>{formatNumber(p.coins)} coins<span className="block text-xs text-soft font-mono">{p.productId}</span></span>
+                    <span>{p.fallbackPrice}</span>
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+              <p className="mt-3 text-xs text-soft">Real prices are set in the Play Console and App Store Connect.</p>
+            </Card>
           </div>
         </div>
       )}
-    </div>
+    </Loader>
   );
 }

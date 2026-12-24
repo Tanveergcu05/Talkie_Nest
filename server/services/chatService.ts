@@ -602,7 +602,6 @@ export async function submitReport(
     if (!wasFlagged && memoryStore.isFlagged(reportedUserId)) {
       await restrictUser(reportedUserId, {
         durationHours: REPORT_BAN_DURATION_HOURS,
-        source: 'reports',
       });
     }
     return;
@@ -618,7 +617,7 @@ export async function submitReport(
   const count = await query<{ cnt: string }>(
     `SELECT COUNT(DISTINCT reporter_id) as cnt FROM reports
      WHERE reported_user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'
-       AND evidence IS NOT NULL`,
+       AND evidence IS NOT NULL AND resolution IS DISTINCT FROM 'dismissed'`,
     [reportedUserId],
   );
   if (parseInt(count.rows[0]?.cnt || '0', 10) >= REPORT_AUTO_FLAG_THRESHOLD) {
@@ -626,7 +625,6 @@ export async function submitReport(
     if (!already) {
       await restrictUser(reportedUserId, {
         durationHours: REPORT_BAN_DURATION_HOURS,
-        source: 'reports',
       });
     }
   }

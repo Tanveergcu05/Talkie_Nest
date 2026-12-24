@@ -9,27 +9,20 @@ import { sendPushToUser } from './pushService.js';
 export const REPORT_AUTO_FLAG_THRESHOLD = 5;
 export const REPORT_BAN_DURATION_HOURS = 24;
 
-export const ACCOUNT_RESTRICTED_REPORTS_MESSAGE =
-  'You have been blocked for 24 hours due to reports.';
-
 export const ACCOUNT_RESTRICTED_ADMIN_MESSAGE =
   'Your account has been restricted by an administrator.';
-
-/** Default/legacy message used by middleware and tests (report-oriented). */
-export const ACCOUNT_RESTRICTED_MESSAGE = ACCOUNT_RESTRICTED_REPORTS_MESSAGE;
-
-export type RestrictionSource = 'reports' | 'admin';
 
 function untilIso(durationHours: number): string {
   return new Date(Date.now() + durationHours * 60 * 60 * 1000).toISOString();
 }
 
-export function messageForRestriction(
-  source: RestrictionSource,
-  hasTimedBan: boolean,
-): string {
-  if (source === 'reports' || hasTimedBan) return ACCOUNT_RESTRICTED_REPORTS_MESSAGE;
-  return ACCOUNT_RESTRICTED_ADMIN_MESSAGE;
+/** Every wording contains "restricted": the app and the login route look for that word. */
+export function messageForRestriction(until: string | Date | null): string {
+  if (!until) return ACCOUNT_RESTRICTED_ADMIN_MESSAGE;
+  const when = new Date(until).toLocaleString('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+  });
+  return `Your account is restricted until ${when} UTC because of reports or a broken rule.`;
 }
 
 async function clearFlagDb(userId: string): Promise<void> {
@@ -85,16 +78,12 @@ export async function checkSession(
 }
 
 export async function getRestrictionMessage(userId: string): Promise<string> {
-  if (useMemoryStore) {
-    const until = memoryStore.getFlaggedUntil(userId);
-    return messageForRestriction(until ? 'reports' : 'admin', !!until);
-  }
+  if (useMemoryStore) return messageForRestriction(memoryStore.getFlaggedUntil(userId));
   const result = await query<{ flagged_until: string | null }>(
     'SELECT flagged_until FROM users WHERE id = $1',
     [userId],
   );
-  const until = result.rows[0]?.flagged_until ?? null;
-  return messageForRestriction(until ? 'reports' : 'admin', !!until);
+  return messageForRestriction(result.rows[0]?.flagged_until ?? null);
 }
 
 async function notifyRestriction(userId: string, message: string): Promise<void> {
@@ -119,14 +108,11 @@ async function notifyRestriction(userId: string, message: string): Promise<void>
  */
 export async function restrictUser(
   userId: string,
-  options: {
-    durationHours?: number | null;
-    source: RestrictionSource;
-  },
+  options: { durationHours?: number | null } = {},
 ): Promise<boolean> {
   const durationHours = options.durationHours ?? null;
   const until = durationHours != null && durationHours > 0 ? untilIso(durationHours) : null;
-  const message = messageForRestriction(options.source, until != null);
+  const message = messageForRestriction(until);
 
   if (useMemoryStore) {
     const ok = memoryStore.setFlagged(userId, true, until);
@@ -146,23 +132,4 @@ export async function restrictUser(
   if (result.rows.length === 0) return false;
   await notifyRestriction(userId, message);
   return true;
-}
-
-export async function clearRestriction(userId: string): Promise<boolean> {
-  if (useMemoryStore) {
-    return memoryStore.setFlagged(userId, false, null);
-  }
-  const result = await query<{ id: string }>(
-    `UPDATE users SET is_flagged = false, flagged_until = NULL WHERE id = $1 RETURNING id`,
-    [userId],
-  );
-  return result.rows.length > 0;
-}
-
-/** Prefer restrictUser — kept for call sites that only need disconnect. */
-export async function kickRestrictedUser(
-  userId: string,
-  message: string = ACCOUNT_RESTRICTED_MESSAGE,
-): Promise<void> {
-  await notifyRestriction(userId, message);
 }
