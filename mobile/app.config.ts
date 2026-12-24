@@ -162,7 +162,7 @@ export default ({ config }: ConfigContext) => ({
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     privacyPolicyUrl: process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? '',
     termsOfServiceUrl: process.env.EXPO_PUBLIC_TERMS_OF_SERVICE_URL ?? '',
-    supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? 'support@talkienest.com',
+    supportEmail: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? 'talkienest@gmail.com',
     billingTestMode: process.env.EXPO_PUBLIC_BILLING_TEST_MODE === 'true'
       || process.env.EXPO_PUBLIC_BILLING_TEST_MODE === '1',
     eas: {

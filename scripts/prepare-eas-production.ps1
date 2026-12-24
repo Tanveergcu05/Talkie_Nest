@@ -27,7 +27,7 @@ Write-Host '  npx eas init'
 Write-Host '  npx eas secret:create --name EXPO_PUBLIC_API_URL --value https://api.YOURDOMAIN.com'
 Write-Host '  npx eas secret:create --name EXPO_PUBLIC_PRIVACY_POLICY_URL --value https://api.YOURDOMAIN.com/privacy-policy'
 Write-Host '  npx eas secret:create --name EXPO_PUBLIC_TERMS_OF_SERVICE_URL --value https://api.YOURDOMAIN.com/terms-of-service'
-Write-Host '  npx eas secret:create --name EXPO_PUBLIC_SUPPORT_EMAIL --value support@talkienest.com'
+Write-Host '  npx eas secret:create --name EXPO_PUBLIC_SUPPORT_EMAIL --value talkienest@gmail.com'
 
 Write-Host '[5/5] Build commands:'
 Write-Host '  npm run eas:production'

@@ -47,7 +47,7 @@ chat, anonymous, social, meet people, stranger chat, safe chat, ephemeral
 
 
 ## Contact Email
-support@talkienest.com
+talkienest@gmail.com
 
 ## Target audience
 18 and over only. Do not tick any younger age group.

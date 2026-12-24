@@ -21,6 +21,7 @@ import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
 import {
   Menu, Compass, User, MessageSquare, X, ShieldCheck, Sparkles, HelpCircle,
   Settings, Star, Coins, Info, Share2, Edit3, EyeOff, ChevronRight,
+  MessageSquare,
 } from 'lucide-react-native';
 
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
@@ -64,6 +65,7 @@ import { toUserMessage } from '../utils/userFacingError';
 import VerificationSection from './VerificationSection';
 import ChatRequestsList from './ChatRequestsList';
 import AboutModal from './explore/AboutModal';
+import FeedbackModal from './explore/FeedbackModal';
 import ChatRow from './explore/ChatRow';
 import HowItWorksModal from './explore/HowItWorksModal';
 import { onlineRange } from '../utils/onlineRange';
@@ -135,6 +137,7 @@ export default function ExploreScreen({
   const [showHowItWorks, setShowHowItWorks] = useState(false);
 
   const [showAbout, setShowAbout] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
 
   const [showSettings, setShowSettings] = useState(false);
 
@@ -732,6 +735,7 @@ export default function ExploreScreen({
       value: coins.toLocaleString(),
     },
     { icon: Share2, label: 'Invite Friends', onPress: () => { setShowInvites(true); closeSidebar(); } },
+    { icon: MessageSquare, label: 'Send Feedback', onPress: () => { setShowFeedback(true); closeSidebar(); } },
     { icon: Info, label: 'About TalkieNest', onPress: () => { setShowAbout(true); closeSidebar(); } },
   ];
 
@@ -1197,6 +1201,7 @@ export default function ExploreScreen({
         showDialog={showDialog}
       />
       <AboutModal visible={showAbout} onClose={() => setShowAbout(false)} />
+      <FeedbackModal visible={showFeedback} talkieId={userDisplayId} onClose={() => setShowFeedback(false)} />
       <LogoutModal
         visible={showLogoutModal}
         onClose={() => setShowLogoutModal(false)}

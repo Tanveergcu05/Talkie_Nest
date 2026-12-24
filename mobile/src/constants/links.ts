@@ -50,7 +50,7 @@ export const TERMS_OF_SERVICE_URL = (() => {
 export const SUPPORT_EMAIL =
   extra?.supportEmail ||
   process.env.EXPO_PUBLIC_SUPPORT_EMAIL ||
-  'support@talkienest.com';
+  'talkienest@gmail.com';
 
 export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('TalkieNest Support')}`;
 
