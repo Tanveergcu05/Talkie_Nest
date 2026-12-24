@@ -115,6 +115,7 @@ describe('adminService', () => {
     const user = registerUser('PurchaseOnly');
     await coinService.loadCoins(user.id, 500);
     await coinService.unlockWelcomeBonus(user.id);
+    memoryStore.markPhoneVerified(user.id, '+923001113331');
     await coinService.claimWelcomeBonus(user.id);
     await coinService.claimDailyReward(user.id);
 
@@ -129,6 +130,7 @@ describe('adminService', () => {
     await coinService.loadCoins(user.id, 300);
     await coinService.loadCoins(user.id, 200);
     await coinService.unlockWelcomeBonus(user.id);
+    memoryStore.markPhoneVerified(user.id, '+923001113332');
     await coinService.claimWelcomeBonus(user.id);
     await coinService.claimDailyReward(user.id);
 

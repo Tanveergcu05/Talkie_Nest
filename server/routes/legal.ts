@@ -64,7 +64,7 @@ function privacyBody(reqHost?: string): string {
   <ul>
     <li><strong>Account data:</strong> Display name, Talkie ID, age, gender, interests, and a password that is stored only as a one-way hash.</li>
     <li><strong>Profile photo:</strong> If you add one. Other users can see it with your name, age, gender and interests.</li>
-    <li><strong>Phone number:</strong> If you verify it. It is checked by SMS through Google Firebase and is used for verification, to log in, and to reset a forgotten password. Other users never see it.</li>
+    <li><strong>Phone number:</strong> If you verify it. It is checked by SMS through Google Firebase and is used for verification, to log in, to reset a forgotten password, and to pay the welcome bonus only once for each number. For that we keep a one-way code of the number when the bonus is paid. It is not linked to your account and stays after you delete it. Other users never see your number.</li>
     <li><strong>ID card and selfie:</strong> Only if you ask for the verified badge. They are stored encrypted, seen only by our review team, and deleted as soon as the review is decided.</li>
     <li><strong>Chat data:</strong> Messages, photos, videos and voice notes you send, chat requests, reports and blocks. They are stored encrypted on our server. They are not end-to-end encrypted: our server can read them to block phone numbers and abuse, and to handle reports.</li>
     <li><strong>Technical data:</strong> IP address, app version, crash and connection logs, and a push notification token if you allow notifications.</li>
@@ -185,7 +185,7 @@ function deleteAccountBody(): string {
   <h2>What is deleted</h2>
   <p>Your profile, photos, chats, coins, phone number and verification data. Unused coins cannot be refunded.</p>
   <h2>What may stay</h2>
-  <p>Payment records that the law requires, and copies kept for an open safety report, for at most ${REPORT_EVIDENCE_DAYS} days. If you joined with an invite code, a one-way code of your phone number, not linked to you.</p>
+  <p>Payment records that the law requires, and copies kept for an open safety report, for at most ${REPORT_EVIDENCE_DAYS} days. If you got the welcome bonus or joined with an invite code, a one-way code of your phone number, not linked to you.</p>
 `;
 }
 

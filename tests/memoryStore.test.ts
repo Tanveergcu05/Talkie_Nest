@@ -41,9 +41,16 @@ describe('memoryStore', () => {
   it('unlocks and claims welcome bonus', () => {
     const user = registerUser('Frank');
     expect(memoryStore.unlockWelcomeBonus(user.id)).toBe(true);
+    expect(memoryStore.claimWelcomeBonus(user.id).error).toContain('Verify your phone number');
+    memoryStore.markPhoneVerified(user.id, '+923001112222');
     const result = memoryStore.claimWelcomeBonus(user.id);
     expect(result.ok).toBe(true);
     expect(result.balance).toBe(1000);
+
+    const second = registerUser('Frank Again');
+    memoryStore.unlockWelcomeBonus(second.id);
+    memoryStore.markPhoneVerified(second.id, '+923001112222');
+    expect(memoryStore.claimWelcomeBonus(second.id)).toMatchObject({ ok: false, balance: 0 });
   });
 
   it('loadCoins increases balance and marks purchased', () => {

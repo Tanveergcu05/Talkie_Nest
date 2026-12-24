@@ -4,10 +4,11 @@ import fs from 'fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { env } from '../server/config/env.js';
 import { pool } from '../server/db/pool.js';
+import { unlockWelcomeBonus } from '../server/services/coinService.js';
 import { requestApp } from './helpers/http.js';
 import {
   app, connect, createChat, joinRoom, newUser, prepareServices, resetClients, saw, settle,
-  startStack, stopStack, waitFor, type TestUser,
+  startStack, stopStack, verifyPhone, waitFor, type TestUser,
 } from './helpers/stack.js';
 
 const servicesAvailable = await prepareServices();
@@ -95,8 +96,50 @@ describe.skipIf(!servicesAvailable)('launch blockers', () => {
     sa.emit('decision', { roomId, decision: 'agree' });
     await next(sa, 'continue_waiting');
     expect((await call('post', '/api/coins/unlock-welcome', a)).body.unlocked).toBe(true);
+    const unverified = await call('post', '/api/coins/claim-welcome', a);
+    expect([unverified.status, unverified.body.balance]).toEqual([403, 100]);
+    expect(unverified.body.error).toContain('Verify your phone number');
+    await verifyPhone(a.id, '+923001116661');
     expect((await call('post', '/api/coins/claim-welcome', a)).body.balance).toBe(1100);
     expect((await call('post', '/api/coins/claim-welcome', b)).status).toBe(403);
+  });
+
+  describe('one phone number gets the welcome bonus once', () => {
+    const readyUser = async (phone: string) => {
+      const u = await newUser();
+      await unlockWelcomeBonus(u.id);
+      await verifyPhone(u.id, phone);
+      return u;
+    };
+    const claim = async (u: TestUser) => (await call('post', '/api/coins/claim-welcome', u)).status;
+
+    it('when several accounts ask together', async () => {
+      const users = await Promise.all(Array.from({ length: 5 }, () => readyUser('+923001116662')));
+      expect((await Promise.all(users.map(claim))).sort()).toEqual([200, 400, 400, 400, 400]);
+      const paid = await pool.query('SELECT SUM(coins_balance)::int AS coins FROM users WHERE id = ANY($1)', [users.map((u) => u.id)]);
+      expect(paid.rows[0].coins).toBe(1000);
+    });
+
+    it('also after the paid account is deleted', async () => {
+      const first = await readyUser('+923001116663');
+      expect(await claim(first)).toBe(200);
+      await pool.query('DELETE FROM users WHERE id = $1', [first.id]);
+      expect(await claim(await readyUser('+923001116663'))).toBe(400);
+    });
+
+    it('also when it was paid before this rule', async () => {
+      const old = await readyUser('+923001116664');
+      await pool.query('UPDATE users SET welcome_bonus_claimed = TRUE WHERE id = $1', [old.id]);
+      expect(await claim(await readyUser('+923001116664'))).toBe(400);
+    });
+
+    it('and another number can still be used after a refusal', async () => {
+      expect(await claim(await readyUser('+923001116665'))).toBe(200);
+      const u = await readyUser('+923001116665');
+      expect(await claim(u)).toBe(400);
+      await verifyPhone(u.id, '+923001116666');
+      expect(await claim(u)).toBe(200);
+    });
   });
 
   it('a flood of messages is stopped, and the sender hears why', async () => {

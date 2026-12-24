@@ -127,6 +127,7 @@ describe('coinService (PostgreSQL)', () => {
     expect(await hasUnlockedWelcome(userId)).toBe(true);
     expect(await unlockWelcomeBonus(userId)).toBe(false);
 
+    await pool!.query('UPDATE users SET verification_phone = $2, verification_phone_verified_at = NOW() WHERE id = $1', [userId, '+923001114441']);
     const claimed = await claimWelcomeBonus(userId);
     expect(claimed.ok).toBe(true);
     expect(claimed.balance).toBe(WELCOME_COINS);

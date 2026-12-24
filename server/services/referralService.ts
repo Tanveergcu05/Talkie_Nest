@@ -1,5 +1,4 @@
-import { createHmac, randomInt } from 'crypto';
-import { env } from '../config/env.js';
+import { randomInt } from 'crypto';
 import {
   REFERRAL_CODE_DAYS, REFERRAL_FRIEND_COINS, REFERRAL_INVITER_COINS, REFERRAL_MILESTONES,
 } from '../constants/coins.js';
@@ -8,6 +7,7 @@ import { logger } from '../logging/logger.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { getIo } from '../sockets/io.js';
 import { useMemoryStore } from '../store/memory.js';
+import { phoneHash } from '../utils/phoneHash.js';
 import { applyCoinChange } from './coinService.js';
 import { userRoom } from './presenceService.js';
 import { sendPushToUser } from './pushService.js';
@@ -41,9 +41,6 @@ export function normalizeReferralCode(raw: unknown): string | null {
 }
 
 const newCode = () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
-
-const phoneHash = (phone: string) => createHmac('sha256', env.documentEncryptionKey || env.jwtSecret)
-  .update(`referral-phone:${phone}`).digest('hex');
 
 async function codeOf(userId: string): Promise<string> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -116,7 +113,7 @@ export async function settleReferral(friendId: string): Promise<void> {
     );
     const isNewPhone = !otherAccount.rowCount && !!(await client.query(
       'INSERT INTO referral_phones (phone_hash) VALUES ($1) ON CONFLICT DO NOTHING',
-      [phoneHash(referral.verification_phone)],
+      [phoneHash('referral', referral.verification_phone)],
     )).rowCount;
     if (!isNewPhone) {
       await client.query("UPDATE referrals SET status = 'not_counted', settled_at = NOW() WHERE id = $1", [referral.id]);

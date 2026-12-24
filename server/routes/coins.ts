@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { coinsRateLimiter } from '../middleware/rateLimit.js';
 import { env } from '../config/env.js';
+import { WELCOME_NEEDS_CONTINUE, WELCOME_NEEDS_PHONE } from '../constants/coins.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { validateCoinLoadAmount } from '../utils/validation.js';
 import { validateMediaRef } from '../utils/mediaValidation.js';
@@ -152,7 +153,7 @@ router.post('/unlock-welcome', authMiddleware, async (req, res) => {
 router.post('/claim-welcome', authMiddleware, async (req, res) => {
   const result = await coinService.claimWelcomeBonus(req.user!.id);
   if (!result.ok) {
-    return res.status(result.error?.includes('Continue') ? 403 : 400).json({
+    return res.status(result.error === WELCOME_NEEDS_CONTINUE || result.error === WELCOME_NEEDS_PHONE ? 403 : 400).json({
       error: result.error,
       balance: result.balance,
     });

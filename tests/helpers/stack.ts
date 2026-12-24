@@ -112,6 +112,11 @@ export async function newUser(balance = 0): Promise<TestUser> {
   return { id: user.id, talkieId: user.userId, token };
 }
 
+export const verifyPhone = (userId: string, phone: string) => pool.query(
+  'UPDATE users SET verification_phone = $2, verification_phone_verified_at = NOW() WHERE id = $1',
+  [userId, phone],
+);
+
 export type RecordedSocket = Socket & { seen: { event: string; data: any }[] };
 
 export async function connect(user: TestUser): Promise<RecordedSocket> {

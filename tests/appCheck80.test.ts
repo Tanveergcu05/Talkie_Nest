@@ -520,6 +520,7 @@ describe('TalkieNest App Check — 80 cases', () => {
   it('TC44 unlock welcome then claim credits coins', async () => {
     const { token, user } = await registerUser(app, 'Welcome Claimer');
     memoryStore.unlockWelcomeBonus(user.id);
+    memoryStore.markPhoneVerified(user.id, '+923001110044');
     const claim = await api<{ balance: number }>(app, 'POST', '/api/coins/claim-welcome', { token });
     expect(claim.status).toBe(200);
     expect(claim.body.balance).toBe(WELCOME_COINS);
@@ -534,6 +535,7 @@ describe('TalkieNest App Check — 80 cases', () => {
   it('TC46 claim welcome only once', async () => {
     const { token, user } = await registerUser(app, 'Welcome Twice');
     memoryStore.unlockWelcomeBonus(user.id);
+    memoryStore.markPhoneVerified(user.id, '+923001110046');
     await api(app, 'POST', '/api/coins/claim-welcome', { token });
     const again = await api(app, 'POST', '/api/coins/claim-welcome', { token });
     expect(again.status).toBe(400);
