@@ -286,6 +286,8 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await matchService.setUserOnline(userId, socket.id);
         await matchService.setUserFree(userId);
         await broadcastPresence(io);
+        const kept = await chatService.getRecentKeptChats(userId);
+        if (kept.length > 0) socket.emit('kept_chats', kept);
       } catch (err) {
         logSocketError(socket, err, 'connection_setup');
       }

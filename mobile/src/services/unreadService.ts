@@ -59,6 +59,34 @@ export interface InboxMessagePayload {
   message: ChatMessage & { roomId?: string };
 }
 
+export type KeptChat = Omit<InboxMessagePayload, 'message'> & { keptAt?: string };
+
+/** Add chats that were kept while this phone was offline. Returns true when the list changed. */
+export async function addKeptChats(chats: KeptChat[]): Promise<boolean> {
+  let changed = false;
+  for (const chat of chats) {
+    if (!chat.fromUserId || !chat.roomId || await isChatHidden(chat.fromUserId)) continue;
+    if ((await getChatHistory()).some((s) => s.friendId === chat.fromUserId && !s.isAiChat)) continue;
+    const at = chat.keptAt || new Date().toISOString();
+    await saveChatSession({
+      id: sessionIdForFriend(chat.fromUserId),
+      friendId: chat.fromUserId,
+      friendName: chat.fromName || 'Friend',
+      friendGender: chat.fromGender || 'Non-binary',
+      friendAge: chat.fromAge || 24,
+      interests: [],
+      messages: [],
+      savedAt: at,
+      lastMessageAt: at,
+      roomId: chat.roomId,
+      isAiChat: false,
+      isLocked: true,
+    });
+    changed = true;
+  }
+  return changed;
+}
+
 /** Merge an inbox message into local chat history so Chats tab preview stays fresh. */
 export async function appendInboxToHistory(payload: InboxMessagePayload): Promise<void> {
   const { fromUserId, fromName, fromGender, fromAge, roomId, message } = payload;

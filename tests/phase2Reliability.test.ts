@@ -277,6 +277,18 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       await waitFor(() => saw(next.sb, 'peer_continue_request').length > 1, 'the question again');
     });
 
+    it('gives a phone that was offline the chat that was kept meanwhile', async () => {
+      const { a, b, roomId, sa, sb } = await openChat();
+      sa.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sb, 'peer_continue_request').length > 0, 'the question');
+      sa.disconnect();
+      sb.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sb, 'session_locked').length > 0, 'lock');
+      const back = await connect(a);
+      await waitFor(() => saw(back, 'kept_chats').length > 0, 'the kept chat');
+      expect(saw(back, 'kept_chats')[0].data).toEqual([expect.objectContaining({ roomId, fromUserId: b.id })]);
+    });
+
     it('closing the screen ends an open chat, but never one that both kept', async () => {
       const open = await openChat();
       open.sa.emit('decision', { roomId: open.roomId, decision: 'leave' });
