@@ -302,8 +302,8 @@ export async function phoneFromFirebaseToken(idToken: string): Promise<string> {
     throw new Error('This phone check is too old. Request a new code.');
   }
   const phone = validatePhone(decoded.phone_number);
-  // The codes of the test numbers are public, so they prove nothing on the live server.
-  if (env.nodeEnv === 'production' && FIREBASE_TEST_PHONE_CODES[phone]) {
+  // The codes of the test numbers are public, so they prove nothing on a server open to the internet.
+  if (!env.showTestCodes && FIREBASE_TEST_PHONE_CODES[phone]) {
     throw new Error('This phone number cannot be used.');
   }
   return phone;
@@ -334,7 +334,7 @@ export async function confirmFirebasePhoneAuth(userId: string, idToken: string) 
  * Used when native Phone Auth is flaky on Windows/dev builds.
  */
 export async function confirmFirebaseTestPhone(userId: string, phoneRaw: string, codeRaw: string) {
-  if (env.nodeEnv === 'production') {
+  if (!env.showTestCodes) {
     throw new Error('Test phone confirm is not available in production.');
   }
 
