@@ -9,6 +9,7 @@ import {
   Pressable,
   ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './ui/AppText';
 import { strings, genderLabel } from '../i18n/strings';
 import { X, ShieldCheck, Ban, UserCheck } from 'lucide-react-native';
@@ -55,6 +56,7 @@ export default function FriendProfileModal({
     if (visible) setAvatarFailed(false);
   }, [visible, profile?.avatarUri]);
 
+  const insets = useSafeAreaInsets();
   if (!profile) return null;
 
   const showAvatar = !!profile.avatarUri && !avatarFailed;
@@ -66,6 +68,7 @@ export default function FriendProfileModal({
           style={[
             styles.card,
             {
+              paddingBottom: insets.bottom,
               backgroundColor: theme.header,
               borderColor: isDark ? theme.border : 'transparent',
               borderTopWidth: isDark ? 1 : 0,

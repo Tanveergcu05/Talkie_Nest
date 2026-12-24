@@ -54,6 +54,19 @@ describe('server lookup', () => {
     expect(asked.length).toBeLessThan(10);
   });
 
+  it('works on mobile data once the server has named its public address, and takes a typed address', async () => {
+    const home = await config();
+    await home.rememberPublicTestServer('https://some-test.trycloudflare.com');
+    online.add('https://some-test.trycloudflare.com');
+    expect(await home.resolveApiBaseUrl()).toBe('https://some-test.trycloudflare.com');
+
+    online.add('https://other.trycloudflare.com');
+    expect(await home.switchTestServer(' other.trycloudflare.com/ ')).toBe(true);
+    expect(home.getApiBaseUrl()).toBe('https://other.trycloudflare.com');
+    expect(await home.switchTestServer('https://nobody.example.org')).toBe(false);
+    expect(home.getApiBaseUrl()).toBe('https://other.trycloudflare.com');
+  });
+
   it('never searches the network in a store build', async () => {
     variant.store = true;
     online.add('http://192.168.100.151:3000');

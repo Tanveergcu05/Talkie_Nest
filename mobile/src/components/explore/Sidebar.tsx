@@ -96,7 +96,7 @@ export default function Sidebar({
         <Animated.View
           style={[
             styles.sidebar,
-            { paddingTop: insets.top + spacing.lg },
+            { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.md },
             {
               transform: [{ translateX: slideAnim }],
               opacity: foldOpacity,

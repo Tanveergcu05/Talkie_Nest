@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
   TouchableOpacity,
@@ -115,6 +116,7 @@ export default function VerificationSection({
 }: Props) {
   const { colors } = useAppTheme();
   const styles = createStyles(colors);
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>(1);
   const [phone, setPhone] = useState(''); // national digits after country code (3XXXXXXXXX)
   /** false = +92 prefix mode; true = user entering 03… local format */
@@ -733,7 +735,7 @@ export default function VerificationSection({
         onRequestClose={() => setPhotoPickKind(null)}
       >
         <Pressable style={styles.sheetOverlay} onPress={() => setPhotoPickKind(null)}>
-          <Pressable style={styles.sheetCard} onPress={(e) => e.stopPropagation()}>
+          <Pressable style={[styles.sheetCard, { paddingBottom: insets.bottom + spacing.xl }]} onPress={(e) => e.stopPropagation()}>
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>{photoPickTitle}</Text>
             <Text style={styles.sheetSub}>Choose how you want to add the photo</Text>

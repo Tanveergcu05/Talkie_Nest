@@ -190,6 +190,8 @@ export default function ChatScreen({
   const isTypingRef = useRef(false);
   const timerEndedRef = useRef(false);
   const sessionEndHandledRef = useRef(false);
+  /** This person already skipped: no message about their own choice. */
+  const decidedToLeaveRef = useRef(false);
   const ackTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const ACK_TIMEOUT_MS = 12_000;
   const MAX_SEND_ATTEMPTS = 3;
@@ -562,10 +564,12 @@ export default function ChatScreen({
     const onContinueWaiting = (data?: { roomId?: string }) => {
       if (!isOtherRoom(data)) setContinueState('waiting_peer');
     };
-    const onWiped = (data?: { roomId?: string }) => {
-      if (isOtherRoom(data)) return;
+    const onWiped = (data?: { roomId?: string; reason?: string }) => {
+      if (isOtherRoom(data) || decidedToLeaveRef.current) return;
       setShowExtensionPrompt(false);
-      endChatSession('This conversation has ended.');
+      endChatSession(data?.reason === 'skip'
+        ? `${friendName} left the chat, so it was not saved.`
+        : 'This conversation has ended.');
     };
     const onGiftSent = (data: { balance: number }) => setCoinBalance(data.balance);
     const onCoinsUpdated = (data: { balance: number }) => setCoinBalance(data.balance);
@@ -631,7 +635,7 @@ export default function ChatScreen({
       )));
     };
     const onRoomUnavailable = (data?: { roomId?: string }) => {
-      if (isOtherRoom(data)) return;
+      if (isOtherRoom(data) || decidedToLeaveRef.current) return;
       setShowExtensionPrompt(false);
       endChatSession('This session ended. Start a new search to connect again.');
     };
@@ -794,6 +798,7 @@ export default function ChatScreen({
 
   const handleExtensionNo = useCallback(() => {
     setShowExtensionPrompt(false);
+    decidedToLeaveRef.current = true;
     if (roomId) sendDecision(roomId, 'skip');
     onSkip();
   }, [roomId, onSkip]);
@@ -1206,6 +1211,7 @@ export default function ChatScreen({
       clearTimeout(pendingSkipTimerRef.current);
       pendingSkipTimerRef.current = null;
     }
+    decidedToLeaveRef.current = true;
     if (roomId) sendDecision(roomId, 'skip');
     onSkip();
   };
@@ -1248,9 +1254,17 @@ export default function ChatScreen({
   }, [isSafeZone]);
 
   // Never leave a stray skip timer behind if the screen unmounts (back, peer left, ...).
+  // Leaving a chat that is not kept, by whatever way, is a skip: tell the other person, who
+  // otherwise keeps "Waiting for them" until the time runs out.
+  const leavesPeerWaitingRef = useRef(false);
+  leavesPeerWaitingRef.current = !!roomId && !isAiChat && !savedSessionId && !isSafeZone
+    && continueState !== 'waiting_peer';
   useEffect(() => () => {
     if (pendingSkipTimerRef.current) clearTimeout(pendingSkipTimerRef.current);
-  }, []);
+    if (!leavesPeerWaitingRef.current || decidedToLeaveRef.current) return;
+    if (sessionEndHandledRef.current || isSafeZoneRef.current) return;
+    if (roomId) sendDecision(roomId, 'leave');
+  }, [roomId]);
 
   const handleOpenGift = () => {
     if (messagingBlocked) {

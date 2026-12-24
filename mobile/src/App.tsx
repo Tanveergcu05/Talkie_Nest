@@ -53,7 +53,7 @@ import { initIapService, shutdownIapService } from './services/iapService';
 import { initAdMob } from './services/admobService';
 import {
   UnreadMap, getUnreadMap, incrementUnread, clearUnread, totalUnread,
-  appendInboxToHistory, InboxMessagePayload,
+  addKeptChats, appendInboxToHistory, InboxMessagePayload, KeptChat,
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
 import { recordRefused, recordSent, sendWaitingMessages } from './services/outbox';
@@ -500,6 +500,10 @@ function TalkieNestAppInner() {
       if (data?.clientTempId) void recordRefused(data.clientTempId).then(refreshChatList).catch(() => {});
     };
 
+    const onKept = (chats: KeptChat[]) => {
+      if (Array.isArray(chats)) void addKeptChats(chats).then((changed) => { if (changed) refreshChatList(); }).catch(() => {});
+    };
+    onSocket('kept_chats', onKept as (...args: unknown[]) => void);
     onSocket('connect', onConnect);
     if (isSocketConnected()) onConnect();
     onSocket('message_ack', onAck as (...args: unknown[]) => void);
@@ -513,6 +517,7 @@ function TalkieNestAppInner() {
     getUnreadMap().then(setUnreadMap).catch(() => {});
 
     return () => {
+      offSocket('kept_chats', onKept as (...args: unknown[]) => void);
       offSocket('connect', onConnect);
       offSocket('message_ack', onAck as (...args: unknown[]) => void);
       offSocket('error_message', onRefused as (...args: unknown[]) => void);
@@ -539,12 +544,15 @@ function TalkieNestAppInner() {
       setUserProfile(null);
       setMatchedFriend(null);
       setInviteVisible(false);
-      // Remove push token while the auth token is still valid
-      if (await getToken()) await unregisterPushNotifications().catch(() => {});
-      await shutdownIapService().catch(() => {});
+      // Show the next screen now: the network calls below left an empty screen for seconds.
+      setCurrentScreen(screen);
       disconnectSocket();
+      void shutdownIapService().catch(() => {});
+      const token = await getToken();
       await clearToken();
       await forgetUser().catch(() => {});
+      if (token) void unregisterPushNotifications(token).catch(() => {});
+      return;
     }
     setCurrentScreen(screen);
   }, []);

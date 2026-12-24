@@ -93,7 +93,8 @@ const en = {
     subtitle: 'You get 90 seconds. If you both like it, keep talking.',
     seconds: 'seconds',
     start: 'Start Searching',
-    online: (count: number) => `${count.toLocaleString()} online now`,
+    /** `range` is text such as 10+. */
+    online: (range: string) => `${range} online now`,
     private: 'Your number stays hidden',
     dailyReward: 'Daily reward',
     claim: (coins: number) => `Claim +${coins}`,

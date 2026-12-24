@@ -21,6 +21,7 @@ import { sanitizePasswordInput, validatePassword, PASSWORD_POLICY_HINT } from '.
 import { sanitizeTalkieIdInput, validateTalkieId, suggestTalkieIds } from '../utils/talkieIdPolicy';
 import { toUserMessage } from '../utils/userFacingError';
 import { pickSavedLogin } from '../services/savedLogin';
+import TestServerLink from './TestServerLink';
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
@@ -144,6 +145,7 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
           </Text>
           .
         </Text>
+        <TestServerLink />
       </View>
     </LinearGradient>
   );

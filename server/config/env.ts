@@ -40,6 +40,10 @@ export const env = {
   reconnectGraceSeconds: parseInt(process.env.RECONNECT_GRACE_SECONDS || '5', 10),
   adminKey: process.env.ADMIN_KEY || 'talkienest-admin-dev',
   corsOrigin: process.env.CORS_ORIGIN || '',
+  /** Test servers show SMS codes in the app. Never on a test server that is open to the internet. */
+  showTestCodes: process.env.NODE_ENV !== 'production' && process.env.HIDE_TEST_CODES !== '1',
+  /** Test servers only: where phones outside the home network reach this server. */
+  testPublicUrl: process.env.NODE_ENV !== 'production' ? (process.env.TEST_PUBLIC_URL || '') : '',
   trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
   /** Android app package name — must match Play Console (e.g. com.talkienest.app). */
   googlePlayPackageName: process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.talkienest.app',

@@ -27,6 +27,13 @@ function isViewOnceOpened(message: ChatMessage): boolean {
   return message.viewOnceState === 'viewed' || !!message.readAt || message.text === 'VIEW ONCE';
 }
 
+/** In this phone's own time zone. The server's text is in the time zone of the server. */
+function messageTime(message: ChatMessage): string {
+  const at = message.createdAt ? new Date(message.createdAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return message.timestamp;
+  return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 function MessageMeta({
   message, theme, onRetry,
 }: {
@@ -40,7 +47,7 @@ function MessageMeta({
   if (!isUser) {
     return (
       <View style={styles.metaRow}>
-        <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
+        <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>
       </View>
     );
   }
@@ -70,10 +77,12 @@ function MessageMeta({
 
   return (
     <View style={styles.metaRow}>
-      <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
-      {message.status === 'seen'
-        ? <CheckCheck size={14} color={theme.titleText} />
-        : <Check size={13} color={theme.mutedText} />}
+      <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>
+      <View style={styles.tick}>
+        {message.status === 'seen'
+          ? <CheckCheck size={16} strokeWidth={2.5} color={theme.titleText} />
+          : <Check size={16} strokeWidth={2.5} color={theme.mutedText} />}
+      </View>
     </View>
   );
 }
@@ -191,7 +200,7 @@ function MessageBubble({
                 <Text style={styles.viewOnceBadgeText}>1</Text>
               </View>
             </View>
-            {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>}
+            {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>}
           </View>
         </Pressable>
       );
@@ -214,7 +223,7 @@ function MessageBubble({
             {opened ? 'OPENED ✓' : isVideo ? 'VIEW ONCE VIDEO' : 'VIEW ONCE'}
           </Text>
         </View>
-        {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>}
+        {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>}
       </TouchableOpacity>
     );
   }
@@ -315,6 +324,8 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   peerText: { fontSize: fontSizes.md, lineHeight: 22 },
   timestamp: { fontSize: fontSizes.xs, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  /** On the line of the time, clear of the edge: it looked cut in half there. */
+  tick: { width: 18, height: 16, marginTop: 4, marginRight: 4, alignItems: 'center', flexShrink: 0 },
   failedHint: { fontSize: fontSizes.xs, color: colors.red500, fontWeight: '600' },
   replyQuote: {
     borderLeftWidth: 3, borderRadius: 8,

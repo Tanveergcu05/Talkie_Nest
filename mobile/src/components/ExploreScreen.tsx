@@ -66,6 +66,7 @@ import ChatRequestsList from './ChatRequestsList';
 import AboutModal from './explore/AboutModal';
 import ChatRow from './explore/ChatRow';
 import HowItWorksModal from './explore/HowItWorksModal';
+import { onlineRange } from '../utils/onlineRange';
 import LogoutModal from './explore/LogoutModal';
 import SettingsModal from './explore/SettingsModal';
 import Sidebar, { type SidebarHandle, type SidebarItem } from './explore/Sidebar';
@@ -862,10 +863,10 @@ export default function ExploreScreen({
               accessibilityLabel="Start Searching"
             />
             <View style={styles.homeFacts}>
-              {typeof onlineCount === 'number' ? (
+              {onlineRange(onlineCount) ? (
                 <View style={styles.homeFact}>
                   <View style={styles.onlineDot} />
-                  <Text style={styles.homeFactText}>{strings.home.online(onlineCount)}</Text>
+                  <Text style={styles.homeFactText}>{strings.home.online(onlineRange(onlineCount))}</Text>
                 </View>
               ) : null}
               <View style={styles.homeFact}>
@@ -1049,7 +1050,7 @@ export default function ExploreScreen({
             <Text style={styles.verifyTitle}>Profile Verification</Text>
             <View style={{ width: 32 }} />
           </View>
-          <ScrollView contentContainerStyle={styles.verifyBody} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={[styles.verifyBody, { paddingBottom: insets.bottom + spacing.xxl }]} showsVerticalScrollIndicator={false}>
             <VerificationSection
               userId={userProfile.id || userProfile.userId || userProfile.fullName}
               isVerified={isVerified}
@@ -1110,7 +1111,7 @@ export default function ExploreScreen({
           </View>
           <ScrollView
             style={styles.editProfileBody}
-            contentContainerStyle={styles.editProfileBodyContent}
+            contentContainerStyle={[styles.editProfileBodyContent, { paddingBottom: insets.bottom + spacing.xl }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >

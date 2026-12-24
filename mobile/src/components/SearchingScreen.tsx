@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { onlineRange } from '../utils/onlineRange';
 import {
   View,
   StyleSheet,
@@ -174,8 +175,12 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
       >
         <Animated.View style={[styles.content, { opacity: fadeIn }]}>
           <SecondsRing size={240} color={colors.primary} trackColor={colors.rose200} lit={26} spinning>
-            <Text style={styles.count} maxFontSizeMultiplier={1}>{Math.max(liveCount, 0).toLocaleString()}</Text>
-            <Text style={styles.countLabel} maxFontSizeMultiplier={1}>{strings.searching.usersOnline}</Text>
+            {onlineRange(liveCount) ? (
+              <>
+                <Text style={styles.count} maxFontSizeMultiplier={1}>{onlineRange(liveCount)}</Text>
+                <Text style={styles.countLabel} maxFontSizeMultiplier={1}>{strings.searching.usersOnline}</Text>
+              </>
+            ) : <AppBrandLogo variant="mark" width={96} />}
           </SecondsRing>
 
           <Text style={styles.title}>{strings.searching.title}</Text>

@@ -189,7 +189,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
       provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
       phone,
       expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-      ...(env.nodeEnv !== 'production' ? { devCode: code } : {}),
+      ...(env.showTestCodes ? { devCode: code } : {}),
     };
   }
 
@@ -225,7 +225,7 @@ export async function sendVerificationOtp(userId: string, phoneRaw: string) {
     provider: delivery.channel === 'sms' ? ('twilio' as const) : ('dev' as const),
     phone,
     expiresInSec: Math.floor(OTP_TTL_MS / 1000),
-    ...(env.nodeEnv !== 'production' ? { devCode: code } : {}),
+    ...(env.showTestCodes ? { devCode: code } : {}),
   };
 }
 
