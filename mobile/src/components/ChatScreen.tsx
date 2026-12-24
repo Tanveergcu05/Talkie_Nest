@@ -65,6 +65,7 @@ import ExtensionPromptModal from './chat/ExtensionPromptModal';
 import MessageInfoModal from './chat/MessageInfoModal';
 import SkipUndoSnackbar from './chat/SkipUndoSnackbar';
 import { hapticLight } from '../utils/haptics';
+import { laterStatus } from '../utils/messageStatus';
 
 const CHAT_SECONDS = 90;
 const EXTENSION_SECONDS = 300;
@@ -192,6 +193,9 @@ export default function ChatScreen({
   const sessionEndHandledRef = useRef(false);
   /** This person already skipped: no message about their own choice. */
   const decidedToLeaveRef = useRef(false);
+  /** Ticks that arrived before the message itself was in the list. */
+  const receiptsRef = useRef(new Map<string, ChatMessage['status']>());
+  const withReceipt = (m: ChatMessage) => laterStatus(m.status || 'sent', receiptsRef.current.get(m.id));
   const ackTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const ACK_TIMEOUT_MS = 12_000;
   const MAX_SEND_ATTEMPTS = 3;
@@ -503,10 +507,7 @@ export default function ChatScreen({
           map.set(m.id, {
             ...old,
             ...m,
-            status:
-              m.status === 'seen' || old.status === 'seen'
-                ? 'seen'
-                : (m.status || old.status),
+            status: laterStatus(old.status, m.status),
           });
         }
         return dropSentDrafts(Array.from(map.values())).sort(compareChatMessagesByTime);
@@ -516,13 +517,16 @@ export default function ChatScreen({
         if (peerIds.length) markMessagesSeen(roomId, peerIds);
       }
     };
-    const onMessagesSeen = (data: { messageIds?: string[] }) => {
+    const onReceipt = (status: 'delivered' | 'seen') => (data: { messageIds?: string[] }) => {
       if (!data.messageIds?.length) return;
       const ids = new Set(data.messageIds);
+      for (const id of ids) receiptsRef.current.set(id, laterStatus(receiptsRef.current.get(id), status));
       setMessages((prev) => prev.map((m) => (
-        m.sender === 'user' && ids.has(m.id) ? { ...m, status: 'seen' as const } : m
+        m.sender === 'user' && ids.has(m.id) ? { ...m, status: laterStatus(m.status, status) } : m
       )));
     };
+    const onMessagesDelivered = onReceipt('delivered');
+    const onMessagesSeen = onReceipt('seen');
     const onMessageDeleted = (data: { messageId?: string; scope?: string }) => {
       if (!data.messageId || data.scope !== 'everyone') return;
       setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
@@ -609,13 +613,13 @@ export default function ChatScreen({
             next[idx] = {
               ...msg,
               sender: 'user',
-              status: msg.status === 'seen' ? 'seen' : 'sent',
+              status: withReceipt(msg),
               clientTempId: tempId,
             };
             return next;
           }
         }
-        return [...prev, { ...msg, sender: 'user', status: msg.status === 'seen' ? 'seen' : 'sent' }];
+        return [...prev, { ...msg, sender: 'user', status: withReceipt(msg) }];
       });
     };
     const onPeerStatus = (data: { userId?: string; online?: boolean }) => {
@@ -674,6 +678,7 @@ export default function ChatScreen({
     onSocket('peer_status', onPeerStatus as (...args: unknown[]) => void);
     onSocket('view_once_opened', onViewOnceOpened as (...args: unknown[]) => void);
     onSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
+    onSocket('messages_delivered', onMessagesDelivered as (...args: unknown[]) => void);
     onSocket('messages_seen', onMessagesSeen as (...args: unknown[]) => void);
     onSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
     onSocket('chat_block_status', onChatBlockStatus as (...args: unknown[]) => void);
@@ -698,6 +703,7 @@ export default function ChatScreen({
       offSocket('peer_status', onPeerStatus as (...args: unknown[]) => void);
       offSocket('view_once_opened', onViewOnceOpened as (...args: unknown[]) => void);
       offSocket('room_unavailable', onRoomUnavailable as (...args: unknown[]) => void);
+      offSocket('messages_delivered', onMessagesDelivered as (...args: unknown[]) => void);
       offSocket('messages_seen', onMessagesSeen as (...args: unknown[]) => void);
       offSocket('message_deleted', onMessageDeleted as (...args: unknown[]) => void);
       offSocket('chat_block_status', onChatBlockStatus as (...args: unknown[]) => void);
@@ -809,7 +815,7 @@ export default function ChatScreen({
     refreshWallet,
     showDialog,
     onBalance: setCoinBalance,
-    onSent: (message) => setMessages((prev) => [...prev, message]),
+    onSent: (message) => setMessages((prev) => [...prev, { ...message, status: withReceipt(message) }]),
   });
 
   useEffect(() => {

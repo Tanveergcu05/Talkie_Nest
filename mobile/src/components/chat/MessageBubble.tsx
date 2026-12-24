@@ -2,11 +2,12 @@ import React from 'react';
 import { View, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../ui/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Heart, Volume2, MapPin, Gift, Eye, Play, Check, CheckCheck, Clock, RotateCcw } from 'lucide-react-native';
+import { Heart, Volume2, MapPin, Gift, Eye, Play, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
+import MessageTicks from './MessageTicks';
 import ProtectedChatImage from './ProtectedChatImage';
 import { isMediaRef } from '../../utils/mediaUrl';
 
@@ -78,11 +79,7 @@ function MessageMeta({
   return (
     <View style={styles.metaRow}>
       <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>
-      <View style={styles.tick}>
-        {message.status === 'seen'
-          ? <CheckCheck size={16} strokeWidth={2.5} color={theme.titleText} />
-          : <Check size={16} strokeWidth={2.5} color={theme.mutedText} />}
-      </View>
+      <View style={styles.tick}><MessageTicks status={message.status ?? 'sent'} theme={theme} /></View>
     </View>
   );
 }
@@ -325,7 +322,7 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   timestamp: { fontSize: fontSizes.xs, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
   /** On the line of the time, clear of the edge: it looked cut in half there. */
-  tick: { width: 18, height: 16, marginTop: 4, marginRight: 4, alignItems: 'center', flexShrink: 0 },
+  tick: { marginTop: 4, marginRight: 4, flexShrink: 0 },
   failedHint: { fontSize: fontSizes.xs, color: colors.red500, fontWeight: '600' },
   replyQuote: {
     borderLeftWidth: 3, borderRadius: 8,

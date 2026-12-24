@@ -33,7 +33,7 @@ import { toUserMessage } from './utils/userFacingError';
 import { loginUser, registerUser, fetchMe } from './services/authApi';
 import { offerToSaveLogin } from './services/savedLogin';
 import {
-  connectSocket, disconnectSocket, getSocket, isSocketConnected, onSocket, offSocket, setFree,
+  connectSocket, disconnectSocket, getSocket, isSocketConnected, onSocket, offSocket, markMessagesDelivered, setFree,
 } from './services/socketService';
 import { matchResultToFriend, reconnectToPeerDetailed, sendChatRequest } from './services/matchApi';
 import { unblockUser } from './services/socketService';
@@ -439,7 +439,9 @@ function TalkieNestAppInner() {
     };
 
     const onInbox = (data: InboxMessagePayload) => {
-      if (!data?.fromUserId || !data.roomId || data.isLocked === false) return;
+      if (!data?.fromUserId || !data.roomId) return;
+      if (data.message?.id) markMessagesDelivered(data.roomId, [data.message.id]);
+      if (data.isLocked === false) return;
       const active = matchedFriendRef.current;
       // Already viewing this chat — ChatScreen handles the message
       if (

@@ -160,6 +160,12 @@ export function emitTyping(roomId: string, active: boolean): void {
   emitSocket('typing', { roomId, active });
 }
 
+/** This phone got the messages, also when their chat is not open. */
+export function markMessagesDelivered(roomId: string, messageIds: string[]): void {
+  if (!roomId || messageIds.length === 0) return;
+  emitSocket('messages_delivered', { roomId, messageIds });
+}
+
 export function markMessagesSeen(roomId: string, messageIds: string[]): void {
   if (!roomId || messageIds.length === 0) return;
   emitSocket('messages_seen', { roomId, messageIds });

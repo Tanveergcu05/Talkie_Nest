@@ -107,6 +107,7 @@ export interface MemMessage {
   is_deleted: boolean;
   deleted_for: string | null;
   read_at: string | null;
+  delivered_at?: string | null;
   created_at: string;
   reply_to?: MessageReplyTo | null;
   client_temp_id?: string | null;
@@ -757,7 +758,7 @@ export const memoryStore = {
           }
           : undefined,
         status: m.sender_id === userId
-          ? (m.read_at ? 'seen' as const : 'sent' as const)
+          ? (m.read_at ? 'seen' as const : m.delivered_at ? 'delivered' as const : 'sent' as const)
           : undefined,
         clientTempId: m.sender_id === userId ? m.client_temp_id ?? undefined : undefined,
         createdAt: m.created_at,
@@ -774,6 +775,24 @@ export const memoryStore = {
       updated.push(m.id);
     }
     return updated;
+  },
+
+  /** With chatId and ids: only those messages. Without: everything that waited for this person. */
+  markMessagesDelivered(receiverId: string, chatId?: string, messageIds?: string[]) {
+    const done = new Map<string, { roomId: string; senderId: string; messageIds: string[] }>();
+    for (const [roomId, chat] of chats) {
+      if (chat.user_a_id !== receiverId && chat.user_b_id !== receiverId) continue;
+      if (chatId && chat.id !== chatId) continue;
+      for (const m of messages) {
+        if (m.chat_id !== chat.id || !m.sender_id || m.sender_id === receiverId) continue;
+        if (m.read_at || m.delivered_at || (messageIds && !messageIds.includes(m.id))) continue;
+        m.delivered_at = new Date().toISOString();
+        const entry = done.get(roomId) ?? { roomId, senderId: m.sender_id, messageIds: [] };
+        entry.messageIds.push(m.id);
+        done.set(roomId, entry);
+      }
+    }
+    return [...done.values()];
   },
 
   recordDecision(roomId: string, userId: string, decision: 'agree' | 'skip') {

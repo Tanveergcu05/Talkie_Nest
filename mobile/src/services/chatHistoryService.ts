@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, SavedChatSession } from '../types';
+import { laterStatus } from '../utils/messageStatus';
 
 /** Older versions kept every chat, with its photos, in this one value. */
 const OLD_KEY = '@talkienest_chat_history';
@@ -164,10 +165,7 @@ export function mergeChatMessages(
     map.set(m.id, {
       ...prev,
       ...m,
-      status:
-        m.status === 'seen' || prev.status === 'seen'
-          ? 'seen'
-          : (m.status || prev.status),
+      status: laterStatus(prev.status, m.status),
     });
   }
   return dropSentDrafts(Array.from(map.values())).sort((a, b) => {

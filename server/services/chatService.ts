@@ -23,6 +23,13 @@ export interface MessageReplySnippet {
   senderId?: string | null;
 }
 
+export type MessageStatus = 'sent' | 'delivered' | 'seen';
+
+export function messageStatus(m: { delivered_at: unknown; read_at: unknown }): MessageStatus {
+  if (m.read_at) return 'seen';
+  return m.delivered_at ? 'delivered' : 'sent';
+}
+
 export interface MessagePayload {
   id: string;
   sender: 'user' | 'matched' | 'system';
@@ -31,8 +38,8 @@ export interface MessagePayload {
   type?: 'text' | 'image' | 'video' | 'audio' | 'view-once';
   mediaType?: 'image' | 'video' | 'audio';
   replyTo?: MessageReplySnippet;
-  /** Own messages: sent | seen (read receipts). */
-  status?: 'sent' | 'seen';
+  /** Own messages: stored here, on the other person's phone, or read. */
+  status?: MessageStatus;
   createdAt?: string;
   /** Own messages: the id the phone gave it before it was sent. */
   clientTempId?: string;
@@ -155,6 +162,7 @@ export async function getMessagesForChat(
     is_deleted: boolean;
     deleted_for: string | null;
     read_at: string | null;
+    delivered_at: string | null;
     created_at: string;
     reply_to: { id: string; text: string; senderId: string | null } | null;
     client_temp_id: string | null;
@@ -179,7 +187,7 @@ export async function getMessagesForChat(
         type: messageTypeFromRow(m.content_type, m.is_view_once),
         mediaType: mediaTypeFromRow(m.content_type),
         viewOnceState: m.is_view_once && m.deleted_for ? 'viewed' as const : undefined,
-        status: isSelf ? (m.read_at ? 'seen' as const : 'sent' as const) : undefined,
+        status: isSelf ? messageStatus(m) : undefined,
         clientTempId: isSelf ? m.client_temp_id ?? undefined : undefined,
         createdAt: m.created_at,
         replyTo: m.reply_to
@@ -217,6 +225,46 @@ export async function markMessagesSeenByReader(
     [ids, readerId, chatId],
   );
   return result.rows.map((r) => r.id);
+}
+
+/** The phone of `receiverId` got these messages. Returns the ones that were still "sent". */
+export async function markMessagesDelivered(
+  chatId: string,
+  receiverId: string,
+  messageIds: string[],
+): Promise<string[]> {
+  const ids = [...new Set(messageIds.filter(isUuid))].slice(0, 200);
+  if (!ids.length) return [];
+  if (useMemoryStore) return memoryStore.markMessagesDelivered(receiverId, chatId, ids).flatMap((d) => d.messageIds);
+  const result = await query<{ id: string }>(
+    `UPDATE messages SET delivered_at = NOW()
+     WHERE id = ANY($1::uuid[]) AND chat_id = $3 AND sender_id IS NOT NULL AND sender_id <> $2
+       AND delivered_at IS NULL AND read_at IS NULL
+     RETURNING id`,
+    [ids, receiverId, chatId],
+  );
+  return result.rows.map((r) => r.id);
+}
+
+/** The app of `receiverId` is back: everything that waited for it is delivered now. */
+export async function markWaitingMessagesDelivered(
+  receiverId: string,
+): Promise<{ roomId: string; senderId: string; messageIds: string[] }[]> {
+  if (useMemoryStore) return memoryStore.markMessagesDelivered(receiverId);
+  const result = await query<{ roomId: string; senderId: string; messageIds: string[] }>(
+    `WITH done AS (
+       UPDATE messages m SET delivered_at = NOW()
+       FROM chats c
+       WHERE c.id = m.chat_id AND $1 IN (c.user_a_id, c.user_b_id)
+         AND m.sender_id IS NOT NULL AND m.sender_id <> $1
+         AND m.delivered_at IS NULL AND m.read_at IS NULL
+       RETURNING m.id, m.sender_id, c.room_id
+     )
+     SELECT room_id AS "roomId", sender_id AS "senderId", array_agg(id::text) AS "messageIds"
+     FROM done GROUP BY room_id, sender_id`,
+    [receiverId],
+  );
+  return result.rows;
 }
 
 /** Agree to keep a chat, or skip it. One UPDATE, so two people agreeing at once always lock it. */

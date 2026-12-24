@@ -41,6 +41,7 @@ describe.skipIf(!servicesAvailable)('sending again after a lost answer', () => {
     const { roomId, chatId } = await createChat(a.id, b.id);
     const [sa, sb] = [await connect(a), await connect(b)];
     await joinRoom(sb, roomId);
+    await settle();
     // The room was never joined by the sender: their chat is closed.
     const message = { roomId, text: 'salam', clientTempId: 'local-1' };
     sa.emit('send_message', message);

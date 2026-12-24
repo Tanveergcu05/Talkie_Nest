@@ -68,7 +68,7 @@ export interface ChatMessage {
   /** Quoted message this one replies to. */
   replyTo?: { id: string; text: string; sender: 'user' | 'matched' };
   /** Delivery state for own messages (pending/retry + read receipts). */
-  status?: 'pending' | 'sent' | 'seen' | 'failed';
+  status?: 'pending' | 'sent' | 'delivered' | 'seen' | 'failed';
   /** Local id used to match server message_ack before server id arrives. */
   clientTempId?: string;
   /** Server ISO time — used to sort after merge. */

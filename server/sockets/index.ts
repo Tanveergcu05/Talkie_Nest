@@ -309,6 +309,9 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await broadcastPresence(io);
         const kept = await chatService.getRecentKeptChats(userId);
         if (kept.length > 0) socket.emit('kept_chats', kept);
+        for (const { roomId, senderId, messageIds } of await chatService.markWaitingMessagesDelivered(userId)) {
+          io.to(matchService.userRoom(senderId)).emit('messages_delivered', { roomId, messageIds });
+        }
       } catch (err) {
         logSocketError(socket, err, 'connection_setup');
       }
@@ -502,6 +505,20 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       // Joining a room already checked that this user belongs to the chat.
       if (typeof roomId !== 'string' || !socket.rooms.has(roomId)) return;
       socket.to(roomId).emit('typing', { roomId, active: !!active });
+    }));
+
+    socket.on('messages_delivered', safeSocketHandler(socket, 'messages_delivered', async ({ roomId, messageIds }: {
+      roomId: string;
+      messageIds: string[];
+    }) => {
+      if (typeof roomId !== 'string' || !Array.isArray(messageIds) || messageIds.length === 0) return;
+      const chat = await chatService.getChatByRoom(roomId);
+      if (!chat || !chatService.isChatParticipant(chat, userId)) return;
+      const updated = await chatService.markMessagesDelivered(chat.id, userId, messageIds);
+      const peerId = chatService.peerIdFromChat(chat, userId);
+      if (updated.length && peerId) {
+        io.to(matchService.userRoom(peerId)).emit('messages_delivered', { messageIds: updated, roomId });
+      }
     }));
 
     socket.on('messages_seen', safeSocketHandler(socket, 'messages_seen', async ({ roomId, messageIds }: {
