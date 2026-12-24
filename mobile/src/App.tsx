@@ -16,7 +16,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { MessageCircle } from 'lucide-react-native';
 import { AppScreen, UserProfile, MatchedFriend, SavedChatSession, ExploreIntent } from './types';
 import ForgotPasswordScreen from './components/ForgotPasswordScreen';
-import { getInviteInfo, sendInviteCode } from './services/invitesApi';
+import { getInviteInfo, sendInviteCode, type InviteInfo } from './services/invitesApi';
 import { strings } from './i18n/strings';
 import { forgetInviteCode, watchInviteCode } from './services/inviteLinkService';
 import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
@@ -290,8 +290,9 @@ function TalkieNestAppInner() {
   useEffect(() => {
     if (!linkedInvite || !enteredAs) return;
     let left = false;
-    getInviteInfo().then((info) => {
+    const offer = (info: InviteInfo) => {
       if (left) return;
+      left = true;
       dropLinkedInvite();
       if (!info.canUseCode || info.code === linkedInvite) return;
       showAppDialog(strings.invite.useTitle, strings.invite.useMessage(linkedInvite), [
@@ -309,8 +310,12 @@ function TalkieNestAppInner() {
           },
         },
       ]);
-    }).catch(() => {});
-    return () => { left = true; };
+    };
+    const ask = () => { getInviteInfo().then(offer).catch(() => {}); };
+    ask();
+    // With a slow start the first try has no server yet.
+    onSocket('connect', ask);
+    return () => { left = true; offSocket('connect', ask); };
   }, [linkedInvite, enteredAs, dropLinkedInvite]);
 
   // Restore session from saved JWT on app launch — keep branded boot until done
