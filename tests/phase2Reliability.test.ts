@@ -304,6 +304,15 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       await waitFor(() => saw(next.sa, 'inbox_message').length > 0, 'the kept chat on the same connection');
     });
 
+    it('reaches a phone that has just reconnected and does not count as connected yet', async () => {
+      const { a, roomId, sb } = await openChat();
+      const phone = await connect(a);
+      await settle();
+      await getRedis().del(KEYS.connections(a.id));
+      sb.emit('send_message', { roomId, text: 'hello' });
+      await waitFor(() => saw(phone, 'inbox_message').length > 0, 'the message');
+    });
+
     it('gives a phone that was offline the chat that was kept meanwhile', async () => {
       const { a, b, roomId, sa, sb } = await openChat();
       sa.emit('decision', { roomId, decision: 'agree' });

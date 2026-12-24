@@ -124,24 +124,21 @@ async function notifyPeerInbox(
   const preview = inboxPreview(text, type, mediaType);
   const fromName = sender?.display_name || 'Someone';
 
-  const peerConnected = await matchService.isUserConnected(peerId);
-
-  if (peerConnected) {
-    io.to(matchService.userRoom(peerId)).emit('inbox_message', {
-      roomId,
-      chatId: chat.id,
-      isLocked: chat.is_locked,
-      fromUserId: senderId,
-      fromName,
-      fromGender: sender?.gender || undefined,
-      fromAge: sender?.age || undefined,
-      preview,
-      message: { ...message, sender: 'matched', roomId },
-    });
-  }
+  // Always sent: a phone that has just reconnected is in this room before it counts as connected.
+  io.to(matchService.userRoom(peerId)).emit('inbox_message', {
+    roomId,
+    chatId: chat.id,
+    isLocked: chat.is_locked,
+    fromUserId: senderId,
+    fromName,
+    fromGender: sender?.gender || undefined,
+    fromAge: sender?.age || undefined,
+    preview,
+    message: { ...message, sender: 'matched', roomId },
+  });
 
   // Offline peer → Expo push (online peers get local alert via inbox_message on device)
-  if (!peerConnected) {
+  if (!await matchService.isUserConnected(peerId)) {
     void pushService.sendPushToUser(peerId, {
       title: fromName,
       body: preview || 'New message',
