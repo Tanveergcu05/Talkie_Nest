@@ -32,8 +32,8 @@ export default function TestServerLink() {
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
-          <View style={[styles.card, { backgroundColor: colors.white }]}>
-            <Text style={[styles.title, { color: colors.textDark }]}>Test server address</Text>
+          <View style={[styles.card, { backgroundColor: colors.modalBg }]}>
+            <Text style={[styles.title, { color: colors.modalText }]}>Test server address</Text>
             <TextInput
               value={address}
               onChangeText={setAddress}
@@ -42,7 +42,7 @@ export default function TestServerLink() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
-              style={[styles.input, { color: colors.textDark, borderColor: colors.textLight }]}
+              style={[styles.input, { color: colors.modalText, backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
               onSubmitEditing={() => { void save(); }}
             />
             {!!note && <Text style={{ color: colors.textGray }}>{note}</Text>}

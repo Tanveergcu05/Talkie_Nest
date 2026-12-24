@@ -1,15 +1,29 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Text } from './ui/AppText';
 import { WifiOff } from 'lucide-react-native';
 import { useNetwork } from '../context/NetworkContext';
+import { isSocketConnected, offSocket, onSocket } from '../services/socketService';
 import { spacing, fontSizes } from '../theme';
 
 /**
  * WhatsApp-style thin bar — app stays usable; only signals waiting for network.
  */
 export default function OfflineBanner() {
-  const { isOnline, ready } = useNetwork();
+  const network = useNetwork();
+  const { ready } = network;
+  const [connected, setConnected] = useState(isSocketConnected);
+  useEffect(() => {
+    const update = () => setConnected(isSocketConnected());
+    onSocket('connect', update);
+    onSocket('disconnect', update);
+    return () => {
+      offSocket('connect', update);
+      offSocket('disconnect', update);
+    };
+  }, []);
+  // Android can call a Wi-Fi "no internet" while the app's own server answers fine.
+  const isOnline = network.isOnline || connected;
   const height = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
