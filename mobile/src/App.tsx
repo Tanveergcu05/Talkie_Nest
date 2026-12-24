@@ -24,6 +24,7 @@ import SearchingScreen from './components/SearchingScreen';
 import ChatScreen from './components/ChatScreen';
 import MatchCelebration from './components/ui/MatchCelebration';
 import { colors, spacing, radius, fontSizes } from './theme';
+import type { ChatTheme } from './theme/chatThemes';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { fetchIsOnline, NetworkProvider, subscribeNetwork } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
@@ -101,6 +102,7 @@ function TalkieNestAppInner() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const authInFlightRef = useRef(false);
   const [matchedFriend, setMatchedFriend] = useState<MatchedFriend | null>(null);
+  const [chatTheme, setChatTheme] = useState<ChatTheme | null>(null);
   const [chatInitialMessages, setChatInitialMessages] = useState<import('./types').ChatMessage[] | undefined>();
   const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
   const [chatSessionLocked, setChatSessionLocked] = useState(false);
@@ -970,7 +972,9 @@ function TalkieNestAppInner() {
   }, [inviteVisible, leaveChat, credentialsSave]);
 
   const isChatScreen = currentScreen === AppScreen.CHAT;
-  const statusLight = isDark || isChatScreen;
+  // The chat has its own theme, so it says what the strip behind the clock and battery looks like.
+  const chatTop = isChatScreen ? chatTheme : null;
+  const statusLight = chatTop ? chatTop.mode === 'dark' : isDark || isChatScreen;
 
   if (!bootReady) {
     return (
@@ -999,7 +1003,7 @@ function TalkieNestAppInner() {
     <>
       <StatusBar style={statusLight ? 'light' : 'dark'} />
       <SafeAreaView
-        style={{ flex: 1, backgroundColor: isChatScreen ? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
+        style={{ flex: 1, backgroundColor: isChatScreen ? chatTop?.header ?? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
         edges={isChatScreen ? ['top', 'left', 'right'] : undefined}
       >
         <OfflineBanner />
@@ -1068,6 +1072,7 @@ function TalkieNestAppInner() {
             onOpenInboxFriend={openInboxFriend}
             onDismissInboxBanner={() => setInboxBanner(null)}
             onExit={leaveChat}
+            onThemeShown={setChatTheme}
             onSkip={leaveChat}
             onOpenCoins={leaveChatToCoins}
           />

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -29,7 +29,7 @@ import {
 } from '../services/socketService';
 import { getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { colors } from '../theme';
-import { getChatThemeById } from '../theme/chatThemes';
+import { getChatThemeById, type ChatTheme } from '../theme/chatThemes';
 import { useAppTheme } from '../context/ThemeContext';
 import { useNetwork } from '../context/NetworkContext';
 import { useChatMedia } from '../hooks/useChatMedia';
@@ -77,6 +77,8 @@ interface Props {
   matchedFriend: MatchedFriend;
   onExit: (keepConnection?: boolean) => void;
   onSkip: () => void;
+  /** Tells the app which theme is drawn, so the status bar strip above the chat matches it. */
+  onThemeShown?: (theme: ChatTheme) => void;
   initialMessages?: ChatMessage[];
   savedSessionId?: string;
   /** True when the resumed session is already Safe-Zone locked. */
@@ -107,7 +109,7 @@ function resolveInitialSafeZone(
 const messageKey = (m: ChatMessage) => m.id;
 
 export default function ChatScreen({
-  userProfile, matchedFriend, onExit, onSkip,
+  userProfile, matchedFriend, onExit, onSkip, onThemeShown,
   initialMessages, savedSessionId, sessionIsLocked,
   otherUnreadCount = 0,
   onPressUnread,
@@ -158,6 +160,7 @@ export default function ChatScreen({
   const { mode: appThemeMode } = useAppTheme();
   const { isOnline } = useNetwork();
   const chatTheme = useMemo(() => getChatThemeById(appThemeMode), [appThemeMode]);
+  useLayoutEffect(() => { onThemeShown?.(chatTheme); }, [chatTheme, onThemeShown]);
   const inFlightSendIdsRef = useRef<Set<string>>(new Set());
   const giftSendingRef = useRef(false);
   const [selectionMode, setSelectionMode] = useState(false);
