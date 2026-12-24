@@ -165,9 +165,12 @@ export function markMessagesSeen(roomId: string, messageIds: string[]): void {
   emitSocket('messages_seen', { roomId, messageIds });
 }
 
-export function sendDecision(roomId: string, decision: 'agree' | 'skip'): void {
+/** 'leave' is a skip that never touches a chat both people kept. */
+export function sendDecision(roomId: string, decision: 'agree' | 'skip' | 'leave'): void {
   if (!roomId) return;
-  emitSocket('decision', { roomId, decision });
+  if (emitSocket('decision', { roomId, decision })) return;
+  // The other person waits for this answer, so send it as soon as the connection is back.
+  connectSocket().then(() => emitSocket('decision', { roomId, decision })).catch(() => {});
 }
 
 /** Ask for five more minutes. The server answers both people with 'chat_extended'. */

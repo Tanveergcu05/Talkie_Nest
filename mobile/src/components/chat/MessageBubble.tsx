@@ -27,6 +27,13 @@ function isViewOnceOpened(message: ChatMessage): boolean {
   return message.viewOnceState === 'viewed' || !!message.readAt || message.text === 'VIEW ONCE';
 }
 
+/** In this phone's own time zone. The server's text is in the time zone of the server. */
+function messageTime(message: ChatMessage): string {
+  const at = message.createdAt ? new Date(message.createdAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return message.timestamp;
+  return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 function MessageMeta({
   message, theme, onRetry,
 }: {
@@ -40,7 +47,7 @@ function MessageMeta({
   if (!isUser) {
     return (
       <View style={styles.metaRow}>
-        <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
+        <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>
       </View>
     );
   }
@@ -70,7 +77,7 @@ function MessageMeta({
 
   return (
     <View style={styles.metaRow}>
-      <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>
+      <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>
       {message.status === 'seen'
         ? <CheckCheck size={13} color={colors.primary} />
         : <Check size={13} color={theme.mutedText} />}
@@ -191,7 +198,7 @@ function MessageBubble({
                 <Text style={styles.viewOnceBadgeText}>1</Text>
               </View>
             </View>
-            {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>}
+            {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>}
           </View>
         </Pressable>
       );
@@ -214,7 +221,7 @@ function MessageBubble({
             {opened ? 'OPENED ✓' : isVideo ? 'VIEW ONCE VIDEO' : 'VIEW ONCE'}
           </Text>
         </View>
-        {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{message.timestamp}</Text>}
+        {!selectionMode && <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>}
       </TouchableOpacity>
     );
   }

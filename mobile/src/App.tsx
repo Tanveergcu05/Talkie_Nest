@@ -538,12 +538,15 @@ function TalkieNestAppInner() {
       setUserProfile(null);
       setMatchedFriend(null);
       setInviteVisible(false);
-      // Remove push token while the auth token is still valid
-      if (await getToken()) await unregisterPushNotifications().catch(() => {});
-      await shutdownIapService().catch(() => {});
+      // Show the next screen now: the network calls below left an empty screen for seconds.
+      setCurrentScreen(screen);
       disconnectSocket();
+      void shutdownIapService().catch(() => {});
+      const token = await getToken();
       await clearToken();
       await forgetUser().catch(() => {});
+      if (token) void unregisterPushNotifications(token).catch(() => {});
+      return;
     }
     setCurrentScreen(screen);
   }, []);

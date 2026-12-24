@@ -245,6 +245,32 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       await match.joinQueue(a.id);
       expect(await match.joinQueue(b.id)).toBeNull();
     });
+
+    it('tells a person who continues after the other one left', async () => {
+      const { roomId, sa } = await openChat();
+      await pool.query('DELETE FROM chats WHERE room_id = $1', [roomId]);
+      sa.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sa, 'room_unavailable').length > 0, 'the answer');
+    });
+
+    it('tells a phone that is not back in the room yet about a skip', async () => {
+      const { b, roomId, sa } = await openChat();
+      const reconnected = await connect(b);
+      sa.emit('decision', { roomId, decision: 'skip' });
+      await waitFor(() => saw(reconnected, 'session_wiped').length > 0, 'skip');
+    });
+
+    it('closing the screen ends an open chat, but never one that both kept', async () => {
+      const open = await openChat();
+      open.sa.emit('decision', { roomId: open.roomId, decision: 'leave' });
+      await waitFor(() => saw(open.sb, 'session_wiped').length > 0, 'leave');
+
+      const kept = await openChat();
+      await pool.query('UPDATE chats SET is_locked = TRUE WHERE room_id = $1', [kept.roomId]);
+      kept.sa.emit('decision', { roomId: kept.roomId, decision: 'leave' });
+      await settle();
+      expect(await chatRow(kept.roomId)).toMatchObject({ is_locked: true });
+    });
   });
 
   it('says whether the chat of a new message is already kept', async () => {
