@@ -275,6 +275,10 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       await waitFor(() => saw(next.sa, 'continue_waiting').length > 0, 'the answer');
       next.sb.emit('join_room', { roomId: next.roomId });
       await waitFor(() => saw(next.sb, 'peer_continue_request').length > 1, 'the question again');
+
+      // The app stays connected and in the room when only the chat screen is closed.
+      next.sb.emit('decision', { roomId: next.roomId, decision: 'agree' });
+      await waitFor(() => saw(next.sa, 'inbox_message').length > 0, 'the kept chat on the same connection');
     });
 
     it('gives a phone that was offline the chat that was kept meanwhile', async () => {

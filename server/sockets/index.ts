@@ -141,8 +141,6 @@ async function announceKept(
 ): Promise<void> {
   const peerId = chatService.peerIdFromChat(chat, userId);
   if (!peerId) return;
-  const inRoom = await io.in(roomId).fetchSockets();
-  if (inRoom.some((s) => s.rooms.has(matchService.userRoom(peerId)))) return;
   await notifyPeerInbox(io, { ...chat, is_locked: true }, userId, roomId, {
     id: `kept-${chat.id}`,
     type: 'system',
