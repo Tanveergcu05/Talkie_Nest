@@ -13,6 +13,8 @@ export type AppRuntimeSettings = {
   iosStoreUrl: string;
 };
 
+export class SettingsError extends Error {}
+
 const memoryOverrides = new Map<string, string>();
 
 function defaults(): AppRuntimeSettings {
@@ -41,18 +43,39 @@ async function getOverride(key: string): Promise<string | null> {
 }
 
 async function setOverride(key: string, value: string): Promise<void> {
-  memoryOverrides.set(key, value);
-  if (useMemoryStore) return;
-  try {
+  if (!useMemoryStore) {
     await query(
       `INSERT INTO app_settings (key, value, updated_at)
        VALUES ($1, $2, NOW())
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
       [key, value],
     );
-  } catch {
-    // table may not exist yet — memory override still applies this process
   }
+  memoryOverrides.set(key, value);
+}
+
+const VERSION_RE = /^\d{1,5}(\.\d{1,5}){0,3}$/;
+
+function isNewer(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 4; i += 1) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  }
+  return false;
+}
+
+/** A wrong value here can lock every user out of the app. Returns what is wrong, or null. */
+export function findSettingsProblem(s: AppRuntimeSettings): string | null {
+  if (s.minAppVersion && !VERSION_RE.test(s.minAppVersion)) return 'Minimum version must look like 1.0.1';
+  if (s.latestAppVersion && !VERSION_RE.test(s.latestAppVersion)) return 'Latest version must look like 1.0.1';
+  if (s.minAppVersion && s.latestAppVersion && isNewer(s.minAppVersion, s.latestAppVersion)) {
+    return 'Minimum version must not be newer than the latest version, or nobody can open the app';
+  }
+  for (const url of [s.androidStoreUrl, s.iosStoreUrl]) {
+    if (url && !/^https:\/\/\S+$/.test(url)) return 'Store links must start with https://';
+  }
+  if (s.forceUpdateMessage.length > 500) return 'The message must be 500 characters or shorter';
+  return null;
 }
 
 export async function getRuntimeSettings(): Promise<AppRuntimeSettings> {
@@ -82,11 +105,11 @@ export async function updateRuntimeSettings(
     'androidStoreUrl',
     'iosStoreUrl',
   ];
-  for (const key of allowed) {
-    if (patch[key] === undefined) continue;
-    const value = String(patch[key] ?? '').trim();
-    await setOverride(key, value);
-  }
+  const changes = allowed.filter((key) => patch[key] !== undefined)
+    .map((key) => [key, String(patch[key] ?? '').trim()] as const);
+  const problem = findSettingsProblem({ ...await getRuntimeSettings(), ...Object.fromEntries(changes) });
+  if (problem) throw new SettingsError(problem);
+  for (const [key, value] of changes) await setOverride(key, value);
   return getRuntimeSettings();
 }
 

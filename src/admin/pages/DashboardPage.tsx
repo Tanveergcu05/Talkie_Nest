@@ -1,66 +1,81 @@
 import React from 'react';
-import { Users, Wifi, MessageSquare, Flag, AlertTriangle, MessagesSquare, ShieldCheck } from 'lucide-react';
-import { StatCard } from '../components/AdminLayout';
-import type { AdminStats } from '../types';
+import { CheckCircle2, ChevronRight, Flag, ShieldAlert, ShieldCheck } from 'lucide-react';
+import BarChart from '../components/BarChart';
+import { Card } from '../components/ui';
+import { useAdmin } from '../context';
+import { formatNumber } from '../format';
+import type { AdminPage } from '../types';
 
-export default function DashboardPage({ stats }: { stats: AdminStats | null }) {
-  if (!stats) return <p className="text-gray-500">Loading stats...</p>;
+function Stat({ label, value, note, onClick }: { label: string; value: number; note?: string; onClick?: () => void }) {
+  const body = (
+    <>
+      <p className="text-sm text-soft">{label}</p>
+      <p className="mt-1 text-3xl font-bold font-display">{formatNumber(value)}</p>
+      {note && <p className="mt-1 text-xs text-soft">{note}</p>}
+    </>
+  );
+  const box = 'bg-panel border border-line/60 rounded-xl p-5 text-left flex flex-col';
+  return onClick
+    ? <button type="button" onClick={onClick} className={`${box} hover:border-soft/60`}>{body}</button>
+    : <div className={box}>{body}</div>;
+}
+
+export default function DashboardPage() {
+  const { stats, navigate } = useAdmin();
+  if (!stats) {
+    return <div role="status" aria-label="Loading" className="grid grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">{[1, 2, 3, 4].map((n) => <div key={n} className="h-28 rounded-xl bg-panel" />)}</div>;
+  }
+
+  const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
+  const otherReports = stats.openReports - stats.openChildSafetyReports;
+  const todo: { show: number; icon: React.ElementType; urgent?: boolean; text: string; page: AdminPage }[] = [
+    {
+      show: stats.openChildSafetyReports, icon: ShieldAlert, urgent: true, page: 'reports',
+      text: plural(stats.openChildSafetyReports, 'report about a child. Look at it first', 'reports about children. Look at them first'),
+    },
+    { show: otherReports, icon: Flag, page: 'reports', text: plural(otherReports, 'report to review', 'reports to review') },
+    {
+      show: stats.pendingVerifications, icon: ShieldCheck, page: 'verifications',
+      text: plural(stats.pendingVerifications, 'person waits for the verified badge', 'people wait for the verified badge'),
+    },
+  ];
+  const waiting = todo.filter((t) => t.show > 0);
+  const today = stats.daily.at(-1);
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-        <StatCard label="Total Users" value={stats.totalUsers} />
-        <StatCard label="Online Now" value={stats.onlineUsers} color="text-emerald-400" />
-        <StatCard label="Active Chats" value={stats.activeChats} color="text-blue-400" />
-        <StatCard label="Flagged Users" value={stats.flaggedUsers} color="text-red-400" />
-        <StatCard label="Total Reports" value={stats.totalReports} color="text-amber-400" />
-        <StatCard label="Pending Verifications" value={stats.pendingVerifications ?? 0} color="text-amber-300" />
-        <StatCard label="Total Messages" value={stats.totalMessages} />
+      <Card title="Waiting for you">
+        {waiting.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm text-soft"><CheckCircle2 size={18} className="text-emerald-400" /> Nothing. All reports and verifications are done.</p>
+        ) : (
+          <ul className="space-y-2">
+            {waiting.map(({ icon: Icon, text, page, urgent }) => (
+              <li key={text}>
+                <button
+                  type="button"
+                  onClick={() => navigate(page)}
+                  className={`w-full flex items-center gap-3 min-h-12 px-4 py-2 rounded-lg text-left text-sm font-medium ${
+                    urgent ? 'bg-red-500/15 text-red-200 hover:bg-red-500/25' : 'bg-raised hover:bg-line'
+                  }`}
+                >
+                  <Icon size={18} className="shrink-0" /><span className="flex-1">{text}</span><ChevronRight size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Stat label="Users" value={stats.totalUsers} note={`${today?.signups ?? 0} joined today`} onClick={() => navigate('users')} />
+        <Stat label="Online now" value={stats.onlineUsers} onClick={() => navigate('users', 'filter=online')} />
+        <Stat label="Banned" value={stats.flaggedUsers} onClick={() => navigate('users', 'filter=banned')} />
+        <Stat label="Chats" value={stats.activeChats} note={`${formatNumber(stats.totalMessages)} messages stored`} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-[#161922] border border-white/5 rounded-xl p-5">
-          <h3 className="font-semibold mb-4 flex items-center gap-2">
-            <Users size={18} className="text-[#ff6040]" /> Platform Overview
-          </h3>
-          <div className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-gray-500">Online rate</span>
-              <span>{stats.totalUsers ? Math.round((stats.onlineUsers / stats.totalUsers) * 100) : 0}%</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-500">Flag rate</span>
-              <span className="text-red-400">
-                {stats.totalUsers ? Math.round((stats.flaggedUsers / stats.totalUsers) * 100) : 0}%
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-500">Reports per user</span>
-              <span>{stats.totalUsers ? (stats.totalReports / stats.totalUsers).toFixed(2) : '0'}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-[#161922] border border-white/5 rounded-xl p-5">
-          <h3 className="font-semibold mb-4 flex items-center gap-2">
-            <AlertTriangle size={18} className="text-amber-400" /> Quick Actions
-          </h3>
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            {[
-              { icon: Flag, label: 'Review Reports', hint: `${stats.totalReports} total` },
-              { icon: ShieldCheck, label: 'Pending Verifications', hint: `${stats.pendingVerifications ?? 0} awaiting admin` },
-              { icon: Wifi, label: 'Monitor Online', hint: `${stats.onlineUsers} users` },
-              { icon: MessageSquare, label: 'Active Chats', hint: `${stats.activeChats} rooms` },
-              { icon: MessagesSquare, label: 'Messages', hint: `${stats.totalMessages} total` },
-            ].map(({ icon: Icon, label, hint }) => (
-              <div key={label} className="bg-[#0f1117] rounded-lg p-3 border border-white/5">
-                <Icon size={16} className="text-gray-500 mb-1" />
-                <p className="font-medium">{label}</p>
-                <p className="text-xs text-gray-600">{hint}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Card><BarChart label="New users" unit="new" data={stats.daily.map((d) => ({ day: d.day, value: d.signups }))} /></Card>
+        <Card><BarChart label="Coins bought" unit="coins" data={stats.daily.map((d) => ({ day: d.day, value: d.purchasedCoins }))} /></Card>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ export default function ChatScreen({ userProfile, matchedFriend, onExit, onSkip 
   const [secondsLeft, setSecondsLeft] = useState<number>(90);
   const [isSafeZone, setIsSafeZone] = useState<boolean>(false);
   const [isEncrypting, setIsEncrypting] = useState<boolean>(false);
-  const [inputText, setInputText] = useState<string>(prev => "");
+  const [inputText, setInputText] = useState<string>("");
   const [showViewOnceModal, setShowViewOnceModal] = useState<boolean>(false);
   const [viewOnceStatus, setViewOnceStatus] = useState<"unread" | "opened">("unread");
   const [modalTimer, setModalTimer] = useState<number>(5);

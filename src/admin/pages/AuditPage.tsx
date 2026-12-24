@@ -1,55 +1,59 @@
-import React from 'react';
-import { Badge, TableWrap, EmptyState } from '../components/AdminLayout';
+import React, { useState } from 'react';
+import { adminApi } from '../api';
+import { Badge, DataTable, inputClass, Loader, Panel, type BadgeColor } from '../components/ui';
+import { useLoad } from '../context';
+import { formatDate } from '../format';
 import type { AdminAuditEntry } from '../types';
 
-const ACTION_COLORS: Record<string, 'green' | 'red' | 'yellow' | 'blue' | 'gray'> = {
-  ban: 'red',
-  unban: 'green',
-  verify: 'blue',
-  unverify: 'yellow',
-  adjust_coins: 'yellow',
-  dismiss_report: 'gray',
+const ACTIONS: Record<string, [string, BadgeColor]> = {
+  ban: ['Banned', 'red'],
+  unban: ['Ban ended', 'green'],
+  verify: ['Badge given', 'blue'],
+  unverify: ['Badge taken away', 'yellow'],
+  reject_verification: ['Verification rejected', 'yellow'],
+  view_verification_docs: ['Looked at ID documents', 'gray'],
+  adjust_coins: ['Coins changed', 'yellow'],
+  remove_photo: ['Photo removed', 'red'],
+  dismiss_report: ['Report dismissed', 'gray'],
+  reopen_report: ['Report opened again', 'yellow'],
+  view_report_evidence: ['Looked at reported messages', 'gray'],
+  view_chat: ['Read a private chat', 'gray'],
+  update_app_config: ['Settings changed', 'yellow'],
 };
+const nameOf = (e: AdminAuditEntry) => ACTIONS[e.action]?.[0] ?? e.action;
 
-export default function AuditPage({ entries }: { entries: AdminAuditEntry[] }) {
-  const formatDate = (d: string) => new Date(d).toLocaleString();
-
+export default function AuditPage() {
+  const entries = useLoad('audit', adminApi.getAuditLog);
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase();
+  const matches = (e: AdminAuditEntry) => [nameOf(e), e.targetLabel, e.targetId, e.details]
+    .some((v) => v?.toLowerCase().includes(q));
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-500">
-        Recent admin actions ({entries.length})
-      </p>
-
-      <TableWrap>
-        {entries.length === 0 ? (
-          <EmptyState message="No admin actions recorded yet. Actions appear after ban, unban, coin adjustments, etc." />
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-white/5 text-gray-500 text-left">
-                <th className="px-4 py-3 font-medium">Action</th>
-                <th className="px-4 py-3 font-medium">Target</th>
-                <th className="px-4 py-3 font-medium">Details</th>
-                <th className="px-4 py-3 font-medium">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e) => (
-                <tr key={e.id} className="border-b border-white/5 hover:bg-white/[0.02]">
-                  <td className="px-4 py-3">
-                    <Badge variant={ACTION_COLORS[e.action] || 'gray'}>{e.action}</Badge>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {e.targetLabel || e.targetId.slice(0, 12)}
-                  </td>
-                  <td className="px-4 py-3 text-gray-400 max-w-xs truncate">{e.details || '—'}</td>
-                  <td className="px-4 py-3 text-gray-500 text-xs">{formatDate(e.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </TableWrap>
+      <input
+        type="search"
+        aria-label="Search the audit log"
+        placeholder="Search by Talkie ID, action or detail"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className={inputClass}
+      />
+      <Panel>
+        <Loader of={entries}>
+          {(all) => (
+            <DataTable
+              rows={all.filter(matches)}
+              empty={all.length ? 'Nothing found in the last 500 actions' : 'Nothing done yet'}
+              columns={[
+                { header: 'Action', cell: (e) => <Badge color={ACTIONS[e.action]?.[1] ?? 'gray'}>{nameOf(e)}</Badge> },
+                { header: 'About', cell: (e) => <span className="font-mono text-xs">{e.targetLabel ?? e.targetId.slice(0, 8)}</span> },
+                { header: 'Details', cell: (e) => e.details && <span className="text-soft break-words text-right md:text-left">{e.details}</span> },
+                { header: 'When', cell: (e) => <span className="text-soft whitespace-nowrap">{formatDate(e.createdAt)}</span> },
+              ]}
+            />
+          )}
+        </Loader>
+      </Panel>
     </div>
   );
 }

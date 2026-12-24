@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
-import { ACCOUNT_RESTRICTED_MESSAGE, checkSession } from '../services/accountService.js';
+import { checkSession, getRestrictionMessage } from '../services/accountService.js';
 
 export interface AuthUser {
   id: string;
@@ -58,7 +58,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     return;
   }
   if (session === 'restricted') {
-    res.status(403).json({ error: ACCOUNT_RESTRICTED_MESSAGE, restricted: true });
+    res.status(403).json({ error: await getRestrictionMessage(user.id), restricted: true });
     return;
   }
   req.user = user;

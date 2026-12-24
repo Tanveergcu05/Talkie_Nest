@@ -87,9 +87,9 @@ describe('adminService', () => {
     expect(msgs!.messages.some((m) => m.body === 'hello admin')).toBe(true);
   });
 
-  it('banUserForReports applies timed restriction', async () => {
+  it('banUser with hours applies a timed restriction', async () => {
     const user = registerUser('ReportBanTarget');
-    const ok = await adminService.banUserForReports(user.id);
+    const ok = await adminService.banUser(user.id, 24);
     expect(ok).toBe(true);
     expect(memoryStore.isFlagged(user.id)).toBe(true);
     expect(memoryStore.getFlaggedUntil(user.id)).toBeTruthy();

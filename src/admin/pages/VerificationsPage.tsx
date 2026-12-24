@@ -1,289 +1,113 @@
 import React, { useState } from 'react';
-import { CheckCircle, XCircle, Eye, Ban } from 'lucide-react';
 import { adminApi } from '../api';
-import { Badge, TableWrap, EmptyState, ConfirmDialog } from '../components/AdminLayout';
+import { Badge, Button, ConfirmDialog, DataTable, Dialog, Loader, Panel, Tabs, UserLink } from '../components/ui';
+import { useAction, useLoad } from '../context';
 import type { AdminUser } from '../types';
 
-interface VerificationsPageProps {
-  adminKey: string;
-  users: AdminUser[];
-  onRefresh: () => void;
+const isWaiting = (u: AdminUser) => !u.isVerified && u.verificationStatus !== 'approved' && u.verificationStatus !== 'rejected';
+
+function StatusBadge({ user }: { user: AdminUser }) {
+  if (user.isVerified) return <Badge color="green">Approved</Badge>;
+  return isWaiting(user) ? <Badge color="yellow">Waiting</Badge> : <Badge color="red">Rejected</Badge>;
 }
 
-type ConfirmAction = 'verify' | 'unverify' | 'reject';
+function DocsPanel({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const docs = useLoad(user.id, () => adminApi.getVerificationDocs(user.id));
+  const { busy, run } = useAction();
+  const [rejecting, setRejecting] = useState(false);
+  const finish = (change: () => Promise<unknown>, done: string) => {
+    void run(change, done).then((ok) => { if (ok) onClose(); });
+  };
+  const pictures = docs.data && [
+    { label: 'Selfie', src: docs.data.selfieDataUrl },
+    { label: 'ID card, front', src: docs.data.idCardDataUrl },
+    { label: 'ID card, back', src: docs.data.idCardBackDataUrl },
+  ].filter((p) => p.src);
 
-function statusBadge(user: AdminUser) {
-  if (user.isVerified || user.verificationStatus === 'approved') {
-    return <Badge variant="green">Approved</Badge>;
-  }
-  if (user.verificationStatus === 'rejected') {
-    return <Badge variant="red">Rejected</Badge>;
-  }
-  return <Badge variant="yellow">Pending</Badge>;
+  return (
+    <Dialog
+      side
+      title="Check documents"
+      onClose={onClose}
+      footer={(
+        <>
+          <Button disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
+          <Button variant="primary" disabled={busy || !pictures?.length} onClick={() => finish(() => adminApi.verifyUser(user.id), `${user.displayName} is verified`)}>
+            Give verified badge
+          </Button>
+        </>
+      )}
+    >
+      <div className="space-y-5">
+        <UserLink id={user.id} name={user.displayName} displayId={user.userId} />
+        <p className="text-sm text-soft">
+          Profile says {user.gender ?? 'no gender'}, {user.age ?? '?'} years. Check that the face on the selfie and the card is the
+          same person, and that the age fits. The pictures are deleted after your decision.
+        </p>
+        <Loader of={docs}>
+          {(d) => (
+            <div className="space-y-5">
+              <p className="text-sm"><span className="text-soft">Phone number:</span> {d.phone ?? 'Not given'}</p>
+              {pictures?.length === 0 && <p className="text-sm text-soft">No pictures were sent.</p>}
+              {pictures?.map((p) => (
+                <figure key={p.label}>
+                  <figcaption className="text-sm text-soft mb-2">{p.label}</figcaption>
+                  <img src={p.src!} alt={p.label} className="max-h-96 rounded-lg border border-line" />
+                </figure>
+              ))}
+            </div>
+          )}
+        </Loader>
+      </div>
+      {rejecting && (
+        <ConfirmDialog
+          title="Reject this request?"
+          message="The user is told that it was not approved and can send documents again."
+          confirmLabel="Reject"
+          danger
+          busy={busy}
+          onClose={() => setRejecting(false)}
+          onConfirm={() => finish(() => adminApi.rejectVerification(user.id), 'Request rejected')}
+        />
+      )}
+    </Dialog>
+  );
 }
 
-export default function VerificationsPage({ adminKey, users, onRefresh }: VerificationsPageProps) {
-  const [confirm, setConfirm] = useState<{ action: ConfirmAction; user: AdminUser } | null>(null);
-  const [message, setMessage] = useState('');
-  const [docsUser, setDocsUser] = useState<AdminUser | null>(null);
-  const [docs, setDocs] = useState<{
-    phone: string | null;
-    idCardDataUrl: string | null;
-    idCardBackDataUrl: string | null;
-    selfieDataUrl: string | null;
-  } | null>(null);
-  const [docsLoading, setDocsLoading] = useState(false);
-
-  const runAction = async () => {
-    if (!confirm) return;
-    const { action, user } = confirm;
-    setConfirm(null);
-    try {
-      if (action === 'verify') await adminApi.verifyUser(adminKey, user.id);
-      else if (action === 'unverify') await adminApi.unverifyUser(adminKey, user.id);
-      else await adminApi.rejectVerification(adminKey, user.id);
-      const labels: Record<ConfirmAction, string> = {
-        verify: 'Approved',
-        unverify: 'Revoked',
-        reject: 'Rejected',
-      };
-      setMessage(`${labels[action]} ${user.displayName}`);
-      if (docsUser?.id === user.id) {
-        setDocsUser({
-          ...user,
-          isVerified: action === 'verify',
-          verificationStatus:
-            action === 'verify' ? 'approved' : action === 'reject' ? 'rejected' : null,
-        });
-      }
-      onRefresh();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Action failed');
-    }
-  };
-
-  const openDocs = async (user: AdminUser) => {
-    setDocsUser(user);
-    setDocs(null);
-    setDocsLoading(true);
-    try {
-      const result = await adminApi.getVerificationDocs(adminKey, user.id);
-      setDocs(result.docs);
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Could not load documents');
-      setDocsUser(null);
-    } finally {
-      setDocsLoading(false);
-    }
-  };
-
-  const confirmTitle = confirm?.action === 'verify'
-    ? 'Approve verification?'
-    : confirm?.action === 'reject'
-      ? 'Reject verification?'
-      : 'Revoke verification?';
-
-  const confirmMessage = confirm
-    ? `${confirm.action === 'verify' ? 'Approve' : confirm.action === 'reject' ? 'Reject' : 'Revoke'} ${confirm.user.displayName}? Verified badge is only controlled by admin.`
-    : '';
-
-  const activeDocsUser = docsUser
-    ? users.find((u) => u.id === docsUser.id) || docsUser
-    : null;
+export default function VerificationsPage() {
+  const [tab, setTab] = useState<'waiting' | 'done'>('waiting');
+  const [checking, setChecking] = useState<AdminUser | null>(null);
+  const users = useLoad('verifications', adminApi.getVerifications);
+  const waiting = users.data?.filter(isWaiting) ?? [];
 
   return (
     <div className="space-y-4">
-      {message && (
-        <div className="bg-emerald-500/10 text-emerald-400 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {message}
-          <button type="button" onClick={() => setMessage('')} className="text-emerald-600">×</button>
-        </div>
-      )}
-
-      <p className="text-sm text-gray-500">
-        Admin approval only — phone OTP does not grant the verified badge.
-        Submissions: {users.length}
-      </p>
-
-      <TableWrap>
-        {users.length === 0 ? (
-          <EmptyState message="No verification submissions yet" />
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-white/5 text-gray-500 text-left">
-                <th className="px-4 py-3 font-medium">User</th>
-                <th className="px-4 py-3 font-medium">Talkie ID</th>
-                <th className="px-4 py-3 font-medium">Phone</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-b border-white/5 hover:bg-white/[0.02]">
-                  <td className="px-4 py-3 font-medium">{u.displayName}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{u.userId}</td>
-                  <td className="px-4 py-3 text-gray-400">{u.verificationPhone || '—'}</td>
-                  <td className="px-4 py-3">{statusBadge(u)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => void openDocs(u)}
-                        className="p-1.5 rounded hover:bg-blue-500/10 text-blue-400"
-                        title="View documents"
-                      >
-                        <Eye size={16} />
-                      </button>
-                      {!u.isVerified && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirm({ action: 'verify', user: u })}
-                          className="p-1.5 rounded hover:bg-emerald-500/10 text-emerald-400"
-                          title="Approve"
-                        >
-                          <CheckCircle size={16} />
-                        </button>
-                      )}
-                      {!u.isVerified && u.verificationStatus !== 'rejected' && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirm({ action: 'reject', user: u })}
-                          className="p-1.5 rounded hover:bg-orange-500/10 text-orange-400"
-                          title="Reject"
-                        >
-                          <Ban size={16} />
-                        </button>
-                      )}
-                      {u.isVerified && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirm({ action: 'unverify', user: u })}
-                          className="p-1.5 rounded hover:bg-red-500/10 text-red-400"
-                          title="Revoke"
-                        >
-                          <XCircle size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </TableWrap>
-
-      <ConfirmDialog
-        open={!!confirm}
-        title={confirmTitle}
-        message={confirmMessage}
-        onConfirm={() => void runAction()}
-        onCancel={() => setConfirm(null)}
-        danger={confirm?.action === 'unverify' || confirm?.action === 'reject'}
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[{ id: 'waiting', label: 'Waiting', count: waiting.length }, { id: 'done', label: 'Decided' }]}
       />
-
-      {activeDocsUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="bg-gray-900 border border-white/10 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex justify-between items-center gap-3">
-              <div>
-                <h3 className="text-lg font-semibold text-white">
-                  Verification docs — {activeDocsUser.displayName}
-                </h3>
-                <div className="mt-1">{statusBadge(activeDocsUser)}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => { setDocsUser(null); setDocs(null); }}
-                className="text-gray-400 hover:text-white text-xl"
-              >
-                ×
-              </button>
-            </div>
-            {docsLoading && <p className="text-gray-400 text-sm">Loading documents…</p>}
-            {docs && (
-              <div className="space-y-4">
-                <p className="text-sm text-gray-400">
-                  Phone: <span className="text-white">{docs.phone || '—'}</span>
-                  <span className="text-xs text-gray-600 ml-2">(OTP ≠ verified badge)</span>
-                </p>
-                {docs.idCardDataUrl && (
-                  <div>
-                    <p className="text-xs text-gray-500 mb-2">ID Card (front)</p>
-                    <img
-                      src={docs.idCardDataUrl}
-                      alt="ID card front"
-                      className="max-h-64 rounded-lg border border-white/10"
-                    />
-                  </div>
-                )}
-                {docs.idCardBackDataUrl && (
-                  <div>
-                    <p className="text-xs text-gray-500 mb-2">ID Card (back)</p>
-                    <img
-                      src={docs.idCardBackDataUrl}
-                      alt="ID card back"
-                      className="max-h-64 rounded-lg border border-white/10"
-                    />
-                  </div>
-                )}
-                {docs.selfieDataUrl && (
-                  <div>
-                    <p className="text-xs text-gray-500 mb-2">Selfie</p>
-                    <img
-                      src={docs.selfieDataUrl}
-                      alt="Selfie"
-                      className="max-h-64 rounded-lg border border-white/10"
-                    />
-                  </div>
-                )}
-                {!docs.idCardDataUrl && !docs.idCardBackDataUrl && !docs.selfieDataUrl && (
-                  <p className="text-gray-500 text-sm">No images submitted.</p>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
-              {!activeDocsUser.isVerified && (
-                <button
-                  type="button"
-                  onClick={() => setConfirm({ action: 'verify', user: activeDocsUser })}
-                  className="px-3 py-2 rounded-lg text-sm bg-emerald-500/20 text-emerald-300 font-medium"
-                >
-                  Approve
-                </button>
-              )}
-              {!activeDocsUser.isVerified && activeDocsUser.verificationStatus !== 'rejected' && (
-                <button
-                  type="button"
-                  onClick={() => setConfirm({ action: 'reject', user: activeDocsUser })}
-                  className="px-3 py-2 rounded-lg text-sm bg-orange-500/20 text-orange-300 font-medium"
-                >
-                  Reject
-                </button>
-              )}
-              {activeDocsUser.isVerified && (
-                <button
-                  type="button"
-                  onClick={() => setConfirm({ action: 'unverify', user: activeDocsUser })}
-                  className="px-3 py-2 rounded-lg text-sm bg-red-500/20 text-red-300 font-medium"
-                >
-                  Unverify / revoke
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => { setDocsUser(null); setDocs(null); }}
-                className="px-3 py-2 rounded-lg text-sm bg-white/5 ml-auto"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Panel>
+        <Loader of={users}>
+          {(all) => (
+            <DataTable
+              rows={tab === 'waiting' ? waiting : all.filter((u) => !isWaiting(u))}
+              empty={tab === 'waiting' ? 'Nobody is waiting. All done.' : 'Nothing decided yet'}
+              columns={[
+                { header: 'User', cell: (u) => <UserLink id={u.id} name={u.displayName} displayId={u.userId} /> },
+                { header: 'Phone number', cell: (u) => <span className="text-soft">{u.verificationPhone ?? 'Not given'}</span> },
+                { header: 'Status', cell: (u) => <StatusBadge user={u} /> },
+                ...(tab === 'waiting' ? [{
+                  header: '',
+                  cell: (u: AdminUser) => <Button variant="primary" onClick={() => setChecking(u)} className="w-full md:w-auto">Check</Button>,
+                  className: 'md:text-right',
+                }] : []),
+              ]}
+            />
+          )}
+        </Loader>
+      </Panel>
+      {checking && <DocsPanel user={checking} onClose={() => setChecking(null)} />}
     </div>
   );
 }

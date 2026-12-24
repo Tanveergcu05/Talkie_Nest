@@ -1,11 +1,21 @@
+export interface AdminDailyStats {
+  day: string;
+  signups: number;
+  purchasedCoins: number;
+}
+
 export interface AdminStats {
   totalUsers: number;
   onlineUsers: number;
   activeChats: number;
   flaggedUsers: number;
+  openReports: number;
+  openChildSafetyReports: number;
   totalReports: number;
   totalMessages: number;
   pendingVerifications: number;
+  /** Oldest first, today last. */
+  daily: AdminDailyStats[];
 }
 
 export interface AdminAppSettings {
@@ -20,14 +30,10 @@ export interface AdminAppConfig {
   minVersion: string;
   latestVersion: string;
   forceUpdateEnabled: boolean;
-  androidStoreUrl: string;
-  iosStoreUrl: string;
-  message: string;
   otpProvider: string;
   firebaseReady: boolean;
   settings: AdminAppSettings;
   coinProducts: { productId: string; coins: number; fallbackPrice: string }[];
-  envDefaults: AdminAppSettings;
 }
 
 export interface AdminUser {
@@ -36,42 +42,46 @@ export interface AdminUser {
   displayName: string;
   gender: string | null;
   age: number | null;
-  /** Live wallet balance (for adjustments). */
+  /** Live wallet balance. */
   coinsBalance: number;
-  /** Purchased (IAP) coins total — primary admin coin amount. */
+  /** Coins bought in the Play Store or App Store. */
   purchasedCoinsTotal: number;
   isFlagged: boolean;
+  /** End of a timed ban. Null: no ban, or a ban without an end. */
+  flaggedUntil?: string | null;
   isVerified: boolean;
   verificationStatus?: string | null;
+  verificationPhone?: string | null;
+  avatarUri?: string | null;
+  openReports: number;
   online: boolean;
   createdAt: string | null;
-  hasPurchasedCoins?: boolean;
-  verificationPhone?: string | null;
-}
-
-export interface AdminRewardClaimSummary {
-  dailyRewardClaims: number;
-  welcomeBonusClaims: number;
 }
 
 export interface AdminUserCoinOverview {
   coinsBalance: number;
   purchasedCoinsTotal: number;
-  hasPurchasedCoins: boolean;
   purchases: AdminTransaction[];
-  rewardClaims: AdminRewardClaimSummary;
+  history: AdminTransaction[];
+  rewardClaims: { dailyRewardClaims: number; welcomeBonusClaims: number };
 }
 
 export interface AdminReport {
   id: string;
-  /** Null when the server filed the report itself, or the reporter is gone. */
+  /** Null when the server filed the report itself, or the account is gone. */
   reporterId: string | null;
   reporterDisplayId: string | null;
+  reporterName: string | null;
   reportedUserId: string | null;
   reportedDisplayId: string | null;
-  chatId?: string | null;
+  reportedName: string | null;
+  reportedBanned: boolean;
+  chatId: string | null;
   reason: string | null;
   createdAt: string;
+  /** Null while the report is open. */
+  resolution: 'dismissed' | 'banned' | null;
+  resolvedAt: string | null;
 }
 
 export interface AdminReportEvidence {
@@ -83,7 +93,6 @@ export interface AdminReportEvidence {
 
 export interface AdminUserChat {
   id: string;
-  roomId: string;
   mode: string;
   isLocked: boolean;
   peerId: string | null;
@@ -91,7 +100,6 @@ export interface AdminUserChat {
   peerDisplayName: string | null;
   messageCount: number;
   lastMessageAt: string | null;
-  createdAt: string | null;
 }
 
 export interface AdminChatMessage {
@@ -108,6 +116,7 @@ export interface AdminTransaction {
   id: string;
   userId: string;
   displayId: string | null;
+  displayName?: string | null;
   amount: number;
   type: string;
   description: string;
@@ -123,11 +132,18 @@ export interface AdminAuditEntry {
   createdAt: string;
 }
 
+export interface AdminVerificationDocs {
+  phone: string | null;
+  idCardDataUrl: string | null;
+  idCardBackDataUrl: string | null;
+  selfieDataUrl: string | null;
+}
+
 export type AdminPage =
   | 'dashboard'
   | 'users'
   | 'reports'
-  | 'transactions'
   | 'verifications'
+  | 'purchases'
   | 'settings'
   | 'audit';

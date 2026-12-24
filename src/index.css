@@ -5,6 +5,15 @@
   --font-sans: 'Inter', sans-serif;
   --font-display: 'Space Grotesk', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+
+  /* Admin panel: the dark colors of the phone app (mobile/src/theme.ts). */
+  --color-ink: #0b0f17;
+  --color-panel: #111722;
+  --color-raised: #1a2333;
+  --color-line: #26344d;
+  --color-soft: #9ca3af;
+  --color-brand: #ff4c62;
+  --color-chart: #3987e5;
 }
 
 @layer base {

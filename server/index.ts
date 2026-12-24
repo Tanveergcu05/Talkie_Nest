@@ -151,6 +151,18 @@ export async function createAppServer() {
 
   app.use('/api/chat', chatRoutes);
 
+  // ID cards and private chats: never in a cache, a search engine or somebody else's frame.
+  app.use(['/admin', '/api/admin'], (_req, res, next) => {
+    res.set({
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Referrer-Policy': 'no-referrer',
+    });
+    next();
+  });
   app.use('/api/admin', adminRoutes);
 
   app.use('/api', (_req, res, next) => {

@@ -1,123 +1,89 @@
+import type {
+  AdminAppConfig, AdminAppSettings, AdminAuditEntry, AdminChatMessage, AdminReport, AdminReportEvidence,
+  AdminStats, AdminTransaction, AdminUser, AdminUserChat, AdminUserCoinOverview, AdminVerificationDocs,
+} from './types';
+
 const STORAGE_KEY = 'talkienest_admin_key';
 
-export function getStoredAdminKey(): string | null {
-  return sessionStorage.getItem(STORAGE_KEY);
-}
+/** Only for this browser tab: closing it signs out. */
+export const getStoredAdminKey = (): string | null => sessionStorage.getItem(STORAGE_KEY);
+export const setStoredAdminKey = (key: string): void => sessionStorage.setItem(STORAGE_KEY, key);
+export const clearStoredAdminKey = (): void => sessionStorage.removeItem(STORAGE_KEY);
 
-export function setStoredAdminKey(key: string): void {
-  sessionStorage.setItem(STORAGE_KEY, key);
-}
-
-export function clearStoredAdminKey(): void {
-  sessionStorage.removeItem(STORAGE_KEY);
-}
-
-async function adminFetch<T>(path: string, key: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/admin${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Admin-Key': key,
-      ...(init?.headers || {}),
-    },
-  });
-  if (res.status === 401) throw new Error('Invalid admin key');
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data as T;
-}
-
-export async function verifyAdminKey(key: string): Promise<boolean> {
-  try {
-    await adminFetch('/stats', key);
-    return true;
-  } catch {
-    return false;
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
   }
 }
 
+/** Set by AdminApp: the server no longer accepts the key. */
+let onSignedOut = () => {};
+export const whenSignedOut = (fn: () => void): void => { onSignedOut = fn; };
+
+async function request<T>(method: string, path: string, body?: unknown, key = getStoredAdminKey()): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/admin${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key ?? '' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'No connection to the server. Check that it is running.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data as T;
+  if (res.status === 401 && key === getStoredAdminKey()) onSignedOut();
+  throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
+}
+
+const get = <T>(path: string) => request<T>('GET', path);
+const post = (path: string, body?: unknown) => request<{ ok: boolean }>('POST', path, body);
+const timeZone = () => encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+/** Throws an ApiError that says why the key did not work. */
+export const checkAdminKey = (key: string) => request<unknown>('GET', '/stats', undefined, key);
+
 export const adminApi = {
-  getStats: (key: string) => adminFetch<import('./types').AdminStats>('/stats', key),
+  getStats: () => get<AdminStats>(`/stats?tz=${timeZone()}`),
 
-  getUsers: (key: string, params?: Record<string, string>) => {
-    const qs = params ? `?${new URLSearchParams(params)}` : '';
-    return adminFetch<{ users: import('./types').AdminUser[]; total: number }>(`/users${qs}`, key);
-  },
+  getUsers: (params: Record<string, string>) => (
+    get<{ users: AdminUser[]; total: number }>(`/users?${new URLSearchParams(params)}`)
+  ),
+  getUser: (id: string) => get<{ user: AdminUser }>(`/users/${id}`).then((r) => r.user),
+  getUserCoins: (id: string) => get<AdminUserCoinOverview>(`/users/${id}/coin-overview`),
+  getUserChats: (id: string) => get<{ chats: AdminUserChat[] }>(`/users/${id}/chats`).then((r) => r.chats),
+  getChatMessages: (chatId: string) => (
+    get<{ messages: AdminChatMessage[] }>(`/chats/${chatId}/messages`).then((r) => r.messages)
+  ),
+  /** hours null: no end. */
+  banUser: (id: string, hours: number | null, reason: string) => post(`/ban/${id}`, { hours, reason }),
+  unbanUser: (id: string) => post(`/unban/${id}`),
+  adjustCoins: (id: string, amount: number, description: string) => post(`/users/${id}/coins`, { amount, description }),
+  removeProfilePhoto: (id: string) => post(`/users/${id}/remove-photo`),
 
-  banUser: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/ban/${userId}`, key, { method: 'POST' }),
+  getReports: (params: Record<string, string>) => (
+    get<{ reports: AdminReport[] }>(`/reports?${new URLSearchParams(params)}`).then((r) => r.reports)
+  ),
+  getReportEvidence: (id: string) => (
+    get<{ evidence: AdminReportEvidence[] | null }>(`/reports/${id}/evidence`).then((r) => r.evidence ?? [])
+  ),
+  dismissReport: (id: string) => request<{ ok: boolean }>('DELETE', `/reports/${id}`),
+  reopenReport: (id: string) => post(`/reports/${id}/reopen`),
 
-  unbanUser: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/unban/${userId}`, key, { method: 'POST' }),
+  getVerifications: () => get<{ users: AdminUser[] }>('/verifications').then((r) => r.users),
+  getVerificationDocs: (id: string) => (
+    get<{ docs: AdminVerificationDocs }>(`/users/${id}/verification-docs`).then((r) => r.docs)
+  ),
+  verifyUser: (id: string) => post(`/users/${id}/verify`),
+  unverifyUser: (id: string) => post(`/users/${id}/unverify`),
+  rejectVerification: (id: string) => post(`/users/${id}/reject-verification`),
 
-  adjustCoins: (key: string, userId: string, amount: number, description: string) =>
-    adminFetch<{ ok: boolean; balance: number }>(`/users/${userId}/coins`, key, {
-      method: 'POST',
-      body: JSON.stringify({ amount, description }),
-    }),
+  getTransactions: () => (
+    get<{ transactions: AdminTransaction[] }>('/transactions?limit=500').then((r) => r.transactions)
+  ),
+  getAuditLog: () => get<{ entries: AdminAuditEntry[] }>('/audit-log?limit=500').then((r) => r.entries),
 
-  getUserCoinOverview: (key: string, userId: string) =>
-    adminFetch<import('./types').AdminUserCoinOverview>(`/users/${userId}/coin-overview`, key),
-
-  verifyUser: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/users/${userId}/verify`, key, { method: 'POST' }),
-
-  unverifyUser: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/users/${userId}/unverify`, key, { method: 'POST' }),
-
-  getReports: (key: string) =>
-    adminFetch<{ reports: import('./types').AdminReport[] }>('/reports', key),
-
-  dismissReport: (key: string, reportId: string) =>
-    adminFetch<{ ok: boolean }>(`/reports/${reportId}`, key, { method: 'DELETE' }),
-
-  getReportEvidence: (key: string, reportId: string) =>
-    adminFetch<{ evidence: import('./types').AdminReportEvidence[] | null }>(`/reports/${reportId}/evidence`, key),
-
-  removeProfilePhoto: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/users/${userId}/remove-photo`, key, { method: 'POST' }),
-
-  banUserForReports: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/ban-reports/${userId}`, key, { method: 'POST' }),
-
-  getUserChats: (key: string, userId: string) =>
-    adminFetch<{ chats: import('./types').AdminUserChat[] }>(`/users/${userId}/chats`, key),
-
-  getChatMessages: (key: string, chatId: string) =>
-    adminFetch<{ chatId: string; messages: import('./types').AdminChatMessage[] }>(
-      `/chats/${chatId}/messages`,
-      key,
-    ),
-
-  getTransactions: (key: string) =>
-    adminFetch<{ transactions: import('./types').AdminTransaction[] }>('/transactions', key),
-
-  getVerifications: (key: string) =>
-    adminFetch<{ users: import('./types').AdminUser[] }>('/verifications', key),
-
-  rejectVerification: (key: string, userId: string) =>
-    adminFetch<{ ok: boolean }>(`/users/${userId}/reject-verification`, key, { method: 'POST' }),
-
-  getVerificationDocs: (key: string, userId: string) =>
-    adminFetch<{ docs: {
-      phone: string | null;
-      idCardDataUrl: string | null;
-      idCardBackDataUrl: string | null;
-      selfieDataUrl: string | null;
-    } }>(
-      `/users/${userId}/verification-docs`,
-      key,
-    ),
-
-  getAuditLog: (key: string) =>
-    adminFetch<{ entries: import('./types').AdminAuditEntry[] }>('/audit-log', key),
-
-  getAppConfig: (key: string) =>
-    adminFetch<import('./types').AdminAppConfig>('/app-config', key),
-
-  updateAppConfig: (key: string, settings: Partial<import('./types').AdminAppSettings>) =>
-    adminFetch<import('./types').AdminAppConfig>('/app-config', key, {
-      method: 'PATCH',
-      body: JSON.stringify(settings),
-    }),
+  getAppConfig: () => get<AdminAppConfig>('/app-config'),
+  updateAppConfig: (settings: AdminAppSettings) => request<AdminAppConfig>('PATCH', '/app-config', settings),
 };

@@ -1,175 +1,95 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  LayoutDashboard, Users, Flag, Coins, ShieldCheck, ScrollText, Settings,
-  LogOut, RefreshCw, Menu,
+  Coins, Flag, LayoutDashboard, LogOut, Menu, RefreshCw, ScrollText, Settings, ShieldCheck, Users, X,
 } from 'lucide-react';
+import logo from '../../../TalkieNest-Logo.svg';
+import { useAdmin } from '../context';
 import type { AdminPage } from '../types';
 
-const NAV: { id: AdminPage; label: string; icon: React.ElementType }[] = [
+export const PAGES: { id: AdminPage; label: string; icon: React.ElementType }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'users', label: 'Users', icon: Users },
   { id: 'reports', label: 'Reports', icon: Flag },
-  { id: 'transactions', label: 'Purchases', icon: Coins },
   { id: 'verifications', label: 'Verifications', icon: ShieldCheck },
+  { id: 'users', label: 'Users', icon: Users },
+  { id: 'purchases', label: 'Purchases', icon: Coins },
   { id: 'settings', label: 'Settings', icon: Settings },
-  { id: 'audit', label: 'Audit Log', icon: ScrollText },
+  { id: 'audit', label: 'Audit log', icon: ScrollText },
 ];
 
-interface AdminLayoutProps {
-  page: AdminPage;
-  onNavigate: (page: AdminPage) => void;
-  onLogout: () => void;
-  onRefresh: () => void;
-  refreshing?: boolean;
-  children: React.ReactNode;
-}
-
-export default function AdminLayout({
-  page, onNavigate, onLogout, onRefresh, refreshing, children,
-}: AdminLayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = React.useState(false);
+export default function AdminLayout({ page, onLogout, children }: {
+  page: AdminPage; onLogout: () => void; children: React.ReactNode;
+}) {
+  const { stats, navigate, refresh } = useAdmin();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const waiting: Partial<Record<AdminPage, number>> = {
+    reports: stats?.openReports,
+    verifications: stats?.pendingVerifications,
+  };
 
   return (
-    <div className="min-h-screen bg-[#0f1117] text-gray-100 flex">
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <div className="min-h-dvh bg-ink text-gray-100 lg:flex">
+      {menuOpen && <div className="fixed inset-0 bg-black/60 z-40 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
-      <aside className={`
-        fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#161922] border-r border-white/5
-        flex flex-col transition-transform duration-200
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-      `}>
-        <div className="p-5 border-b border-white/5">
-          <h1 className="text-xl font-bold font-display">
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff6040] to-[#ff4060]">
-              TalkieNest
-            </span>
-          </h1>
-          <p className="text-xs text-gray-500 mt-1">Admin Panel</p>
+      <aside className={`fixed lg:sticky top-0 left-0 z-50 h-dvh w-64 shrink-0 bg-panel border-r border-line/60 flex flex-col transition-transform ${
+        menuOpen ? '' : 'invisible -translate-x-full lg:visible lg:translate-x-0'
+      }`}
+      >
+        <div className="flex items-center gap-3 p-5">
+          <img src={logo} alt="" className="size-10 rounded-lg object-cover" />
+          <div className="flex-1">
+            <p className="font-display font-bold text-lg leading-tight">TalkieNest</p>
+            <p className="text-xs text-soft">Admin panel</p>
+          </div>
+          <button type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} className="lg:hidden p-2 text-soft">
+            <X size={20} />
+          </button>
         </div>
-
-        <nav className="flex-1 p-3 space-y-1">
-          {NAV.map(({ id, label, icon: Icon }) => (
+        <nav className="flex-1 overflow-y-auto px-3 space-y-1">
+          {PAGES.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
-              onClick={() => { onNavigate(id); setSidebarOpen(false); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                page === id
-                  ? 'bg-[#ff6040]/15 text-[#ff8060]'
-                  : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
+              type="button"
+              aria-current={page === id ? 'page' : undefined}
+              onClick={() => { navigate(id); setMenuOpen(false); }}
+              className={`w-full flex items-center gap-3 min-h-11 px-3 rounded-lg text-sm font-medium ${
+                page === id ? 'bg-brand/15 text-[#ff8a99]' : 'text-soft hover:bg-raised hover:text-gray-100'
               }`}
             >
               <Icon size={18} />
-              {label}
+              <span className="flex-1 text-left">{label}</span>
+              {!!waiting[id] && (
+                <span className="min-w-6 px-1.5 py-0.5 rounded-full bg-brand text-ink text-xs font-bold text-center" aria-label={`${waiting[id]} waiting`}>
+                  {waiting[id]! > 99 ? '99+' : waiting[id]}
+                </span>
+              )}
             </button>
           ))}
         </nav>
-
-        <div className="p-3 border-t border-white/5">
-          <button
-            onClick={onLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-colors"
-          >
-            <LogOut size={18} />
-            Logout
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="m-3 flex items-center gap-3 min-h-11 px-3 rounded-lg text-sm text-soft hover:bg-red-500/10 hover:text-red-300"
+        >
+          <LogOut size={18} /> Sign out
+        </button>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 border-b border-white/5 bg-[#161922]/80 backdrop-blur flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg hover:bg-white/5 text-gray-400"
-            >
-              <Menu size={20} />
-            </button>
-            <h2 className="text-lg font-semibold capitalize">{page}</h2>
-          </div>
-          <button
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm bg-white/5 hover:bg-white/10 text-gray-300 disabled:opacity-50"
-          >
-            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-            Refresh
+      <div className="flex-1 min-w-0">
+        <header className="sticky top-0 z-30 h-16 flex items-center gap-3 px-4 lg:px-8 bg-ink/90 backdrop-blur border-b border-line/60">
+          <button type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)} className="lg:hidden p-2 -ml-2 text-soft">
+            <Menu size={22} />
+          </button>
+          <h1 className="flex-1 text-xl font-semibold font-display">{PAGES.find((p) => p.id === page)?.label}</h1>
+          {stats && (
+            <span className="hidden sm:flex items-center gap-2 text-sm text-soft">
+              <span className="size-2 rounded-full bg-emerald-400" /> {stats.onlineUsers} online
+            </span>
+          )}
+          <button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} className="p-2.5 rounded-lg text-soft hover:bg-raised">
+            <RefreshCw size={18} />
           </button>
         </header>
-
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
-          {children}
-        </main>
-      </div>
-    </div>
-  );
-}
-
-export function StatCard({ label, value, color }: { label: string; value: number | string; color?: string }) {
-  return (
-    <div className="bg-[#161922] border border-white/5 rounded-xl p-5">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`text-3xl font-bold mt-1 font-display ${color || 'text-white'}`}>{value}</p>
-    </div>
-  );
-}
-
-export function Badge({ children, variant }: { children: React.ReactNode; variant: 'green' | 'red' | 'yellow' | 'blue' | 'gray' }) {
-  const colors = {
-    green: 'bg-emerald-500/15 text-emerald-400',
-    red: 'bg-red-500/15 text-red-400',
-    yellow: 'bg-amber-500/15 text-amber-400',
-    blue: 'bg-blue-500/15 text-blue-400',
-    gray: 'bg-gray-500/15 text-gray-400',
-  };
-  return (
-    <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${colors[variant]}`}>
-      {children}
-    </span>
-  );
-}
-
-export function TableWrap({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="bg-[#161922] border border-white/5 rounded-xl overflow-hidden">
-      <div className="overflow-x-auto">{children}</div>
-    </div>
-  );
-}
-
-export function EmptyState({ message }: { message: string }) {
-  return <p className="text-center text-gray-500 py-12">{message}</p>;
-}
-
-export function ConfirmDialog({
-  open, title, message, onConfirm, onCancel, danger,
-}: {
-  open: boolean; title: string; message: string;
-  onConfirm: () => void; onCancel: () => void; danger?: boolean;
-}) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
-      <div className="bg-[#1c1f2a] border border-white/10 rounded-xl p-6 max-w-md w-full shadow-2xl">
-        <h3 className="text-lg font-semibold">{title}</h3>
-        <p className="text-gray-400 mt-2 text-sm">{message}</p>
-        <div className="flex gap-3 mt-6 justify-end">
-          <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm bg-white/5 hover:bg-white/10">
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${
-              danger ? 'bg-red-600 hover:bg-red-500' : 'bg-[#ff6040] hover:bg-[#ff7040]'
-            }`}
-          >
-            Confirm
-          </button>
-        </div>
+        <main className="p-4 lg:p-8 max-w-7xl mx-auto">{children}</main>
       </div>
     </div>
   );
