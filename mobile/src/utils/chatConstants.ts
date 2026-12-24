@@ -82,7 +82,15 @@ export function dedupeSafeZoneNotices(messages: import('../types').ChatMessage[]
   });
 }
 
-/** Strip Safe Zone banners (e.g. when reopening from inbox). */
+/** Sent by the server when the other person pressed Continue first. */
+export const CONTINUE_QUESTION = 'Would you like to continue chat?';
+
+/** The question is answered once the chat is kept. */
+export function stripContinueQuestion(messages: import('../types').ChatMessage[]): import('../types').ChatMessage[] {
+  return messages.filter((m) => !(m.sender === 'system' && m.text === CONTINUE_QUESTION));
+}
+
+/** Strip Safe Zone banners and the answered question (e.g. when reopening from inbox). */
 export function stripSafeZoneNotices(messages: import('../types').ChatMessage[]): import('../types').ChatMessage[] {
-  return messages.filter((m) => !(m.sender === 'system' && isSafeZoneNotice(m.text)));
+  return stripContinueQuestion(messages).filter((m) => !(m.sender === 'system' && isSafeZoneNotice(m.text)));
 }

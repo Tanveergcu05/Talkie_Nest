@@ -309,6 +309,9 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await broadcastPresence(io);
         const kept = await chatService.getRecentKeptChats(userId);
         if (kept.length > 0) socket.emit('kept_chats', kept);
+        // Friends with this chat open right now see "Online" at once.
+        const keptRooms = await chatService.getKeptRoomIds(userId);
+        if (keptRooms.length > 0) socket.to(keptRooms).emit('peer_status', { userId, online: true });
         for (const { roomId, senderId, messageIds } of await chatService.markWaitingMessagesDelivered(userId)) {
           io.to(matchService.userRoom(senderId)).emit('messages_delivered', { roomId, messageIds });
         }

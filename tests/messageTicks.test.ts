@@ -1,6 +1,8 @@
 /** One tick: sent. Two ticks: on the other phone. Blue ticks: read. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CONTINUE_QUESTION, stripSafeZoneNotices } from '../mobile/src/utils/chatConstants';
 import { laterStatus } from '../mobile/src/utils/messageStatus';
+import { pool } from '../server/db/pool.js';
 import { getMessagesForChat } from '../server/services/chatService.js';
 import {
   connect, createChat, joinRoom, newUser, prepareServices, resetClients, saw, settle, startStack, stopStack, waitFor,
@@ -15,6 +17,16 @@ describe('tick order', () => {
     expect(laterStatus('delivered', 'sent')).toBe('delivered');
     expect(laterStatus('pending', 'sent')).toBe('sent');
     expect(laterStatus('sent', undefined)).toBe('sent');
+  });
+});
+
+describe('a kept chat', () => {
+  it('no longer asks to continue', () => {
+    const line = (sender: 'system' | 'matched', text: string) => ({ id: text, sender, text }) as never;
+    const kept = stripSafeZoneNotices([line('matched', 'salam'), line('system', CONTINUE_QUESTION)]);
+    expect(kept.map((m) => m.text)).toEqual(['salam']);
+    // Someone may really write this sentence.
+    expect(stripSafeZoneNotices([line('matched', CONTINUE_QUESTION)])).toHaveLength(1);
   });
 });
 
@@ -72,5 +84,23 @@ describe.skipIf(!servicesAvailable)('message ticks', () => {
     sa.emit('messages_delivered', { roomId, messageIds: [id] });
     await settle();
     expect((await getMessagesForChat(chatId, a.id))[0].status).toBe('sent');
+  });
+
+  it('shows a friend as online at once when their app opens, only in a kept chat', async () => {
+    const [a, b] = [await newUser(), await newUser()];
+    const { roomId } = await createChat(a.id, b.id);
+    const sa = await connect(a);
+    await joinRoom(sa, roomId);
+    await settle();
+    const online = () => saw(sa, 'peer_status').filter((e) => e.data.userId === b.id && e.data.online);
+
+    const first = await connect(b);
+    await settle();
+    expect(online()).toEqual([]);
+    first.disconnect();
+
+    await pool.query('UPDATE chats SET is_locked = TRUE WHERE room_id = $1', [roomId]);
+    await connect(b);
+    await waitFor(() => online().length > 0, 'online');
   });
 });

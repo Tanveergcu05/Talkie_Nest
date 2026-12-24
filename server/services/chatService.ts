@@ -351,6 +351,18 @@ export async function getRecentKeptChats(userId: string): Promise<KeptChat[]> {
   return result.rows;
 }
 
+/** The rooms of a person's kept chats, newest first. */
+export async function getKeptRoomIds(userId: string): Promise<string[]> {
+  if (useMemoryStore) return [];
+  const result = await query<{ room_id: string }>(
+    `SELECT room_id FROM chats
+     WHERE $1 IN (user_a_id, user_b_id) AND is_locked = true AND mode = 'p2p'
+     ORDER BY created_at DESC LIMIT 500`,
+    [userId],
+  );
+  return result.rows.map((r) => r.room_id);
+}
+
 /** Delete a chat only if it is still unlocked and its time, plus the grace period, is over. */
 export async function wipeExpiredChat(
   roomId: string,

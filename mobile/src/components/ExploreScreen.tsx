@@ -126,7 +126,8 @@ export default function ExploreScreen({
 
   const [coins, setCoins] = useState(userProfile.coinsBalance ?? 0);
 
-  const [welcomeBonusClaimed, setWelcomeBonusClaimed] = useState(userProfile.welcomeBonusClaimed ?? false);
+  /** The offer shows only after the server says that it is still open. */
+  const [welcomeBonusClaimed, setWelcomeBonusClaimed] = useState(true);
 
   const [showCoinsScreen, setShowCoinsScreen] = useState(false);
   const [showInvites, setShowInvites] = useState(false);
@@ -385,6 +386,8 @@ export default function ExploreScreen({
   }, [userProfile.id, userProfile.userId, onProfileUpdate]);
 
   const [dailyStatus, setDailyStatus] = useState<DailyRewardStatus | null>(null);
+  /** False until the server answered or could not be reached; the phone's own count may be old. */
+  const [dailyChecked, setDailyChecked] = useState(false);
 
   useEffect(() => {
     const uid = userProfile.id || userProfile.userId || userProfile.fullName;
@@ -394,7 +397,8 @@ export default function ExploreScreen({
         setDailyStatus(s);
         if (s.streak > 0) setStreak(s.streak);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setDailyChecked(true));
   }, [userProfile]);
 
   const handleClaimDaily = async () => {
@@ -897,7 +901,7 @@ export default function ExploreScreen({
                     ? strings.home.claiming
                     : dailyStatus && !dailyStatus.claimedToday
                       ? strings.home.claim(dailyStatus.nextReward)
-                      : strings.home.streak(streak)}
+                      : dailyChecked ? strings.home.streak(streak) : ''}
                 </Text>
               </TouchableOpacity>
               <View style={styles.rowDivider} />

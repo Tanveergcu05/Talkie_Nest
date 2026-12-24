@@ -50,9 +50,11 @@ import { fetchPublicProfile } from '../services/verificationApi';
 import { getUserOnlineStatus } from '../services/matchApi';
 import {
   compareChatMessagesByTime,
+  CONTINUE_QUESTION,
   dedupeSafeZoneNotices,
   isSafeZoneNotice,
   looksLikePhoneNumber,
+  stripContinueQuestion,
   stripSafeZoneNotices,
   systemNotice,
 } from '../utils/chatConstants';
@@ -306,7 +308,7 @@ export default function ChatScreen({
     );
     const cleaned = savedSessionId
       ? stripSafeZoneNotices(dedupeSafeZoneNotices(durable))
-      : dedupeSafeZoneNotices(durable);
+      : stripContinueQuestion(dedupeSafeZoneNotices(durable));
     await saveChatSession({
       id: sessionId,
       friendId: matchedFriend.id,
@@ -549,15 +551,16 @@ export default function ChatScreen({
       // Inbox resume: room is already locked — don't repeat the Safe Zone banner.
       if (!isResumedSession) {
         setMessages((prev) => {
-          if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
-          return [...prev, systemNotice(data.text)];
+          const answered = stripContinueQuestion(prev);
+          if (answered.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return answered;
+          return [...answered, systemNotice(data.text)];
         });
       }
       setTimeout(() => { void persistSession(); }, 0);
     };
     const onPeerContinue = (data: { roomId?: string; message?: string }) => {
       if (isOtherRoom(data)) return;
-      const text = data.message || 'Would you like to continue chat?';
+      const text = data.message || CONTINUE_QUESTION;
       setContinueState('peer_asked');
       setMessages((prev) => {
         const last = prev[prev.length - 1];
@@ -1205,8 +1208,9 @@ export default function ChatScreen({
     isSafeZoneRef.current = true;
     setIsSafeZone(true);
     setMessages((prev) => {
-      if (prev.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return prev;
-      return [...prev, systemNotice('🔒 Safe Zone — you both agreed to keep chatting. Timer paused.')];
+      const answered = stripContinueQuestion(prev);
+      if (answered.some((m) => m.sender === 'system' && isSafeZoneNotice(m.text))) return answered;
+      return [...answered, systemNotice('🔒 Safe Zone — you both agreed to keep chatting. Timer paused.')];
     });
     void persistSession();
   };
