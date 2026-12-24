@@ -288,7 +288,7 @@ export function createStyles(colors: AppColorPalette) {
   sidebarHero: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, marginBottom: spacing.lg, backgroundColor: colors.rose50 },
   sidebarAvatarImg: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.border },
   sidebarItemValue: { fontSize: fontSizes.sm, fontWeight: '800', color: colors.textDark },
-  sidebarThemeBlock: { marginTop: spacing.sm, marginBottom: spacing.sm },
+  sidebarThemeBlock: { marginBottom: spacing.sm },
   themeToggleRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 4, marginTop: 4 },
   themeToggleBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
@@ -300,8 +300,9 @@ export function createStyles(colors: AppColorPalette) {
   themeToggleTextActive: { color: colors.white },
   sidebarName: { fontSize: fontSizes.md, fontWeight: '700', color: colors.textDark },
   sidebarId: { fontSize: fontSizes.xs, color: colors.textGray, marginTop: 2 },
-  sidebarScroll: { paddingBottom: spacing.xl },
-  sidebarItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingHorizontal: 4, borderRadius: radius.md },
+  sidebarScroll: { paddingBottom: spacing.sm },
+  // 56 high, so that the whole menu fits a small phone with a navigation bar.
+  sidebarItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 8, paddingHorizontal: 4, borderRadius: radius.md },
   sidebarIconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.rose50, alignItems: 'center', justifyContent: 'center' },
   sidebarItemText: { fontSize: fontSizes.sm, fontWeight: '600', color: colors.textDark, flex: 1 },
   sidebarLogout: { marginTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md, marginBottom: spacing.sm },

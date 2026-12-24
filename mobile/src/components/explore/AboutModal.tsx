@@ -4,7 +4,7 @@ import { Text } from '../ui/AppText';
 import AppBrandLogo from '../ui/AppBrandLogo';
 import GradientButton from '../ui/GradientButton';
 import { useAppTheme } from '../../context/ThemeContext';
-import { APP_VERSION, SUPPORT_EMAIL } from '../../constants/links';
+import { APP_VERSION_LABEL, SUPPORT_EMAIL } from '../../constants/links';
 import { openPrivacyPolicy, openTermsOfService } from '../../services/legalLinks';
 import { createStyles } from './styles';
 
@@ -43,7 +43,7 @@ export default function AboutModal({
             <Text style={styles.aboutMission}>
               Our goal is simple: real conversations, less risk, and privacy first.
             </Text>
-            <Text style={styles.versionText}>Version {APP_VERSION}</Text>
+            <Text style={styles.versionText}>Version {APP_VERSION_LABEL}</Text>
             <Text style={styles.settingsHint}>Support: {SUPPORT_EMAIL}</Text>
           </ScrollView>
           <View style={styles.aboutActions}>

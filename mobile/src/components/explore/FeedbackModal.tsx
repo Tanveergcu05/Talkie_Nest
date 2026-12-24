@@ -4,7 +4,7 @@ import { Text, TextInput } from '../ui/AppText';
 import FieldError from '../ui/FieldError';
 import GradientButton from '../ui/GradientButton';
 import { useAppTheme } from '../../context/ThemeContext';
-import { APP_VERSION, SUPPORT_EMAIL } from '../../constants/links';
+import { APP_VERSION_LABEL, SUPPORT_EMAIL } from '../../constants/links';
 import { fontSizes, radius, spacing } from '../../theme';
 import { FEEDBACK_KINDS, FEEDBACK_MAX_LENGTH, feedbackMailLink, type FeedbackKind } from '../../utils/feedbackMail';
 
@@ -17,7 +17,9 @@ interface Props {
 function phoneName(): string {
   if (Platform.OS !== 'android') return `${Platform.OS} ${Platform.Version}`;
   const { Brand, Model, Release } = Platform.constants;
-  return `${Brand} ${Model}, Android ${Release}`;
+  // Some makers already put the brand in the model, such as "Infinix X6516".
+  const name = Model.toLowerCase().startsWith(Brand.toLowerCase()) ? Model : `${Brand} ${Model}`;
+  return `${name}, Android ${Release}`;
 }
 
 /** Feedback goes to the owner by email, from the user's own mail app. */
@@ -39,7 +41,7 @@ export default function FeedbackModal({ visible, talkieId, onClose }: Props) {
     }
     try {
       await Linking.openURL(feedbackMailLink(SUPPORT_EMAIL, {
-        kind, text, talkieId, version: APP_VERSION, phone: phoneName(),
+        kind, text, talkieId, version: APP_VERSION_LABEL, phone: phoneName(),
       }));
     } catch {
       // The text stays, so it can be copied into any other mail app.

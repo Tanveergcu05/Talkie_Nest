@@ -6,7 +6,7 @@ import type { ShowDialog } from '../ui/AppDialog';
 import ChangePasswordModal from '../ChangePasswordModal';
 import DeleteAccountModal from './DeleteAccountModal';
 import { useAppTheme } from '../../context/ThemeContext';
-import { APP_VERSION, SUPPORT_EMAIL, SUPPORT_MAILTO } from '../../constants/links';
+import { APP_VERSION_LABEL, SUPPORT_EMAIL, SUPPORT_MAILTO } from '../../constants/links';
 import { showAppDialog } from '../../services/dialogService';
 import { openPrivacyPolicy, openTermsOfService } from '../../services/legalLinks';
 import { getNotificationsEnabled, setNotificationsEnabled } from '../../services/notificationService';
@@ -137,7 +137,7 @@ export default function SettingsModal({
                 <Trash2 size={18} color={colors.red500} />
                 <Text style={styles.deleteAccountText}>Delete Account</Text>
               </TouchableOpacity>
-              <Text style={styles.settingVersion}>TalkieNest v{APP_VERSION}</Text>
+              <Text style={styles.settingVersion}>TalkieNest v{APP_VERSION_LABEL}</Text>
             </ScrollView>
             <TouchableOpacity onPress={onClose} style={styles.modalClose}>
               <Text style={styles.modalCloseText}>Done</Text>

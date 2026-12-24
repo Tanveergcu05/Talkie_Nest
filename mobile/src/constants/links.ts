@@ -56,6 +56,10 @@ export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURICompon
 
 export const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
+const buildNumber = Constants.expoConfig?.android?.versionCode;
+/** With the build number, because test builds share one version. For people, not for comparing. */
+export const APP_VERSION_LABEL = buildNumber ? `${APP_VERSION} (${buildNumber})` : APP_VERSION;
+
 /** Optional override (Play Store / App Store / CDN). Else app uses API host + /download. */
 export const APP_DOWNLOAD_URL_OVERRIDE =
   (extra as { appDownloadUrl?: string } | undefined)?.appDownloadUrl
