@@ -60,6 +60,7 @@ import { recordRefused, recordSent, sendWaitingMessages } from './services/outbo
 import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkCachedForceUpdate, checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
+import { bootMark } from './utils/bootMark';
 import { installCrashGuard } from './services/crashGuard';
 import { getRandomBytes } from 'expo-crypto';
 import { generateQuickStartPassword } from './utils/quickStartPassword';
@@ -238,8 +239,6 @@ function TalkieNestAppInner() {
 
   useEffect(() => {
     resolveApiBaseUrl().catch(() => {});
-    initIapService().catch(() => {});
-    void initAdMob();
     return () => {
       disconnectSocket();
       void shutdownIapService();
@@ -247,7 +246,15 @@ function TalkieNestAppInner() {
   }, []);
 
   useEffect(() => {
-    if (bootReady) installCrashGuard();
+    if (!bootReady) return undefined;
+    bootMark('first screen ready');
+    installCrashGuard();
+    // The shop and ads load a lot of code. On a phone with little memory they held up the first screen.
+    const timer = setTimeout(() => {
+      initIapService().catch(() => {});
+      void initAdMob();
+    }, 5000);
+    return () => clearTimeout(timer);
   }, [bootReady]);
 
   // Re-check force update whenever app returns to foreground (admin can flip it live)
@@ -269,6 +276,7 @@ function TalkieNestAppInner() {
   useEffect(() => {
     let cancelled = false;
     const startedAt = Date.now();
+    bootMark('app drawn');
 
     (async () => {
       try {
@@ -277,6 +285,8 @@ function TalkieNestAppInner() {
           resolveApiBaseUrl().then(() => true, () => false),
           new Promise<boolean>((r) => setTimeout(() => r(false), 5000)),
         ]);
+
+        bootMark(found ? 'server found' : 'no server yet');
 
         // Force update check first — block entire app if below min version
         const update = await (found ? checkForceUpdate() : checkCachedForceUpdate()).catch(() => null);
@@ -326,7 +336,6 @@ function TalkieNestAppInner() {
           getNotificationsEnabled().then((enabled) => {
             if (enabled) registerForPushNotifications().catch(() => {});
           });
-          initIapService().catch(() => {});
         }
       } catch {
         // no saved session or server unreachable — show Welcome

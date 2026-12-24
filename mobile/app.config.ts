@@ -143,6 +143,9 @@ export default ({ config }: ConfigContext) => ({
           ndkVersion: '27.1.12297006',
           // Allow HTTP for development + local preview APKs (LAN/USB). HTTPS-only in production.
           usesCleartextTraffic: !isProduction,
+          // Drops the Java code nobody calls. Phones with little memory start the app much faster.
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
         },
       },
     ],
