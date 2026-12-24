@@ -53,7 +53,7 @@ import {
 } from '../services/chatHistoryService';
 import { mediaUrl } from '../utils/mediaUrl';
 import { getUsersOnlineStatus } from '../services/matchApi';
-import { fetchBlockedUserIds, unblockUser } from '../services/socketService';
+import { fetchBlockedUserIds, offSocket, onSocket, unblockUser } from '../services/socketService';
 import { getLocalProfile, unsentPhoto, syncLocalProfileFromServer, saveLocalProfile } from '../services/profileStorage';
 import { fetchMe, updateProfile } from '../services/authApi';
 import { recordDailyStreak, streakMessage } from '../services/streakService';
@@ -320,7 +320,6 @@ export default function ExploreScreen({
     if (userProfile.avatarUri) setAvatarUri(userProfile.avatarUri);
   }, [userProfile.isVerified, userProfile.verificationStatus, userProfile.avatarUri]);
 
-  useEffect(() => { refreshWallet(); }, [refreshWallet]);
 
   useEffect(() => { refreshChats(); }, [refreshChats]);
 
@@ -389,9 +388,7 @@ export default function ExploreScreen({
   /** False until the server answered or could not be reached; the phone's own count may be old. */
   const [dailyChecked, setDailyChecked] = useState(false);
 
-  useEffect(() => {
-    const uid = userProfile.id || userProfile.userId || userProfile.fullName;
-    recordDailyStreak(uid).then((info) => setStreak(info.count));
+  const refreshDailyStatus = useCallback(() => {
     getDailyRewardStatus()
       .then((s) => {
         setDailyStatus(s);
@@ -399,7 +396,21 @@ export default function ExploreScreen({
       })
       .catch(() => {})
       .finally(() => setDailyChecked(true));
-  }, [userProfile]);
+  }, []);
+
+  useEffect(() => {
+    const uid = userProfile.id || userProfile.userId || userProfile.fullName;
+    recordDailyStreak(uid).then((info) => setStreak(info.count));
+    refreshDailyStatus();
+  }, [userProfile, refreshDailyStatus]);
+
+  // Asked again after connecting: with a slow start the first try has no server yet.
+  useEffect(() => {
+    const refresh = () => { void refreshWallet(); refreshDailyStatus(); };
+    void refreshWallet();
+    onSocket('connect', refresh);
+    return () => offSocket('connect', refresh);
+  }, [refreshWallet, refreshDailyStatus]);
 
   const handleClaimDaily = async () => {
     if (claimingDailyRef.current) return;
