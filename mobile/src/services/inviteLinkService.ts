@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import { Linking, Platform } from 'react-native';
-import { inviteCodeFrom } from '../utils/inviteLink';
+import { switchTestServer } from '../config';
+import { inviteCodeFrom, testServerFrom } from '../utils/inviteLink';
 
 const CODE_KEY = 'talkienest_invite_code';
 const INSTALL_ASKED_KEY = 'talkienest_install_link_read';
@@ -25,6 +26,9 @@ export function watchInviteCode(onCode: (code: string) => void): () => void {
   const onLink = (url: string | null) => {
     const code = inviteCodeFrom(url);
     if (!code || stopped) return;
+    const server = testServerFrom(url);
+    // Store builds refuse this.
+    if (server) void switchTestServer(server).catch(() => {});
     opened = true;
     void keep(code);
     onCode(code);

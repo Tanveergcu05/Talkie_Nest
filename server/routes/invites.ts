@@ -35,7 +35,9 @@ inviteApiRoutes.post('/use-code', async (req, res) => {
  * Google Play, which hands the code to the app after the install, or the test build.
  */
 function appLink(code: string, fallback: string): string {
-  return `intent://invite/${code}#Intent;scheme=talkienest;package=com.talkienest.app;`
+  // A test build on another network learns the test server's address this way.
+  const server = env.testPublicUrl ? `?server=${encodeURIComponent(env.testPublicUrl)}` : '';
+  return `intent://invite/${code}${server}#Intent;scheme=talkienest;package=com.talkienest.app;`
     + `S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
 }
 
