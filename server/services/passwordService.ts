@@ -129,7 +129,7 @@ export async function startReset(phoneRaw: string) {
   const code = generateCode();
   await saveCode(phone, code);
   if ((await accountsWithPhone(phone)).length > 0) await deliverTwilioOtp(phone, code);
-  return { provider, phone, ...(env.nodeEnv !== 'production' ? { devCode: code } : {}) };
+  return { provider, phone, ...(env.showTestCodes ? { devCode: code } : {}) };
 }
 
 export async function verifyReset(proof: { phone?: string; code?: string; idToken?: string }) {

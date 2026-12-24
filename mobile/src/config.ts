@@ -82,6 +82,25 @@ export function resetApiBaseUrl(): void {
 let resolvedBaseUrl: string | null = null;
 /** Test builds: where the server was last found on the Wi-Fi. */
 const FOUND_SERVER_KEY = 'talkienest_test_server';
+/** Test builds: the server's address for phones on other networks. */
+const PUBLIC_SERVER_KEY = 'talkienest_test_public_server';
+
+/** The server names this address itself, so a phone that was once at home also works on mobile data. */
+export async function rememberPublicTestServer(url: string | undefined): Promise<void> {
+  if (IS_STORE_BUILD || !url || !/^https:\/\/[\w.-]+$/.test(url)) return;
+  await AsyncStorage.setItem(PUBLIC_SERVER_KEY, url).catch(() => {});
+}
+
+/** Test builds: use the server a tester typed in. Returns false when no TalkieNest server answers there. */
+export async function switchTestServer(typed: string): Promise<boolean> {
+  if (IS_STORE_BUILD) return false;
+  const host = typed.trim().replace(/\/+$/, '');
+  const url = /^https?:\/\//i.test(host) ? host : `https://${host}`;
+  if (!host || !(await answers(url, 15_000))) return false;
+  await AsyncStorage.setItem(FOUND_SERVER_KEY, url).catch(() => {});
+  resolvedBaseUrl = url;
+  return true;
+}
 
 function defaultBaseUrl(): string {
   const bases = candidateBases();
@@ -183,8 +202,10 @@ async function resolveServer(): Promise<string> {
     throw new Error('TalkieNest is temporarily unavailable. Please try again later.');
   }
 
-  const last = IS_STORE_BUILD ? null : await AsyncStorage.getItem(FOUND_SERVER_KEY).catch(() => null);
-  const known = await firstToAnswer(last ? [last, ...bases] : bases);
+  const saved = IS_STORE_BUILD ? [] : await Promise.all(
+    [FOUND_SERVER_KEY, PUBLIC_SERVER_KEY].map((key) => AsyncStorage.getItem(key).catch(() => null)),
+  );
+  const known = await firstToAnswer([...new Set([...saved.filter((url): url is string => !!url), ...bases])]);
   if (known) {
     resolvedBaseUrl = known;
     return known;
