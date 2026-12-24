@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -28,7 +28,7 @@ import {
   isSocketConnected,
 } from '../services/socketService';
 import { getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
-import { AUTO_CHAT_THEME, resolveChatTheme } from '../theme/chatThemes';
+import { AUTO_CHAT_THEME, resolveChatTheme, type ChatTheme } from '../theme/chatThemes';
 import { loadChatThemeId, saveChatThemeId } from '../services/chatThemeStorage';
 import TypingDots from './chat/TypingDots';
 import ChatThemePicker from './chat/ChatThemePicker';
@@ -79,6 +79,8 @@ interface Props {
   matchedFriend: MatchedFriend;
   onExit: (keepConnection?: boolean) => void;
   onSkip: () => void;
+  /** Tells the app which theme is drawn, so the status bar strip above the chat matches it. */
+  onThemeShown?: (theme: ChatTheme) => void;
   initialMessages?: ChatMessage[];
   savedSessionId?: string;
   /** True when the resumed session is already Safe-Zone locked. */
@@ -109,7 +111,7 @@ function resolveInitialSafeZone(
 const messageKey = (m: ChatMessage) => m.id;
 
 export default function ChatScreen({
-  userProfile, matchedFriend, onExit, onSkip,
+  userProfile, matchedFriend, onExit, onSkip, onThemeShown,
   initialMessages, savedSessionId, sessionIsLocked,
   otherUnreadCount = 0,
   onPressUnread,
@@ -171,6 +173,7 @@ export default function ChatScreen({
     setChatThemeId(id);
     void saveChatThemeId(id);
   };
+  useLayoutEffect(() => { onThemeShown?.(chatTheme); }, [chatTheme, onThemeShown]);
   const inFlightSendIdsRef = useRef<Set<string>>(new Set());
   const giftSendingRef = useRef(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -221,7 +224,9 @@ export default function ChatScreen({
       onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); onConfirm?.(); },
       onCancel: () => {
         setDialog((d) => ({ ...d, visible: false }));
-        options?.onCancel?.();
+        // With only an OK button, Back and a tap outside mean OK. "Chat ended" left the chat open here.
+        if (options?.cancelLabel) options.onCancel?.();
+        else onConfirm?.();
       },
     });
   }, []);

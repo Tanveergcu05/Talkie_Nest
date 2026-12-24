@@ -139,7 +139,8 @@ async function answers(base: string, timeoutMs: number): Promise<boolean> {
 function firstToAnswer(bases: string[]): Promise<string | null> {
   return new Promise((resolve) => {
     Promise.all(bases.map(async (base) => {
-      if (await answers(base, 4000)) resolve(base);
+      // A phone with little memory can need several seconds for its first request.
+      if (await answers(base, 8000)) resolve(base);
     })).then(() => resolve(null));
   });
 }
@@ -153,8 +154,10 @@ async function findServerOnWifi(): Promise<string | null> {
   const network = known.exec(EXTRA_API_URL)?.[1] ?? known.exec(`http://${BAKED_LAN_HOST}`)?.[1];
   if (!network) return null;
   const all = Array.from({ length: 254 }, (_, i) => buildBaseUrl(`${network}.${i + 1}`, PORT));
-  for (let i = 0; i < all.length; i += 64) {
-    const group = all.slice(i, i + 64);
+  // Small groups: asking 64 at once froze phones with little memory.
+  const size = 24;
+  for (let i = 0; i < all.length; i += size) {
+    const group = all.slice(i, i + size);
     const found = await Promise.all(group.map((base) => answers(base, 2000)));
     const base = group[found.indexOf(true)];
     if (base) {
