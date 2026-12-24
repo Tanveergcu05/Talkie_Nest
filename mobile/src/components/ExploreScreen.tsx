@@ -1096,7 +1096,7 @@ export default function ExploreScreen({
             <Text style={styles.verifyTitle}>Profile Verification</Text>
             <View style={{ width: 32 }} />
           </View>
-          <ScrollView contentContainerStyle={styles.verifyBody} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={[styles.verifyBody, { paddingBottom: insets.bottom + spacing.xxl }]} showsVerticalScrollIndicator={false}>
             <VerificationSection
               userId={userProfile.id || userProfile.userId || userProfile.fullName}
               isVerified={isVerified}
@@ -1157,7 +1157,7 @@ export default function ExploreScreen({
           </View>
           <ScrollView
             style={styles.editProfileBody}
-            contentContainerStyle={styles.editProfileBodyContent}
+            contentContainerStyle={[styles.editProfileBodyContent, { paddingBottom: insets.bottom + spacing.xl }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
