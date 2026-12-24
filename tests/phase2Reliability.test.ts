@@ -133,6 +133,29 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       expect(saw(socket, 'match_found')[0].data.peer.id).toBe(polling.id);
     });
 
+    it('does not match a new person with somebody who just closed the app', async () => {
+      const [gone, fresh] = [await newUser(), await newUser()];
+      const goneSocket = await connect(gone);
+      (env as { reconnectGraceSeconds: number }).reconnectGraceSeconds = 1;
+      try {
+        goneSocket.emit('join_queue');
+        await waitFor(() => saw(goneSocket, 'queue_waiting').length > 0, 'waiting state');
+        goneSocket.close();
+        await settle();
+        const freshSocket = await connect(fresh);
+        freshSocket.emit('join_queue');
+        await waitFor(() => saw(freshSocket, 'queue_waiting').length > 0, 'waiting state');
+        expect(saw(freshSocket, 'match_found')).toEqual([]);
+
+        // Back within a moment: they meet after all.
+        const back = await connect(gone);
+        back.emit('join_queue');
+        await waitFor(() => saw(back, 'match_found').length > 0, 'match');
+      } finally {
+        (env as { reconnectGraceSeconds: number }).reconnectGraceSeconds = 0;
+      }
+    });
+
     it('keeps the match for someone who was offline for a moment', async () => {
       const [a, b] = [await newUser(), await newUser()];
       expect((await post(a, '/api/match/join')).body).toEqual({ status: 'waiting' });

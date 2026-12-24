@@ -34,4 +34,6 @@ export const KEYS = {
   connections: (userId: string) => `presence:sockets:${userId}`,
   busy: (userId: string) => `user:busy:${userId}`,
   queueWait: (userId: string) => `queue:wait:${userId}`,
+  /** Set while a user's last connection has just closed and may still come back. */
+  away: (userId: string) => `presence:away:${userId}`,
 };

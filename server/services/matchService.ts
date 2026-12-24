@@ -162,6 +162,8 @@ async function pairWithWaitingUser(userId: string): Promise<MatchResult | null> 
       await redis.lrem(KEYS.matchQueue, 0, entry);
       continue;
     }
+    // They just lost the connection: a new person must not meet somebody who may never come back.
+    if (await redis.exists(KEYS.away(candidateId))) continue;
     if (await isOnCooldown(userId, candidateId) || await isBlockedEitherWay(userId, candidateId)) continue;
 
     const peer = await getUserRowById(candidateId);
