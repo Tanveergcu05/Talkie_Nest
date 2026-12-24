@@ -16,6 +16,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { MessageCircle } from 'lucide-react-native';
 import { AppScreen, UserProfile, MatchedFriend, SavedChatSession, ExploreIntent } from './types';
 import ForgotPasswordScreen from './components/ForgotPasswordScreen';
+import { getInviteInfo, sendInviteCode } from './services/invitesApi';
+import { strings } from './i18n/strings';
+import { forgetInviteCode, watchInviteCode } from './services/inviteLinkService';
 import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
@@ -116,6 +119,8 @@ function TalkieNestAppInner() {
     if (currentScreen !== AppScreen.CHAT) setCelebrateName(null);
   }, [currentScreen]);
   const [inviteMessage, setInviteMessage] = useState('');
+  /** The code of a friend's invite link. */
+  const [linkedInvite, setLinkedInvite] = useState<string>();
   const [onlineCount, setOnlineCount] = useState(0);
   const [exploreIntent, setExploreIntent] = useState<ExploreIntent | null>(null);
   const [unreadMap, setUnreadMap] = useState<UnreadMap>({});
@@ -272,6 +277,41 @@ function TalkieNestAppInner() {
     });
     return () => sub.remove();
   }, []);
+
+  useEffect(() => watchInviteCode(setLinkedInvite), []);
+
+  const dropLinkedInvite = useCallback(() => {
+    setLinkedInvite(undefined);
+    void forgetInviteCode();
+  }, []);
+
+  // An invite link opened with an account: a new account can still use it.
+  const enteredAs = currentScreen === AppScreen.EXPLORE ? userProfile?.id : undefined;
+  useEffect(() => {
+    if (!linkedInvite || !enteredAs) return;
+    let left = false;
+    getInviteInfo().then((info) => {
+      if (left) return;
+      dropLinkedInvite();
+      if (!info.canUseCode || info.code === linkedInvite) return;
+      showAppDialog(strings.invite.useTitle, strings.invite.useMessage(linkedInvite), [
+        { text: strings.invite.later, style: 'cancel' },
+        {
+          text: strings.invite.useCode,
+          onPress: () => {
+            sendInviteCode(linkedInvite)
+              .then((next) => showAppDialog(strings.invite.title, next.usedCode === 'rewarded'
+                ? strings.invite.codePaid(next.rewards.friend)
+                : next.usedCode === 'not_counted'
+                  ? strings.invite.codeNotCounted
+                  : strings.invite.codeAccepted(next.rewards.friend), undefined, 'success'))
+              .catch((e: unknown) => showAppDialog(strings.invite.title, toUserMessage(e, strings.invite.loadFailed), undefined, 'error'));
+          },
+        },
+      ]);
+    }).catch(() => {});
+    return () => { left = true; };
+  }, [linkedInvite, enteredAs, dropLinkedInvite]);
 
   // Restore session from saved JWT on app launch — keep branded boot until done
   useEffect(() => {
@@ -617,6 +657,9 @@ function TalkieNestAppInner() {
         interests: ['Music', 'Movies'],
         password,
       });
+      // A code that no longer exists must not stop them from joining.
+      if (linkedInvite) await sendInviteCode(linkedInvite).catch(() => {});
+      dropLinkedInvite();
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || name;
       const payload = { talkieId, password, displayName, profile: saved };
@@ -627,7 +670,7 @@ function TalkieNestAppInner() {
     } finally {
       authInFlightRef.current = false;
     }
-  }, []);
+  }, [linkedInvite, dropLinkedInvite]);
 
   const finishCredentialsSave = useCallback(async () => {
     if (!credentialsSave) return;
@@ -665,6 +708,7 @@ function TalkieNestAppInner() {
         customUserId,
         inviteCode,
       });
+      dropLinkedInvite();
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || profile.fullName;
       // Auto-assigned ID: require save modal. Custom ID: brief dialog then enter.
@@ -700,7 +744,7 @@ function TalkieNestAppInner() {
     } finally {
       authInFlightRef.current = false;
     }
-  }, [enterApp]);
+  }, [enterApp, dropLinkedInvite]);
 
   const handleMatchFound = useCallback((result: MatchResult) => {
     setInviteVisible(false);
@@ -1028,7 +1072,7 @@ function TalkieNestAppInner() {
       >
         <OfflineBanner />
         {currentScreen === AppScreen.WELCOME && (
-          <WelcomeScreen onNavigate={handleNavigate} />
+          <WelcomeScreen onNavigate={handleNavigate} linkedInvite={linkedInvite} />
         )}
         {currentScreen === AppScreen.LOGIN && (
           <LoginScreen onLogin={handleLogin} onNavigate={handleNavigate} />
@@ -1037,7 +1081,7 @@ function TalkieNestAppInner() {
           <ForgotPasswordScreen onDone={enterApp} onNavigate={handleNavigate} />
         )}
         {currentScreen === AppScreen.SIGNUP && (
-          <SignupScreen onSignup={handleSignup} onNavigate={handleNavigate} />
+          <SignupScreen onSignup={handleSignup} onNavigate={handleNavigate} linkedInvite={linkedInvite} />
         )}
         {currentScreen === AppScreen.QUICKSTART && (
           <QuickStartScreen onQuickStart={handleQuickStart} onNavigate={handleNavigate} />

@@ -10,6 +10,7 @@ import ProtectedChatImage from './ProtectedChatImage';
 import { themedStyles, lightColors, darkColors, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import GradientButton from '../ui/GradientButton';
+import KeyboardModalBody from '../ui/KeyboardModalBody';
 
 const PHOTO_COST = 50;
 
@@ -304,7 +305,7 @@ export function GiftModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.modalCenter}>
+      <KeyboardModalBody>
         <View style={styles.modalCard}>
           <View style={styles.modalIcon}>
             <Gift size={26} color={colors.accent} />
@@ -347,7 +348,7 @@ export function GiftModal({
             <Text style={styles.closeText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardModalBody>
     </Modal>
   );
 }

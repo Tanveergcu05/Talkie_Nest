@@ -8,6 +8,8 @@ export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'TalkieNest',
   slug: 'talkienest',
+  // talkienest://invite/CODE opens the app from an invite page.
+  scheme: 'talkienest',
   version: process.env.APP_VERSION ?? '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',

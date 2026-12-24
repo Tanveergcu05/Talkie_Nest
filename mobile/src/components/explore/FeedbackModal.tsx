@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Linking, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from '../ui/AppText';
 import FieldError from '../ui/FieldError';
+import KeyboardModalBody from '../ui/KeyboardModalBody';
 import GradientButton from '../ui/GradientButton';
 import { useAppTheme } from '../../context/ThemeContext';
 import { APP_VERSION_LABEL, SUPPORT_EMAIL } from '../../constants/links';
@@ -54,7 +55,7 @@ export default function FeedbackModal({ visible, talkieId, onClose }: Props) {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView style={styles.overlay} behavior="padding">
+      <KeyboardModalBody>
         <View style={[styles.card, { backgroundColor: colors.modalBg }]}>
           <Text style={[styles.title, { color: colors.modalText }]}>Send feedback</Text>
           <Text style={[styles.hint, { color: colors.textGray }]}>
@@ -95,14 +96,13 @@ export default function FeedbackModal({ visible, talkieId, onClose }: Props) {
             <Text style={{ color: colors.textGray, fontSize: fontSizes.sm }}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardModalBody>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'center', padding: spacing.xl, backgroundColor: 'rgba(0,0,0,0.5)' },
-  card: { borderRadius: radius.xl, padding: spacing.xl, gap: spacing.md },
+  card: { width: '100%', borderRadius: radius.xl, padding: spacing.xl, gap: spacing.md },
   title: { fontSize: fontSizes.lg, fontWeight: '700', textAlign: 'center' },
   hint: { fontSize: fontSizes.sm, lineHeight: 20, textAlign: 'center' },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

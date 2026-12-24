@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from './ui/AppText';
+import KeyboardModalBody from './ui/KeyboardModalBody';
 import GradientButton from './ui/GradientButton';
 import { useAppTheme } from '../context/ThemeContext';
 import { IS_STORE_BUILD } from '../constants/links';
@@ -31,7 +32,7 @@ export default function TestServerLink() {
         <Text style={[styles.linkText, { color: colors.textGray }]}>Test server address</Text>
       </TouchableOpacity>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={styles.overlay}>
+        <KeyboardModalBody>
           <View style={[styles.card, { backgroundColor: colors.modalBg }]}>
             <Text style={[styles.title, { color: colors.modalText }]}>Test server address</Text>
             <TextInput
@@ -51,7 +52,7 @@ export default function TestServerLink() {
               <Text style={[styles.linkText, { color: colors.textGray }]}>Close</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardModalBody>
       </Modal>
     </>
   );
@@ -60,8 +61,7 @@ export default function TestServerLink() {
 const styles = StyleSheet.create({
   link: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
   linkText: { fontSize: fontSizes.xs, textDecorationLine: 'underline' },
-  overlay: { flex: 1, justifyContent: 'center', padding: spacing.xl, backgroundColor: 'rgba(0,0,0,0.5)' },
-  card: { borderRadius: radius.xl, padding: spacing.xl, gap: spacing.md },
+  card: { width: '100%', borderRadius: radius.xl, padding: spacing.xl, gap: spacing.md },
   title: { fontSize: fontSizes.lg, fontWeight: '700' },
   input: { borderWidth: 1, borderRadius: radius.lg, minHeight: 48, paddingHorizontal: spacing.md, fontSize: fontSizes.md },
 });

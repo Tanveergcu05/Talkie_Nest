@@ -30,13 +30,29 @@ inviteApiRoutes.post('/use-code', async (req, res) => {
   }
 });
 
+/**
+ * Opens the installed app with the code. Without the app, the browser goes to the fallback:
+ * Google Play, which hands the code to the app after the install, or the test build.
+ */
+function appLink(code: string, fallback: string): string {
+  return `intent://invite/${code}#Intent;scheme=talkienest;package=com.talkienest.app;`
+    + `S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+}
+
 /** The page behind a shared invite link. */
 export const invitePageRoutes = asyncRouter();
 
 invitePageRoutes.get('/invite/:code', (req, res) => {
   const code = normalizeReferralCode(req.params.code);
   if (!code) return res.redirect('/download');
-  const download = env.nodeEnv === 'production' ? env.androidStoreUrl : '/download';
+  const isLive = env.nodeEnv === 'production';
+  const store = new URL(isLive ? env.androidStoreUrl : `${req.protocol}://${req.get('host')}/download`);
+  if (isLive) store.searchParams.set('referrer', `invite=${code}`);
+  const isAndroid = /android/i.test(req.get('user-agent') ?? '');
+  const button = (isAndroid ? appLink(code, store.href) : store.href).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const steps = isLive
+    ? 'Your code is added by itself when you install with this button.'
+    : 'After you install the app, come back to this page and tap the button again. Your code is added by itself.';
   res.type('html').send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -61,8 +77,8 @@ invitePageRoutes.get('/invite/:code', (req, res) => {
     <p>Meet new people in private 90-second chats.</p>
     <div class="code">${code}</div>
     <p>Your invite code. Press and hold to copy it.</p>
-    <a href="${download}">Get the app</a>
-    <small>Enter the code when you sign up, or in Invite Friends within ${REFERRAL_CODE_DAYS} days. You get ${REFERRAL_FRIEND_COINS} coins after you verify your phone number. For people aged 18 and over.</small>
+    <a href="${button}">Join on TalkieNest</a>
+    <small>${isAndroid ? steps : ''} You can also enter the code when you sign up, or in Invite Friends within ${REFERRAL_CODE_DAYS} days. You get ${REFERRAL_FRIEND_COINS} coins after you verify your phone number. For people aged 18 and over.</small>
   </main>
 </body>
 </html>`);

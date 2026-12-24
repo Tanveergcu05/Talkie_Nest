@@ -38,7 +38,7 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
   const shadow = cardShadow(isDark);
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [friendCode, setFriendCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [codeResult, setCodeResult] = useState('');
@@ -65,12 +65,13 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
     };
   }, [load]);
 
-  const copyCode = async () => {
+  const copy = async (what: 'code' | 'link') => {
     if (!info) return;
-    await Clipboard.setStringAsync(info.code).catch(() => {});
-    setCopied(true);
+    if (what === 'link') await resolveApiBaseUrl().catch(() => {});
+    await Clipboard.setStringAsync(what === 'code' ? info.code : getInviteUrl(info.code)).catch(() => {});
+    setCopied(what);
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+    copiedTimer.current = setTimeout(() => setCopied(null), 2000);
   };
 
   const share = async () => {
@@ -138,16 +139,22 @@ export default function InviteFriendsScreen({ onClose }: { onClose: () => void }
               <View style={styles.codeRow}>
                 <Text style={styles.code} selectable>{info.code}</Text>
                 <TouchableOpacity
-                  onPress={() => { void copyCode(); }}
+                  onPress={() => { void copy('code'); }}
                   style={styles.copy}
                   accessibilityRole="button"
-                  accessibilityLabel={copied ? t.copied : t.copy}
+                  accessibilityLabel={copied === 'code' ? t.copied : t.copy}
                 >
-                  {copied ? <Check size={16} color={colors.textDark} /> : <Copy size={16} color={colors.textDark} />}
-                  <Text style={styles.copyText}>{copied ? t.copied : t.copy}</Text>
+                  {copied === 'code' ? <Check size={16} color={colors.textDark} /> : <Copy size={16} color={colors.textDark} />}
+                  <Text style={styles.copyText}>{copied === 'code' ? t.copied : t.copy}</Text>
                 </TouchableOpacity>
               </View>
               <GradientButton label={t.share} onPress={() => { void share(); }} />
+              <GradientButton
+                label={copied === 'link' ? t.linkCopied : t.copyLink}
+                variant="outline"
+                onPress={() => { void copy('link'); }}
+                style={styles.copyLink}
+              />
             </View>
 
             <View style={[styles.card, styles.totals, shadow]}>
@@ -269,6 +276,7 @@ const createStyles = (colors: AppColorPalette) => StyleSheet.create({
   },
   code: { fontSize: fontSizes.xxl, fontWeight: '800', letterSpacing: 3, color: colors.textDark },
   copy: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.sm },
+  copyLink: { marginTop: spacing.sm },
   copyText: { fontSize: fontSizes.sm, fontWeight: '700', color: colors.textDark },
   totals: { flexDirection: 'row' },
   total: { flex: 1, alignItems: 'center' },

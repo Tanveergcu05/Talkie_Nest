@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, TouchableOpacity, View } from 'react-native';
 import { Trash2 } from 'lucide-react-native';
 import { Text, TextInput } from '../ui/AppText';
+import KeyboardModalBody from '../ui/KeyboardModalBody';
 import GradientButton from '../ui/GradientButton';
 import type { ShowDialog } from '../ui/AppDialog';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -66,7 +67,7 @@ export default function DeleteAccountModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <View style={styles.modalOverlay}>
+      <KeyboardModalBody>
         <View style={styles.modalCard}>
           <Trash2 size={28} color={colors.red500} />
           <Text style={styles.modalTitle}>Delete Account?</Text>
@@ -114,7 +115,7 @@ export default function DeleteAccountModal({
             />
           </View>
         </View>
-      </View>
+      </KeyboardModalBody>
     </Modal>
   );
 }

@@ -85,10 +85,14 @@ const FOUND_SERVER_KEY = 'talkienest_test_server';
 /** Test builds: the server's address for phones on other networks. */
 const PUBLIC_SERVER_KEY = 'talkienest_test_public_server';
 
+/** Set while the test server is open to the internet, for links that friends elsewhere open. */
+let publicTestServer: string | null = null;
+
 /** The server names this address itself, so a phone that was once at home also works on mobile data. */
 export async function rememberPublicTestServer(url: string | undefined): Promise<void> {
-  if (IS_STORE_BUILD || !url || !/^https:\/\/[\w.-]+$/.test(url)) return;
-  await AsyncStorage.setItem(PUBLIC_SERVER_KEY, url).catch(() => {});
+  publicTestServer = !IS_STORE_BUILD && url && /^https:\/\/[\w.-]+$/.test(url) ? url : null;
+  if (!publicTestServer) return;
+  await AsyncStorage.setItem(PUBLIC_SERVER_KEY, publicTestServer).catch(() => {});
 }
 
 /** Test builds: use the server a tester typed in. Returns false when no TalkieNest server answers there. */
@@ -120,7 +124,7 @@ export function getAppDownloadUrl(): string {
     return /\/download\/?$/i.test(override) ? override : `${override}/download`;
   }
 
-  let base = getApiBaseUrl();
+  let base = publicTestServer ?? getApiBaseUrl();
   // Friend's phone cannot open 127.0.0.1 on your PC — use LAN host when available
   if (/127\.0\.0\.1|localhost/i.test(base) && BAKED_LAN_HOST) {
     base = buildBaseUrl(BAKED_LAN_HOST, PORT, BAKED_USE_HTTPS);

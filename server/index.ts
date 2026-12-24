@@ -181,7 +181,7 @@ a.btn{display:inline-block;margin-top:1rem;padding:1rem 1.4rem;background:#e11d4
 p{line-height:1.5;color:#4b5563}
 </style></head><body>
 <h1>TalkieNest install</h1>
-<p>Same Wi‑Fi as PC required. Tap below to download APK, then Install.</p>
+<p>Tap below to download the test app, then install it. Invited by a friend? Open their link again afterwards.</p>
 <a class="btn" href="/download/TalkieNest-wifi.apk">Download TalkieNest-wifi.apk</a>
 </body></html>`);
     });

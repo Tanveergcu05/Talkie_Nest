@@ -35,10 +35,13 @@ const en = {
     copy: 'Copy',
     copied: 'Copied',
     share: 'Invite a friend',
+    copyLink: 'Copy invite link',
+    linkCopied: 'Link copied',
     shareTitle: 'Invite to TalkieNest',
     shareMessage: (code: string, coins: number, url: string) => (
       `Join me on TalkieNest and meet new people in private 90-second chats.\n\n`
-      + `Use my invite code ${code} when you sign up and get ${coins} coins.\n\n${url}`
+      + `Open my invite link. My code is added by itself, and you get ${coins} coins after you verify your phone number.\n\n${url}\n\n`
+      + `Invite code: ${code}`
     ),
     invited: 'Joined',
     counted: 'Counted',
@@ -49,8 +52,8 @@ const en = {
     milestoneDone: 'Reached',
     stepsTitle: 'How it works',
     steps: [
-      'Send your invite to a friend.',
-      'Your friend signs up with your code.',
+      'Send your invite link to a friend.',
+      'Your friend opens the link and signs up. Your code is added by itself.',
       'When your friend verifies their phone number, you both get coins.',
     ],
     friendsTitle: 'Your friends',
@@ -68,6 +71,10 @@ const en = {
     codeWaiting: (coins: number) => `You joined with an invite. Verify your phone number in Profile to get ${coins} coins.`,
     loadFailed: 'Could not load your invites. Check your internet and try again.',
     retry: 'Try again',
+    ready: (code: string) => `Invite code ${code} will be added when you join.`,
+    useTitle: 'Use this invite?',
+    useMessage: (code: string) => `Add invite code ${code} to your account?`,
+    later: 'Not now',
     signupLabel: 'Invite code (optional)',
     signupHint: 'From a friend? You both get coins after you verify your phone number. Your friend sees your display name.',
   },

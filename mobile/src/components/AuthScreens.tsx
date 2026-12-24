@@ -106,7 +106,7 @@ export function PasswordInput({
   );
 }
 
-export function WelcomeScreen({ onNavigate }: NavProps) {
+export function WelcomeScreen({ onNavigate, linkedInvite }: NavProps & { linkedInvite?: string }) {
   const { height } = useWindowDimensions();
   const { colors: theme } = useAppTheme();
   return (
@@ -127,6 +127,9 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
       </View>
 
       <View style={styles.welcomeActions}>
+        {linkedInvite ? (
+          <Text style={[styles.switchText, { color: theme.textDark, textAlign: 'center' }]}>{strings.invite.ready(linkedInvite)}</Text>
+        ) : null}
         <GradientButton label="Quick Start" onPress={() => onNavigate(AppScreen.QUICKSTART)} />
         <GradientButton label="Sign Up" variant="outline" onPress={() => onNavigate(AppScreen.SIGNUP)} />
         <TouchableOpacity onPress={() => onNavigate(AppScreen.LOGIN)} style={styles.switchLink}>
@@ -425,7 +428,10 @@ export function LoginScreen({
 export function SignupScreen({
   onSignup,
   onNavigate,
+  linkedInvite,
 }: {
+  /** From an invite link. */
+  linkedInvite?: string;
   onSignup: (profile: UserProfile, password: string, customUserId?: string, inviteCode?: string) => void | Promise<void>;
 } & NavProps) {
   const { colors: theme } = useAppTheme();
@@ -441,7 +447,7 @@ export function SignupScreen({
   const [passwordFieldError, setPasswordFieldError] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const [ageError, setAgeError] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(linkedInvite ?? '');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsError, setTermsError] = useState('');
   const [interestsError, setInterestsError] = useState('');
@@ -452,6 +458,8 @@ export function SignupScreen({
   const ageRef = useRef<TextInput>(null);
   const scrollRef = useRef<ScrollView>(null);
   const fieldOffsets = useRef<Record<string, number>>({});
+
+  useEffect(() => { if (linkedInvite) setInviteCode(linkedInvite); }, [linkedInvite]);
 
   const idSuggestions = useMemo(() => suggestTalkieIds(fullName), [fullName]);
 

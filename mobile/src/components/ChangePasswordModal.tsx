@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useAppTheme } from '../context/ThemeContext';
 import { showAppDialog } from '../services/dialogService';
 import { changePassword } from '../services/passwordApi';
@@ -9,6 +9,7 @@ import { toUserMessage } from '../utils/userFacingError';
 import { PasswordInput } from './AuthScreens';
 import { Text } from './ui/AppText';
 import FieldError from './ui/FieldError';
+import KeyboardModalBody from './ui/KeyboardModalBody';
 import GradientButton from './ui/GradientButton';
 
 export default function ChangePasswordModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -55,7 +56,7 @@ export default function ChangePasswordModal({ visible, onClose }: { visible: boo
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView style={styles.overlay} behavior="padding">
+      <KeyboardModalBody>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <Text style={[styles.title, { color: colors.textDark }]}>Change password</Text>
           <PasswordInput value={current} onChangeText={setCurrent} placeholder="Current password" theme={colors} />
@@ -80,14 +81,13 @@ export default function ChangePasswordModal({ visible, onClose }: { visible: boo
             <Text style={{ color: colors.textGray, fontSize: fontSizes.sm }}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardModalBody>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'center', padding: spacing.xl, backgroundColor: 'rgba(0,0,0,0.5)' },
-  card: { borderRadius: radius.xl, padding: spacing.xl, gap: spacing.md },
+  card: { width: '100%', borderRadius: radius.xl, padding: spacing.xl, gap: spacing.md },
   title: { fontSize: fontSizes.lg, fontWeight: '800', textAlign: 'center' },
   hint: { fontSize: fontSizes.xs, lineHeight: 16 },
   cancel: { alignItems: 'center', padding: spacing.sm },

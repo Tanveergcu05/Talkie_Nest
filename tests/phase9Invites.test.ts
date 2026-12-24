@@ -112,6 +112,13 @@ describe.skipIf(!servicesAvailable)('invite friends', () => {
     expect(await invites(inviter)).toMatchObject({ rewarded: 4, coinsEarned: 1500 });
   });
 
+  it('opens the app with the code from the shared page', async () => {
+    const page = await requestApp<string>(app, 'GET', '/invite/ABC2345', { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 12)' } });
+    expect(String(page.body)).toContain('href="intent://invite/ABC2345#Intent;scheme=talkienest;package=com.talkienest.app;');
+    const other = await requestApp<string>(app, 'GET', '/invite/ABC2345');
+    expect(String(other.body)).not.toContain('intent://');
+  });
+
   it('shows the code on the shared page and never echoes anything else', async () => {
     const page = await requestApp<string>(app, 'GET', '/invite/abc2345');
     expect(page.status).toBe(200);
