@@ -143,15 +143,17 @@ export function getChatApiUrl(): string {
 
 async function answers(base: string, timeoutMs: number): Promise<boolean> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Cancelling alone is not enough: an answer cancelled while it is being read never finishes,
+  // and the app would wait for its server forever.
+  const tooLate = new Promise<false>((resolve) => {
+    timer = setTimeout(() => { resolve(false); ctrl.abort(); }, timeoutMs);
+  });
+  const asked = (async () => {
     const res = await fetch(`${base}/api/match/online-count`, { signal: ctrl.signal });
     return res.ok && typeof (await res.json())?.count === 'number';
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  })().catch(() => false);
+  return Promise.race([asked, tooLate]).finally(() => clearTimeout(timer));
 }
 
 /** Asks all at once, so that addresses which no longer exist cost no time. */

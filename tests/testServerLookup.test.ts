@@ -67,6 +67,21 @@ describe('server lookup', () => {
     expect(home.getApiBaseUrl()).toBe('https://other.trycloudflare.com');
   });
 
+  it('tries again after an answer that was cut off while it was read', async () => {
+    const { resolveApiBaseUrl } = await config();
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', async () => ({ ok: true, json: () => new Promise(() => {}) }));
+      const first = resolveApiBaseUrl().catch((err: Error) => err.message);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await first).toContain("Can't connect");
+      vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ count: 1 }) }));
+      expect(await resolveApiBaseUrl()).toMatch(/^http/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never searches the network in a store build', async () => {
     variant.store = true;
     online.add('http://192.168.100.151:3000');
