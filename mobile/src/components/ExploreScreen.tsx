@@ -65,6 +65,7 @@ import ChatRequestsList from './ChatRequestsList';
 import AboutModal from './explore/AboutModal';
 import ChatRow from './explore/ChatRow';
 import HowItWorksModal from './explore/HowItWorksModal';
+import { onlineRange } from '../utils/onlineRange';
 import LogoutModal from './explore/LogoutModal';
 import SettingsModal from './explore/SettingsModal';
 import Sidebar, { type SidebarHandle, type SidebarItem } from './explore/Sidebar';
@@ -865,9 +866,9 @@ export default function ExploreScreen({
                 </Text>
               </TouchableOpacity>
               {typeof onlineCount === 'number' ? (
-                <View style={styles.onlinePill} accessibilityLabel={`${onlineCount} users online`}>
+                <View style={styles.onlinePill} accessibilityLabel={`${onlineRange(onlineCount)} online now`.trim()}>
                   <View style={styles.onlineDot} />
-                  <Text style={styles.onlinePillText}>{onlineCount.toLocaleString()} online</Text>
+                  <Text style={styles.onlinePillText}>{`${onlineRange(onlineCount)} online`.trim().replace(/^o/, 'O')}</Text>
                 </View>
               ) : null}
             </View>

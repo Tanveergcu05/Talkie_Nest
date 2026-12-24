@@ -78,9 +78,11 @@ function MessageMeta({
   return (
     <View style={styles.metaRow}>
       <Text style={[styles.timestamp, { color: theme.mutedText }]}>{messageTime(message)}</Text>
-      {message.status === 'seen'
-        ? <CheckCheck size={13} color={colors.primary} />
-        : <Check size={13} color={theme.mutedText} />}
+      <View style={styles.tick}>
+        {message.status === 'seen'
+          ? <CheckCheck size={16} strokeWidth={2.5} color={colors.primary} />
+          : <Check size={16} strokeWidth={2.5} color={theme.mutedText} />}
+      </View>
     </View>
   );
 }
@@ -324,6 +326,8 @@ const createStyles = themedStyles((colors: AppColorPalette) => StyleSheet.create
   peerText: { fontSize: fontSizes.sm, lineHeight: 20 },
   timestamp: { fontSize: fontSizes.xs, marginTop: 4, paddingHorizontal: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  /** On the line of the time, clear of the edge: it looked cut in half there. */
+  tick: { width: 18, height: 16, marginTop: 4, marginRight: 4, alignItems: 'center', flexShrink: 0 },
   failedHint: { fontSize: fontSizes.xs, color: colors.red500, fontWeight: '600' },
   replyQuote: {
     borderLeftWidth: 3, borderRadius: 8,

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { onlineRange } from '../utils/onlineRange';
 import {
   View,
   StyleSheet,
@@ -219,7 +220,7 @@ export default function SearchingScreen({ onCancel, onMatched, onlineCount = 0 }
           <View style={styles.onlineBanner}>
             <Users size={16} color={colors.primary} />
             <Text style={styles.onlineText}>
-              <Text style={styles.onlineNum}>{Math.max(liveCount, 0).toLocaleString()}</Text> {strings.searching.usersOnline}
+              <Text style={styles.onlineNum}>{onlineRange(liveCount)}</Text> {strings.searching.usersOnline}
             </Text>
             <View style={styles.livePill}>
               <Zap size={10} color={colors.emerald400} />
