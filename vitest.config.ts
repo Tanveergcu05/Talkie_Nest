@@ -10,6 +10,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL
         || 'postgresql://talkienest:talkienest@localhost:5432/talkienest_test',
+      ADMIN_KEY: 'test-admin-key-16ch',
       // Tests check the offline state right away; the grace period has its own test.
       RECONNECT_GRACE_SECONDS: '0',
       MEDIA_DIR: path.join(os.tmpdir(), 'talkienest-test-media'),

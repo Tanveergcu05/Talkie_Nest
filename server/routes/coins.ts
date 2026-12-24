@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { coinsRateLimiter } from '../middleware/rateLimit.js';
 import { env } from '../config/env.js';
@@ -12,9 +12,10 @@ import * as coinService from '../services/coinService.js';
 import * as chatService from '../services/chatService.js';
 import * as matchService from '../services/matchService.js';
 import { getIo } from '../sockets/io.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
 const MEDIA_COST = 50;
-const router = Router();
+const router = asyncRouter();
 
 /** Google calls this after someone watched a rewarded ad to the end. */
 router.get('/ad-callback', async (req, res) => {
@@ -142,10 +143,10 @@ router.get('/history', authMiddleware, async (req, res) => {
   res.json({ history: await coinService.getCoinHistory(req.user!.id) });
 });
 
+/** Only reports the state: pressing Continue in a chat unlocks the bonus (socket event "decision"). */
 router.post('/unlock-welcome', authMiddleware, async (req, res) => {
-  const unlocked = await coinService.unlockWelcomeBonus(req.user!.id);
   const wallet = await coinService.getWalletInfo(req.user!.id);
-  res.json({ unlocked, ...wallet });
+  res.json({ unlocked: wallet.welcomeBonusUnlocked, ...wallet });
 });
 
 router.post('/claim-welcome', authMiddleware, async (req, res) => {

@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env.js';
 import { adminRateLimiter, failedAdminKeyLimiter } from '../middleware/rateLimit.js';
 import { secureCompareSecret } from '../utils/secureCompare.js';
@@ -9,8 +9,9 @@ import {
   updateRuntimeSettings,
   type AppRuntimeSettings,
 } from '../services/appSettingsService.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 
 function adminGuard(req: Request, res: Response, next: NextFunction) {
   const key = req.headers['x-admin-key'];

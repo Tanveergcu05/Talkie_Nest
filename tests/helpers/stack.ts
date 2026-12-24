@@ -18,6 +18,7 @@ import { connectRedis, getRedis } from '../../server/redis/client.js';
 import { registerUser } from '../../server/services/authService.js';
 import { joinQueue } from '../../server/services/matchService.js';
 import { registerIo } from '../../server/sockets/io.js';
+import { globalErrorHandler } from '../../server/middleware/errors.js';
 import { setupSockets } from '../../server/sockets/index.js';
 import { setUseMemoryStoreForTests } from '../../server/store/memory.js';
 import { lockTestDatabase, preparePostgres } from './postgres.js';
@@ -49,6 +50,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/invites', inviteApiRoutes);
 app.use(invitePageRoutes);
+app.use(globalErrorHandler);
 
 let server: http.Server;
 let unlock: (() => Promise<void>) | null = null;

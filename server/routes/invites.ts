@@ -1,12 +1,12 @@
-import { Router } from 'express';
 import { env } from '../config/env.js';
 import { REFERRAL_CODE_DAYS, REFERRAL_FRIEND_COINS } from '../constants/coins.js';
 import { sanitizeError } from '../logging/sanitize.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { coinsRateLimiter } from '../middleware/rateLimit.js';
 import { getInviteInfo, normalizeReferralCode, useReferralCode } from '../services/referralService.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-export const inviteApiRoutes = Router();
+export const inviteApiRoutes = asyncRouter();
 inviteApiRoutes.use(coinsRateLimiter, authMiddleware);
 
 inviteApiRoutes.get('/', async (req, res) => {
@@ -31,7 +31,7 @@ inviteApiRoutes.post('/use-code', async (req, res) => {
 });
 
 /** The page behind a shared invite link. */
-export const invitePageRoutes = Router();
+export const invitePageRoutes = asyncRouter();
 
 invitePageRoutes.get('/invite/:code', (req, res) => {
   const code = normalizeReferralCode(req.params.code);

@@ -1,9 +1,9 @@
-import { Router } from 'express';
 import { env } from '../config/env.js';
 import { REPORT_EVIDENCE_DAYS } from '../services/dataRetention.js';
 import { photoModerationActive } from '../services/photoModeration.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 
 function legalPage(title: string, bodyHtml: string): string {
   const navLink = (href: string, label: string) => (

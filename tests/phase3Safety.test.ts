@@ -118,6 +118,8 @@ describe.skipIf(!ready)('phase 3', () => {
       const done = await call('post', '/api/auth/password/reset/finish', undefined, { resetToken, talkieId: u.talkieId, newPassword: NEW_PASSWORD });
       expect(done.status).toBe(200);
       expect((await call('get', '/api/auth/me', u)).status).toBe(401);
+      const second = await call('post', '/api/auth/password/reset/finish', undefined, { resetToken, talkieId: u.talkieId, newPassword: `${NEW_PASSWORD}2` });
+      expect(second.status).toBe(400);
       expect((await call('get', '/api/auth/me', done.body.token)).status).toBe(200);
       expect((await call('get', '/api/auth/me', other)).status).toBe(200);
     });

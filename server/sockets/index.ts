@@ -38,6 +38,32 @@ function inboxPreview(text: string, type?: string, mediaType?: string): string {
 
 const MAX_MESSAGE_LENGTH = 4000;
 
+/** More than fast typing ever needs, and enough for texts that waited for the internet. */
+const MESSAGE_LIMIT = 30;
+const MESSAGE_WINDOW_MS = 10_000;
+const sentLately = new Map<string, { count: number; since: number }>();
+
+function sendsTooFast(userId: string): boolean {
+  const now = Date.now();
+  if (sentLately.size > 5000) {
+    for (const [id, w] of sentLately) if (now - w.since >= MESSAGE_WINDOW_MS) sentLately.delete(id);
+  }
+  const current = sentLately.get(userId);
+  if (!current || now - current.since >= MESSAGE_WINDOW_MS) {
+    sentLately.set(userId, { count: 1, since: now });
+    return false;
+  }
+  current.count += 1;
+  return current.count > MESSAGE_LIMIT;
+}
+
+/** The phone draws text that starts with this mark as a coin transfer, so only a real gift may carry it. */
+const GIFT_MARK = '[GIFT]';
+
+function withoutGiftMark(text: string): string {
+  return text.replace(/^(\s*\[GIFT\])+\s*/i, '');
+}
+
 /** Number pieces each sender typed one after another ("0301", then "2345678"). */
 const numberPieces = new Map<string, { digits: string; at: number }>();
 const PIECE_WINDOW_MS = 60_000;
@@ -387,7 +413,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       return done;
     };
 
-    socket.on('send_message', safeSocketHandler(socket, 'send_message', inOrder(async ({ roomId, text, type, replyTo, clientTempId }: {
+    socket.on('send_message', safeSocketHandler(socket, 'send_message', inOrder(async ({ roomId, text: typed, type, replyTo, clientTempId }: {
       roomId: string;
       text: string;
       type?: string;
@@ -395,6 +421,11 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       clientTempId?: string;
     }) => {
       const tempId = typeof clientTempId === 'string' ? clientTempId.slice(0, 80) : undefined;
+      if (sendsTooFast(userId)) {
+        socket.emit('error_message', { error: 'You are sending messages too fast. Please wait a moment.', clientTempId: tempId });
+        return;
+      }
+      const text = typeof typed === 'string' ? withoutGiftMark(typed) : '';
       const chat = typeof roomId === 'string' ? await chatService.getChatByRoom(roomId) : null;
       const isParticipant = !!chat && chatService.isChatParticipant(chat, userId);
       const alreadySent = isParticipant && tempId
@@ -404,7 +435,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         socket.emit('message_ack', { ...alreadySent, roomId, clientTempId: tempId });
         return;
       }
-      if (typeof text !== 'string' || !text.trim()) {
+      if (!text.trim()) {
         socket.emit('error_message', { error: 'Message is empty', clientTempId: tempId });
         return;
       }
@@ -505,8 +536,10 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         return;
       }
 
-      // Closing the chat screen: a skip, unless both already kept the chat.
-      if (decision === 'leave' && chat.is_locked) return;
+      // Both kept this chat, so one person alone cannot delete it. The app also sends a skip
+      // after Block and after Report, and unblocking must find the chat again.
+      if (decision !== 'agree' && chat.is_locked) return;
+      // Closing the chat screen is a skip too.
       if (decision === 'skip' || decision === 'leave') {
         const peerId = chatService.peerIdFromChat(chat, userId);
         if (peerId) await matchService.addCooldown(userId, peerId);
@@ -519,6 +552,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
 
       if (decision !== 'agree') return;
       const result = await chatService.recordDecision(roomId, userId, 'agree');
+      if (chat.mode === 'p2p' && !result.wiped) await coinService.unlockWelcomeBonus(userId);
       if (result.locked) {
         clearRoomTimer(roomId);
         const peerId = chatService.peerIdFromChat(chat, userId);
@@ -579,7 +613,7 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         return;
       }
 
-      const msgText = `[GIFT] ${giftAmount} coins`;
+      const msgText = `${GIFT_MARK} ${giftAmount} coins`;
       const msg = await chatService.saveMessage(chat.id, userId, msgText, 'text');
       const payload = { ...msg, sender: 'user' as const, roomId };
       socket.emit('message_ack', payload);

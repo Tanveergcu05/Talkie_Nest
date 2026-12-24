@@ -1,6 +1,5 @@
 import { getIo } from '../sockets/io.js';
 import { deliverMatch } from '../sockets/matchDelivery.js';
-import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendRouteError } from '../middleware/errors.js';
 import * as chatRequestService from '../services/chatRequestService.js';
@@ -9,8 +8,9 @@ import * as matchService from '../services/matchService.js';
 import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import { getUserRowByTalkieId } from '../services/authService.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 const ID_SEARCH_COST = 100;
 
 router.get('/online-count', async (_req, res) => {

@@ -72,10 +72,6 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
           >
             {loading ? 'Verifying...' : 'Sign In'}
           </button>
-
-          <p className="text-xs text-gray-600 text-center">
-            Dev default: <code className="text-gray-500">talkienest-admin-dev</code>
-          </p>
         </form>
       </div>
     </div>

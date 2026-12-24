@@ -1,12 +1,12 @@
-import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { chatRespondRateLimiter, reportRateLimiter } from '../middleware/rateLimit.js';
 import { env } from '../config/env.js';
 import { sendRouteError } from '../middleware/errors.js';
 import { validateReportReason } from '../utils/validation.js';
 import * as chatService from '../services/chatService.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 
 router.post('/report', authMiddleware, reportRateLimiter, async (req, res) => {
   try {

@@ -1,11 +1,11 @@
-import { Router } from 'express';
 import { env } from '../config/env.js';
 import { useMemoryStore } from '../store/memory.js';
 import { checkDatabaseHealth, checkRedisHealth } from '../db/health.js';
 import { isServerReady } from '../logging/startup.js';
 import { getSocketAdapterStatus } from '../sockets/redisAdapter.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
 
-const router = Router();
+const router = asyncRouter();
 
 async function dependencyChecks() {
   const checks: Record<string, string> = {
