@@ -20,8 +20,7 @@ import { launchGallerySafely, launchCameraSafely } from '../utils/pickImage';
 
 import {
   Menu, Compass, User, MessageSquare, X, ShieldCheck, Sparkles, HelpCircle,
-  Settings, Star, Coins, Info, Share2, Edit3, EyeOff, ChevronRight,
-  MessageSquare,
+  Settings, Star, Coins, Info, Share2, Edit3, EyeOff, ChevronRight, Mail,
 } from 'lucide-react-native';
 
 import { AppScreen, UserProfile, SavedChatSession, ExploreIntent } from '../types';
@@ -735,7 +734,7 @@ export default function ExploreScreen({
       value: coins.toLocaleString(),
     },
     { icon: Share2, label: 'Invite Friends', onPress: () => { setShowInvites(true); closeSidebar(); } },
-    { icon: MessageSquare, label: 'Send Feedback', onPress: () => { setShowFeedback(true); closeSidebar(); } },
+    { icon: Mail, label: 'Send Feedback', onPress: () => { setShowFeedback(true); closeSidebar(); } },
     { icon: Info, label: 'About TalkieNest', onPress: () => { setShowAbout(true); closeSidebar(); } },
   ];
 
