@@ -211,7 +211,9 @@ export default function ChatScreen({
       onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); onConfirm?.(); },
       onCancel: () => {
         setDialog((d) => ({ ...d, visible: false }));
-        options?.onCancel?.();
+        // With only an OK button, Back and a tap outside mean OK. "Chat ended" left the chat open here.
+        if (options?.cancelLabel) options.onCancel?.();
+        else onConfirm?.();
       },
     });
   }, []);
