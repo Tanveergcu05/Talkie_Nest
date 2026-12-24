@@ -6,6 +6,7 @@ import { ensureAdMobReady } from '../../services/admobService';
 /** Bottom Explore banner — fails soft if native AdMob module is missing. */
 export default function ExploreBannerAd() {
   const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [hidden, setHidden] = useState(Platform.OS === 'web');
 
   const Banner = useMemo(() => {
@@ -39,11 +40,12 @@ export default function ExploreBannerAd() {
   if (!size) return null;
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, !loaded && styles.loading]}>
       <BannerAd
         unitId={AD_UNIT_BANNER}
         size={size}
         requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+        onAdLoaded={() => setLoaded(true)}
         onAdFailedToLoad={() => setHidden(true)}
       />
     </View>
@@ -56,4 +58,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'transparent',
   },
+  // The ad view takes its full height as soon as it asks for an ad. Without this the screen above
+  // moves up for an empty band, and back down when no ad comes.
+  loading: { height: 0, overflow: 'hidden' },
 });
