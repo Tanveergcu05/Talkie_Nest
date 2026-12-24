@@ -133,6 +133,29 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       expect(saw(socket, 'match_found')[0].data.peer.id).toBe(polling.id);
     });
 
+    it('does not match a new person with somebody who just closed the app', async () => {
+      const [gone, fresh] = [await newUser(), await newUser()];
+      const goneSocket = await connect(gone);
+      (env as { reconnectGraceSeconds: number }).reconnectGraceSeconds = 1;
+      try {
+        goneSocket.emit('join_queue');
+        await waitFor(() => saw(goneSocket, 'queue_waiting').length > 0, 'waiting state');
+        goneSocket.close();
+        await settle();
+        const freshSocket = await connect(fresh);
+        freshSocket.emit('join_queue');
+        await waitFor(() => saw(freshSocket, 'queue_waiting').length > 0, 'waiting state');
+        expect(saw(freshSocket, 'match_found')).toEqual([]);
+
+        // Back within a moment: they meet after all.
+        const back = await connect(gone);
+        back.emit('join_queue');
+        await waitFor(() => saw(back, 'match_found').length > 0, 'match');
+      } finally {
+        (env as { reconnectGraceSeconds: number }).reconnectGraceSeconds = 0;
+      }
+    });
+
     it('keeps the match for someone who was offline for a moment', async () => {
       const [a, b] = [await newUser(), await newUser()];
       expect((await post(a, '/api/match/join')).body).toEqual({ status: 'waiting' });
@@ -244,6 +267,74 @@ describe.skipIf(!servicesAvailable)('phase 2: reliable chat', () => {
       expect(saw(sb, 'session_wiped')[0].data).toEqual({ roomId, reason: 'skip' });
       await match.joinQueue(a.id);
       expect(await match.joinQueue(b.id)).toBeNull();
+    });
+
+    it('tells a person who continues after the other one left', async () => {
+      const { roomId, sa } = await openChat();
+      await pool.query('DELETE FROM chats WHERE room_id = $1', [roomId]);
+      sa.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sa, 'room_unavailable').length > 0, 'the answer');
+    });
+
+    it('tells a phone that is not back in the room yet about a skip', async () => {
+      const { b, roomId, sa } = await openChat();
+      const reconnected = await connect(b);
+      sa.emit('decision', { roomId, decision: 'skip' });
+      await waitFor(() => saw(reconnected, 'session_wiped').length > 0, 'skip');
+    });
+
+    it('tells who already continued: after a reconnect, and when that person left the screen', async () => {
+      const { a, roomId, sa, sb } = await openChat();
+      sa.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sb, 'peer_continue_request').length > 0, 'the question');
+      sa.disconnect();
+      const back = await connect(a);
+      sb.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(back, 'inbox_message').length > 0, 'the kept chat');
+      expect(saw(back, 'inbox_message')[0].data).toMatchObject({ roomId, isLocked: true });
+
+      const next = await openChat();
+      next.sa.emit('decision', { roomId: next.roomId, decision: 'agree' });
+      await waitFor(() => saw(next.sa, 'continue_waiting').length > 0, 'the answer');
+      next.sb.emit('join_room', { roomId: next.roomId });
+      await waitFor(() => saw(next.sb, 'peer_continue_request').length > 1, 'the question again');
+
+      // The app stays connected and in the room when only the chat screen is closed.
+      next.sb.emit('decision', { roomId: next.roomId, decision: 'agree' });
+      await waitFor(() => saw(next.sa, 'inbox_message').length > 0, 'the kept chat on the same connection');
+    });
+
+    it('reaches a phone that has just reconnected and does not count as connected yet', async () => {
+      const { a, roomId, sb } = await openChat();
+      const phone = await connect(a);
+      await settle();
+      await getRedis().del(KEYS.connections(a.id));
+      sb.emit('send_message', { roomId, text: 'hello' });
+      await waitFor(() => saw(phone, 'inbox_message').length > 0, 'the message');
+    });
+
+    it('gives a phone that was offline the chat that was kept meanwhile', async () => {
+      const { a, b, roomId, sa, sb } = await openChat();
+      sa.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sb, 'peer_continue_request').length > 0, 'the question');
+      sa.disconnect();
+      sb.emit('decision', { roomId, decision: 'agree' });
+      await waitFor(() => saw(sb, 'session_locked').length > 0, 'lock');
+      const back = await connect(a);
+      await waitFor(() => saw(back, 'kept_chats').length > 0, 'the kept chat');
+      expect(saw(back, 'kept_chats')[0].data).toEqual([expect.objectContaining({ roomId, fromUserId: b.id })]);
+    });
+
+    it('closing the screen ends an open chat, but never one that both kept', async () => {
+      const open = await openChat();
+      open.sa.emit('decision', { roomId: open.roomId, decision: 'leave' });
+      await waitFor(() => saw(open.sb, 'session_wiped').length > 0, 'leave');
+
+      const kept = await openChat();
+      await pool.query('UPDATE chats SET is_locked = TRUE WHERE room_id = $1', [kept.roomId]);
+      kept.sa.emit('decision', { roomId: kept.roomId, decision: 'leave' });
+      await settle();
+      expect(await chatRow(kept.roomId)).toMatchObject({ is_locked: true });
     });
   });
 

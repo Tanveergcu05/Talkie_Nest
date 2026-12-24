@@ -56,7 +56,8 @@ export default ({ config }: ConfigContext) => ({
       process.env.GOOGLE_SERVICES_JSON
       || './google-services.json',
     predictiveBackGestureEnabled: false,
-    softwareKeyboardLayoutMode: 'pan',
+    // The screens make room for the keyboard themselves; 'pan' would move the window up as well.
+    softwareKeyboardLayoutMode: 'resize',
     permissions: [
       'INTERNET',
       'CAMERA',
@@ -142,6 +143,11 @@ export default ({ config }: ConfigContext) => ({
           ndkVersion: '27.1.12297006',
           // Allow HTTP for development + local preview APKs (LAN/USB). HTTPS-only in production.
           usesCleartextTraffic: !isProduction,
+          // Drops the Java code nobody calls. Phones with little memory start the app much faster.
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          // Libraries look up some classes by name.
+          extraProguardRules: '-dontobfuscate',
         },
       },
     ],

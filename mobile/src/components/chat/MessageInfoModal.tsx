@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Modal, TouchableOpacity, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../ui/AppText';
 import { strings } from '../../i18n/strings';
 import { X } from 'lucide-react-native';
@@ -16,6 +17,7 @@ interface Props {
 export default function MessageInfoModal({ visible, message, onClose }: Props) {
   const { colors } = useAppTheme();
   const styles = createStyles(colors);
+  const insets = useSafeAreaInsets();
   if (!message) return null;
 
   const previewText = message.type === 'image' || message.type === 'view-once'
@@ -25,7 +27,7 @@ export default function MessageInfoModal({ visible, message, onClose }: Props) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, { paddingBottom: insets.bottom + spacing.xxl }]}>
           <TouchableOpacity
             onPress={onClose}
             style={styles.close}

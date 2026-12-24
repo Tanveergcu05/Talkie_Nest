@@ -24,7 +24,7 @@ interface Props {
 }
 
 function chatLastPreview(lastMsg?: { text?: string; type?: string; mediaType?: string }): string {
-  if (!lastMsg) return 'No messages';
+  if (!lastMsg) return 'Chat saved. Tap to open.';
   const kind = lastMsg.type === 'view-once'
     ? lastMsg.mediaType
     : (lastMsg.type && lastMsg.type !== 'text' ? lastMsg.type : lastMsg.mediaType);

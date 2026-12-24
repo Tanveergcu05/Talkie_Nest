@@ -98,24 +98,21 @@ async function notifyPeerInbox(
   const preview = inboxPreview(text, type, mediaType);
   const fromName = sender?.display_name || 'Someone';
 
-  const peerConnected = await matchService.isUserConnected(peerId);
-
-  if (peerConnected) {
-    io.to(matchService.userRoom(peerId)).emit('inbox_message', {
-      roomId,
-      chatId: chat.id,
-      isLocked: chat.is_locked,
-      fromUserId: senderId,
-      fromName,
-      fromGender: sender?.gender || undefined,
-      fromAge: sender?.age || undefined,
-      preview,
-      message: { ...message, sender: 'matched', roomId },
-    });
-  }
+  // Always sent: a phone that has just reconnected is in this room before it counts as connected.
+  io.to(matchService.userRoom(peerId)).emit('inbox_message', {
+    roomId,
+    chatId: chat.id,
+    isLocked: chat.is_locked,
+    fromUserId: senderId,
+    fromName,
+    fromGender: sender?.gender || undefined,
+    fromAge: sender?.age || undefined,
+    preview,
+    message: { ...message, sender: 'matched', roomId },
+  });
 
   // Offline peer → Expo push (online peers get local alert via inbox_message on device)
-  if (!peerConnected) {
+  if (!await matchService.isUserConnected(peerId)) {
     void pushService.sendPushToUser(peerId, {
       title: fromName,
       body: preview || 'New message',
@@ -130,6 +127,23 @@ async function notifyPeerInbox(
       logger.warn({ err, peerId }, 'Message push failed');
     });
   }
+}
+
+/** Someone pressed Continue and left the screen: put the chat in their list now that it is kept. */
+async function announceKept(
+  io: Server,
+  chat: { id: string; user_a_id: string; user_b_id: string | null },
+  userId: string,
+  roomId: string,
+): Promise<void> {
+  const peerId = chatService.peerIdFromChat(chat, userId);
+  if (!peerId) return;
+  await notifyPeerInbox(io, { ...chat, is_locked: true }, userId, roomId, {
+    id: `kept-${chat.id}`,
+    type: 'system',
+    text: 'You both chose to continue. This chat is saved.',
+    createdAt: new Date().toISOString(),
+  });
 }
 
 async function broadcastPresence(io: Server) {
@@ -187,9 +201,11 @@ async function freeUser(io: Server, userId: string) {
 }
 
 /** End an unlocked or skipped chat for both people. */
-function announceWiped(io: Server, roomId: string, reason: 'skip'): void {
+function announceWiped(io: Server, roomId: string, reason: 'skip', userIds: (string | null)[]): void {
   clearRoomTimer(roomId);
-  io.to(roomId).emit('session_wiped', { roomId, reason });
+  // Also to each person directly: a phone that just reconnected may not be back in the room yet.
+  const people = userIds.filter((id): id is string => !!id).map(matchService.userRoom);
+  io.to([roomId, ...people]).emit('session_wiped', { roomId, reason });
   io.in(roomId).socketsLeave(roomId);
 }
 
@@ -265,6 +281,8 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await matchService.setUserOnline(userId, socket.id);
         await matchService.setUserFree(userId);
         await broadcastPresence(io);
+        const kept = await chatService.getRecentKeptChats(userId);
+        if (kept.length > 0) socket.emit('kept_chats', kept);
       } catch (err) {
         logSocketError(socket, err, 'connection_setup');
       }
@@ -341,6 +359,13 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         const secondsLeft = ensureRoomTimer(io, chat);
         if (secondsLeft !== null) {
           socket.emit('timer_tick', { roomId, secondsLeft, extensionCount: chat.extension_count ?? 0 });
+        }
+        // Back after a lost connection: what each person already chose.
+        const isA = chat.user_a_id === userId;
+        if (isA ? chat.user_a_agreed : chat.user_b_agreed) {
+          socket.emit('continue_waiting', { roomId, message: 'Waiting for them to continue...' });
+        } else if (isA ? chat.user_b_agreed : chat.user_a_agreed) {
+          socket.emit('peer_continue_request', { roomId, message: 'Would you like to continue chat?' });
         }
       }
 
@@ -465,19 +490,25 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       }
     }));
 
-    socket.on('decision', safeSocketHandler(socket, 'decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' }) => {
+    socket.on('decision', safeSocketHandler(socket, 'decision', async ({ roomId, decision }: { roomId: string; decision: 'agree' | 'skip' | 'leave' }) => {
       const chat = await chatService.getChatByRoom(roomId);
-      if (!chat) return;
+      if (!chat) {
+        // The other person left first. Without an answer this phone would wait for them forever.
+        if (decision === 'agree') socket.emit('room_unavailable', { roomId });
+        return;
+      }
       if (!chatService.isChatParticipant(chat, userId)) {
         socket.emit('error_message', { error: 'Not authorized for this room' });
         return;
       }
 
-      if (decision === 'skip') {
+      // Closing the chat screen: a skip, unless both already kept the chat.
+      if (decision === 'leave' && chat.is_locked) return;
+      if (decision === 'skip' || decision === 'leave') {
         const peerId = chatService.peerIdFromChat(chat, userId);
         if (peerId) await matchService.addCooldown(userId, peerId);
         await chatService.wipeChat(chat.id, roomId);
-        announceWiped(io, roomId, 'skip');
+        announceWiped(io, roomId, 'skip', [chat.user_a_id, chat.user_b_id]);
         if (chat.user_a_id) await freeUser(io, chat.user_a_id);
         if (chat.user_b_id) await freeUser(io, chat.user_b_id);
         return;
@@ -493,7 +524,10 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
           roomId,
           text: '🔒 Safe Zone — you both agreed to keep chatting. Timer paused.',
         });
-      } else if (!result.wiped) {
+        await announceKept(io, chat, userId, roomId);
+      } else if (result.wiped) {
+        socket.emit('room_unavailable', { roomId });
+      } else {
         socket.to(roomId).emit('peer_continue_request', {
           roomId,
           message: 'Would you like to continue chat?',

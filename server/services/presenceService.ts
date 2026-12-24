@@ -10,6 +10,8 @@ import { memoryStore, useMemoryStore } from '../store/memory.js';
  */
 export const PRESENCE_TTL_MS = 60_000;
 export const PRESENCE_REFRESH_MS = 20_000;
+/** After the last connection closes, the user is not matched with new people for this long, unless they come back. */
+const AWAY_SECONDS = 15;
 
 /** Socket.IO room holding every connection of one user. */
 export const userRoom = (userId: string) => `user:${userId}`;
@@ -24,6 +26,7 @@ export async function refreshConnections(connections: Connection[]): Promise<voi
     pipe.zadd(KEYS.presence, expiresAt, userId);
     pipe.zadd(KEYS.connections(userId), expiresAt, socketId);
     pipe.pexpire(KEYS.connections(userId), PRESENCE_TTL_MS * 2);
+    pipe.del(KEYS.away(userId));
   }
   pipe.zremrangebyscore(KEYS.presence, 0, Date.now());
   await pipe.exec();
@@ -46,7 +49,9 @@ export async function setUserOnline(userId: string, socketId?: string): Promise<
 export async function removeConnection(userId: string, socketId: string): Promise<boolean> {
   if (useMemoryStore) return memoryStore.removeConnection(userId, socketId);
   await getRedis().zrem(KEYS.connections(userId), socketId);
-  return isUserConnected(userId);
+  if (await isUserConnected(userId)) return true;
+  await getRedis().set(KEYS.away(userId), '1', 'EX', AWAY_SECONDS);
+  return false;
 }
 
 /** True when a live socket exists, so events reach the user without a push notification. */

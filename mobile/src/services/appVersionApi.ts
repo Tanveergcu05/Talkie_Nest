@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiFetch } from './apiClient';
+import { rememberPublicTestServer } from '../config';
 import { APP_VERSION } from '../constants/links';
 import { isVersionBelow } from '../utils/versionCompare';
 
@@ -13,6 +14,8 @@ export type AppVersionConfig = {
   androidStoreUrl: string;
   iosStoreUrl: string;
   message: string;
+  /** Test servers only. */
+  testPublicUrl?: string;
 };
 
 export type ForceUpdateInfo = {
@@ -62,6 +65,7 @@ export async function fetchAppVersionConfig(): Promise<AppVersionConfig | null> 
   try {
     const config = await apiFetch<AppVersionConfig>('/api/app/version');
     if (config) await cacheConfig(config);
+    await rememberPublicTestServer(config?.testPublicUrl);
     return config;
   } catch {
     return null;
@@ -75,7 +79,11 @@ export async function fetchAppVersionConfig(): Promise<AppVersionConfig | null> 
 export async function checkForceUpdate(): Promise<ForceUpdateInfo | null> {
   const live = await fetchAppVersionConfig();
   if (live) return toForceUpdateInfo(live);
+  return checkCachedForceUpdate();
+}
 
+/** The same check without internet. */
+export async function checkCachedForceUpdate(): Promise<ForceUpdateInfo | null> {
   const cached = await readCachedConfig();
   if (cached) return toForceUpdateInfo(cached);
 

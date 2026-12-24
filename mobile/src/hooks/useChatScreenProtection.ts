@@ -1,16 +1,18 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
+import { IS_STORE_BUILD } from '../constants/links';
 
 const CHAT_CAPTURE_KEY = 'talkienest-chat';
 
 /**
  * Block screenshots / screen recording while chat (or chat media) is on screen.
+ * Test builds allow them, so that a problem in a chat can be shown.
  * Android: FLAG_SECURE. iOS 13+: system screenshot/recording block.
  */
 export function useChatScreenProtection(enabled = true): void {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !IS_STORE_BUILD) return;
     let active = true;
 
     void (async () => {

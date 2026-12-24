@@ -4,6 +4,7 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -19,6 +20,7 @@ import { sanitizePasswordInput, validatePassword, PASSWORD_POLICY_HINT } from '.
 import { sanitizeTalkieIdInput, validateTalkieId, suggestTalkieIds } from '../utils/talkieIdPolicy';
 import { toUserMessage } from '../utils/userFacingError';
 import { pickSavedLogin } from '../services/savedLogin';
+import TestServerLink from './TestServerLink';
 import GradientButton from './ui/GradientButton';
 import AppBrandLogo from './ui/AppBrandLogo';
 import InterestEditScrollBox from './ui/InterestEditScrollBox';
@@ -141,6 +143,7 @@ export function WelcomeScreen({ onNavigate }: NavProps) {
           </Text>
           .
         </Text>
+        <TestServerLink />
       </View>
     </LinearGradient>
   );
@@ -277,6 +280,7 @@ export function LoginScreen({
   const [passwordError, setPasswordError] = useState('');
   const [authError, setAuthError] = useState('');
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   // Android shows its own sheet if this phone has a saved login.
   useEffect(() => {
@@ -363,6 +367,9 @@ export function LoginScreen({
             autoCapitalize="none"
             autoCorrect={false}
             editable={!busy}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
           <FieldError message={nameError} />
         </View>
@@ -370,6 +377,9 @@ export function LoginScreen({
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Password</Text>
           <PasswordInput
+            inputRef={passwordRef}
+            returnKeyType="done"
+            onSubmitEditing={() => { Keyboard.dismiss(); void handleLogin(); }}
             value={password}
             onChangeText={(t) => {
               setPassword(t);
@@ -452,11 +462,6 @@ export function SignupScreen({
     const y = fieldOffsets.current[key];
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
   };
-
-  // Soften autofocus: only blur confirm when valid — do not jump focus to age.
-  useEffect(() => {
-    if (confirmValid) confirmPasswordRef.current?.blur();
-  }, [confirmValid]);
 
   const handleAgeChange = (t: string) => {
     setAge(t);
@@ -622,7 +627,7 @@ export function SignupScreen({
                   setTalkieId(sanitizeTalkieIdInput(t));
                   if (t.trim()) setTalkieIdError('');
                 }}
-                placeholder="Type your own ID, or pick a suggestion"
+                placeholder="Type an ID or pick one"
                 placeholderTextColor={theme.textLight}
                 style={[
                   styles.input,
@@ -717,7 +722,7 @@ export function SignupScreen({
               placeholder="Repeat password"
               returnKeyType="next"
               onFocus={() => scrollToField('confirm')}
-              onSubmitEditing={() => { /* age is optional next — user taps when ready */ }}
+              onSubmitEditing={() => ageRef.current?.focus()}
               borderColor={
                 confirmError
                   ? theme.red500

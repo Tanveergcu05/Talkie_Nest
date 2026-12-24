@@ -285,6 +285,24 @@ export async function getTimedChats(): Promise<TimedChatRow[]> {
   return result.rows;
 }
 
+export type KeptChat = { roomId: string; chatId: string; fromUserId: string; fromName: string; fromGender: string | null; fromAge: number | null; keptAt: string };
+
+/** Chats of the last day that both people kept. The phone may have been offline at that moment. */
+export async function getRecentKeptChats(userId: string): Promise<KeptChat[]> {
+  if (useMemoryStore) return [];
+  const result = await query<KeptChat>(
+    `SELECT c.room_id AS "roomId", c.id AS "chatId", u.id AS "fromUserId", u.display_name AS "fromName",
+            u.gender AS "fromGender", u.age AS "fromAge", c.created_at AS "keptAt"
+     FROM chats c
+     JOIN users u ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
+     WHERE $1 IN (c.user_a_id, c.user_b_id) AND c.is_locked = true AND c.mode = 'p2p'
+       AND c.created_at > NOW() - INTERVAL '1 day'
+     ORDER BY c.created_at DESC LIMIT 50`,
+    [userId],
+  );
+  return result.rows;
+}
+
 /** Delete a chat only if it is still unlocked and its time, plus the grace period, is over. */
 export async function wipeExpiredChat(
   roomId: string,

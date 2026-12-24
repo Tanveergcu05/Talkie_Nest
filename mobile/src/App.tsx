@@ -24,6 +24,7 @@ import SearchingScreen from './components/SearchingScreen';
 import ChatScreen from './components/ChatScreen';
 import MatchCelebration from './components/ui/MatchCelebration';
 import { colors, spacing, radius, fontSizes } from './theme';
+import type { ChatTheme } from './theme/chatThemes';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { fetchIsOnline, NetworkProvider, subscribeNetwork } from './context/NetworkContext';
 import OfflineBanner from './components/OfflineBanner';
@@ -52,13 +53,14 @@ import { initIapService, shutdownIapService } from './services/iapService';
 import { initAdMob } from './services/admobService';
 import {
   UnreadMap, getUnreadMap, incrementUnread, clearUnread, totalUnread,
-  appendInboxToHistory, InboxMessagePayload,
+  addKeptChats, appendInboxToHistory, InboxMessagePayload, KeptChat,
 } from './services/unreadService';
 import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
 import { recordRefused, recordSent, sendWaitingMessages } from './services/outbox';
 import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
-import { checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
+import { checkCachedForceUpdate, checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
 import { showAppDialog } from './services/dialogService';
+import { bootMark } from './utils/bootMark';
 import { installCrashGuard } from './services/crashGuard';
 import { getRandomBytes } from 'expo-crypto';
 import { generateQuickStartPassword } from './utils/quickStartPassword';
@@ -101,6 +103,7 @@ function TalkieNestAppInner() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const authInFlightRef = useRef(false);
   const [matchedFriend, setMatchedFriend] = useState<MatchedFriend | null>(null);
+  const [chatTheme, setChatTheme] = useState<ChatTheme | null>(null);
   const [chatInitialMessages, setChatInitialMessages] = useState<import('./types').ChatMessage[] | undefined>();
   const [savedSessionId, setSavedSessionId] = useState<string | undefined>();
   const [chatSessionLocked, setChatSessionLocked] = useState(false);
@@ -236,8 +239,6 @@ function TalkieNestAppInner() {
 
   useEffect(() => {
     resolveApiBaseUrl().catch(() => {});
-    initIapService().catch(() => {});
-    void initAdMob();
     return () => {
       disconnectSocket();
       void shutdownIapService();
@@ -245,7 +246,15 @@ function TalkieNestAppInner() {
   }, []);
 
   useEffect(() => {
-    if (bootReady) installCrashGuard();
+    if (!bootReady) return undefined;
+    bootMark('first screen ready');
+    installCrashGuard();
+    // The shop and ads load a lot of code. On a phone with little memory they held up the first screen.
+    const timer = setTimeout(() => {
+      initIapService().catch(() => {});
+      void initAdMob();
+    }, 5000);
+    return () => clearTimeout(timer);
   }, [bootReady]);
 
   // Re-check force update whenever app returns to foreground (admin can flip it live)
@@ -267,13 +276,20 @@ function TalkieNestAppInner() {
   useEffect(() => {
     let cancelled = false;
     const startedAt = Date.now();
+    bootMark('app drawn');
 
     (async () => {
       try {
-        await resolveApiBaseUrl().catch(() => {});
+        // Without a server, open after a few seconds with what the phone remembers.
+        const found = await Promise.race([
+          resolveApiBaseUrl().then(() => true, () => false),
+          new Promise<boolean>((r) => setTimeout(() => r(false), 5000)),
+        ]);
+
+        bootMark(found ? 'server found' : 'no server yet');
 
         // Force update check first — block entire app if below min version
-        const update = await checkForceUpdate().catch(() => null);
+        const update = await (found ? checkForceUpdate() : checkCachedForceUpdate()).catch(() => null);
         if (cancelled) return;
         if (update?.required) {
           setForceUpdate(update);
@@ -286,8 +302,17 @@ function TalkieNestAppInner() {
         if (cancelled) return;
 
         // Without internet, open with what the phone remembers instead of asking to log in again.
-        const profile = await fetchMe().catch(getOfflineUser);
+        const signedIn = !!await getToken();
+        const profile = found
+          ? await fetchMe().catch(getOfflineUser)
+          : signedIn ? await getOfflineUser() : null;
         if (cancelled) return;
+        if (!found) {
+          checkForceUpdate().then((late) => { if (!cancelled && late?.required) setForceUpdate(late); }).catch(() => {});
+          fetchMe().then((fresh) => {
+            if (!cancelled && fresh) setUserProfile((now) => (now?.id === fresh.id ? fresh : now));
+          }).catch(() => {});
+        }
 
         // Re-show credentials modal after process death until user confirms save
         if (pending) {
@@ -306,16 +331,11 @@ function TalkieNestAppInner() {
           // Do not enter EXPLORE until credentials are acknowledged
         } else if (profile) {
           setUserProfile(profile);
-          try {
-            await connectSocket();
-          } catch {
-            // offline UI still works
-          }
+          connectSocket().catch(() => {});
           setCurrentScreen(AppScreen.EXPLORE);
           getNotificationsEnabled().then((enabled) => {
             if (enabled) registerForPushNotifications().catch(() => {});
           });
-          initIapService().catch(() => {});
         }
       } catch {
         // no saved session or server unreachable — show Welcome
@@ -479,6 +499,10 @@ function TalkieNestAppInner() {
       if (data?.clientTempId) void recordRefused(data.clientTempId).then(refreshChatList).catch(() => {});
     };
 
+    const onKept = (chats: KeptChat[]) => {
+      if (Array.isArray(chats)) void addKeptChats(chats).then((changed) => { if (changed) refreshChatList(); }).catch(() => {});
+    };
+    onSocket('kept_chats', onKept as (...args: unknown[]) => void);
     onSocket('connect', onConnect);
     if (isSocketConnected()) onConnect();
     onSocket('message_ack', onAck as (...args: unknown[]) => void);
@@ -492,6 +516,7 @@ function TalkieNestAppInner() {
     getUnreadMap().then(setUnreadMap).catch(() => {});
 
     return () => {
+      offSocket('kept_chats', onKept as (...args: unknown[]) => void);
       offSocket('connect', onConnect);
       offSocket('message_ack', onAck as (...args: unknown[]) => void);
       offSocket('error_message', onRefused as (...args: unknown[]) => void);
@@ -518,12 +543,15 @@ function TalkieNestAppInner() {
       setUserProfile(null);
       setMatchedFriend(null);
       setInviteVisible(false);
-      // Remove push token while the auth token is still valid
-      if (await getToken()) await unregisterPushNotifications().catch(() => {});
-      await shutdownIapService().catch(() => {});
+      // Show the next screen now: the network calls below left an empty screen for seconds.
+      setCurrentScreen(screen);
       disconnectSocket();
+      void shutdownIapService().catch(() => {});
+      const token = await getToken();
       await clearToken();
       await forgetUser().catch(() => {});
+      if (token) void unregisterPushNotifications(token).catch(() => {});
+      return;
     }
     setCurrentScreen(screen);
   }, []);
@@ -961,7 +989,9 @@ function TalkieNestAppInner() {
   }, [inviteVisible, leaveChat, credentialsSave]);
 
   const isChatScreen = currentScreen === AppScreen.CHAT;
-  const statusLight = isDark || isChatScreen;
+  // The chat has its own theme, so it says what the strip behind the clock and battery looks like.
+  const chatTop = isChatScreen ? chatTheme : null;
+  const statusLight = chatTop ? chatTop.mode === 'dark' : isDark || isChatScreen;
 
   if (!bootReady) {
     return (
@@ -990,7 +1020,7 @@ function TalkieNestAppInner() {
     <>
       <StatusBar style={statusLight ? 'light' : 'dark'} />
       <SafeAreaView
-        style={{ flex: 1, backgroundColor: isChatScreen ? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
+        style={{ flex: 1, backgroundColor: isChatScreen ? chatTop?.header ?? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
         edges={isChatScreen ? ['top', 'left', 'right'] : undefined}
       >
         <OfflineBanner />
@@ -1059,6 +1089,7 @@ function TalkieNestAppInner() {
             onOpenInboxFriend={openInboxFriend}
             onDismissInboxBanner={() => setInboxBanner(null)}
             onExit={leaveChat}
+            onThemeShown={setChatTheme}
             onSkip={leaveChat}
             onOpenCoins={leaveChatToCoins}
           />

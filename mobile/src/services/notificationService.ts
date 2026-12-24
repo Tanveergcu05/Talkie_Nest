@@ -134,7 +134,8 @@ export async function registerForPushNotifications(
 }
 
 /** Logout: this phone gets no more pushes. The on/off choice stays for the next login. */
-export async function unregisterPushNotifications(): Promise<void> {
+/** After logout the saved login is gone already, so the caller passes it. */
+export async function unregisterPushNotifications(token?: string): Promise<void> {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
   } catch {
@@ -144,6 +145,7 @@ export async function unregisterPushNotifications(): Promise<void> {
     await apiFetch('/api/auth/push-token', {
       method: 'POST',
       body: JSON.stringify({ token: null }),
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
     });
   } catch {
     // server unreachable — the next login on any phone replaces the token

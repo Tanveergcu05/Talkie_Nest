@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -29,7 +29,7 @@ import {
 } from '../services/socketService';
 import { getCoinWallet, unlockWelcomeBonus, claimWelcomeBonus } from '../services/coinsApi';
 import { colors } from '../theme';
-import { getChatThemeById } from '../theme/chatThemes';
+import { getChatThemeById, type ChatTheme } from '../theme/chatThemes';
 import { useAppTheme } from '../context/ThemeContext';
 import { useNetwork } from '../context/NetworkContext';
 import { useChatMedia } from '../hooks/useChatMedia';
@@ -55,6 +55,7 @@ import {
   systemNotice,
 } from '../utils/chatConstants';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
+import { IS_STORE_BUILD } from '../constants/links';
 
 import InboxBanner from './chat/InboxBanner';
 import ChatSelectionBar from './chat/ChatSelectionBar';
@@ -76,6 +77,8 @@ interface Props {
   matchedFriend: MatchedFriend;
   onExit: (keepConnection?: boolean) => void;
   onSkip: () => void;
+  /** Tells the app which theme is drawn, so the status bar strip above the chat matches it. */
+  onThemeShown?: (theme: ChatTheme) => void;
   initialMessages?: ChatMessage[];
   savedSessionId?: string;
   /** True when the resumed session is already Safe-Zone locked. */
@@ -106,7 +109,7 @@ function resolveInitialSafeZone(
 const messageKey = (m: ChatMessage) => m.id;
 
 export default function ChatScreen({
-  userProfile, matchedFriend, onExit, onSkip,
+  userProfile, matchedFriend, onExit, onSkip, onThemeShown,
   initialMessages, savedSessionId, sessionIsLocked,
   otherUnreadCount = 0,
   onPressUnread,
@@ -157,6 +160,7 @@ export default function ChatScreen({
   const { mode: appThemeMode } = useAppTheme();
   const { isOnline } = useNetwork();
   const chatTheme = useMemo(() => getChatThemeById(appThemeMode), [appThemeMode]);
+  useLayoutEffect(() => { onThemeShown?.(chatTheme); }, [chatTheme, onThemeShown]);
   const inFlightSendIdsRef = useRef<Set<string>>(new Set());
   const giftSendingRef = useRef(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -173,6 +177,8 @@ export default function ChatScreen({
   const isTypingRef = useRef(false);
   const timerEndedRef = useRef(false);
   const sessionEndHandledRef = useRef(false);
+  /** This person already skipped: no message about their own choice. */
+  const decidedToLeaveRef = useRef(false);
   const ackTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const ACK_TIMEOUT_MS = 12_000;
   const MAX_SEND_ATTEMPTS = 3;
@@ -207,7 +213,9 @@ export default function ChatScreen({
       onConfirm: () => { setDialog((d) => ({ ...d, visible: false })); onConfirm?.(); },
       onCancel: () => {
         setDialog((d) => ({ ...d, visible: false }));
-        options?.onCancel?.();
+        // With only an OK button, Back and a tap outside mean OK. "Chat ended" left the chat open here.
+        if (options?.cancelLabel) options.onCancel?.();
+        else onConfirm?.();
       },
     });
   }, []);
@@ -543,10 +551,12 @@ export default function ChatScreen({
     const onContinueWaiting = (data?: { roomId?: string }) => {
       if (!isOtherRoom(data)) setContinueState('waiting_peer');
     };
-    const onWiped = (data?: { roomId?: string }) => {
-      if (isOtherRoom(data)) return;
+    const onWiped = (data?: { roomId?: string; reason?: string }) => {
+      if (isOtherRoom(data) || decidedToLeaveRef.current) return;
       setShowExtensionPrompt(false);
-      endChatSession('This conversation has ended.');
+      endChatSession(data?.reason === 'skip'
+        ? `${friendName} left the chat, so it was not saved.`
+        : 'This conversation has ended.');
     };
     const onGiftSent = (data: { balance: number }) => setCoinBalance(data.balance);
     const onCoinsUpdated = (data: { balance: number }) => setCoinBalance(data.balance);
@@ -612,7 +622,7 @@ export default function ChatScreen({
       )));
     };
     const onRoomUnavailable = (data?: { roomId?: string }) => {
-      if (isOtherRoom(data)) return;
+      if (isOtherRoom(data) || decidedToLeaveRef.current) return;
       setShowExtensionPrompt(false);
       endChatSession('This session ended. Start a new search to connect again.');
     };
@@ -696,7 +706,7 @@ export default function ChatScreen({
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          if (!timerEndedRef.current && !isSafeZoneRef.current) {
+          if (!timerEndedRef.current && !isSafeZoneRef.current && !sessionEndHandledRef.current) {
             timerEndedRef.current = true;
             if (extensionCount >= MAX_EXTENSIONS) {
               endChatSession('Time is up — you used both 5-minute extensions. Leaving chat...', true);
@@ -775,6 +785,7 @@ export default function ChatScreen({
 
   const handleExtensionNo = useCallback(() => {
     setShowExtensionPrompt(false);
+    decidedToLeaveRef.current = true;
     if (roomId) sendDecision(roomId, 'skip');
     onSkip();
   }, [roomId, onSkip]);
@@ -1187,6 +1198,7 @@ export default function ChatScreen({
       clearTimeout(pendingSkipTimerRef.current);
       pendingSkipTimerRef.current = null;
     }
+    decidedToLeaveRef.current = true;
     if (roomId) sendDecision(roomId, 'skip');
     onSkip();
   };
@@ -1229,9 +1241,17 @@ export default function ChatScreen({
   }, [isSafeZone]);
 
   // Never leave a stray skip timer behind if the screen unmounts (back, peer left, ...).
+  // Leaving a chat that is not kept, by whatever way, is a skip: tell the other person, who
+  // otherwise keeps "Waiting for them" until the time runs out.
+  const leavesPeerWaitingRef = useRef(false);
+  leavesPeerWaitingRef.current = !!roomId && !isAiChat && !savedSessionId && !isSafeZone
+    && continueState !== 'waiting_peer';
   useEffect(() => () => {
     if (pendingSkipTimerRef.current) clearTimeout(pendingSkipTimerRef.current);
-  }, []);
+    if (!leavesPeerWaitingRef.current || decidedToLeaveRef.current) return;
+    if (sessionEndHandledRef.current || isSafeZoneRef.current) return;
+    if (roomId) sendDecision(roomId, 'leave');
+  }, [roomId]);
 
   const handleOpenGift = () => {
     if (messagingBlocked) {
@@ -1500,7 +1520,8 @@ export default function ChatScreen({
           theme={chatTheme}
           isVerified={peerVerified}
           peerOnline={isAiChat ? true : peerOnline}
-          isAi={isAiChat}
+          // Test builds hide it so chats can be tried like real ones. The store app always says who is AI.
+          isAi={isAiChat && IS_STORE_BUILD}
           otherUnreadCount={otherUnreadCount}
           onExit={handleExit}
           onPressUnread={onPressUnread}
