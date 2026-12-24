@@ -251,7 +251,7 @@ export function CameraModal({
               )}
               {!welcomeBonusClaimed && !welcomeBonusUnlocked && (
                 <Text style={styles.hintText}>
-                  Tap Continue in chat first to unlock your welcome bonus, or buy coins below.
+                  Tap Continue in a chat and verify your phone number to get your welcome bonus, or buy coins below.
                 </Text>
               )}
               <GradientButton label="Get Coins" onPress={onOpenCoins} />

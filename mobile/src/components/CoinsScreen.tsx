@@ -306,7 +306,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
               {wallet.welcomeBonusUnlocked ? (
                 <>
                   <Text style={styles.welcomeTitle}>Your welcome bonus is ready</Text>
-                  <Text style={styles.welcomeSub}>1,000 free coins, one time only.</Text>
+                  <Text style={styles.welcomeSub}>1,000 free coins, once for each verified phone number.</Text>
                   <GradientButton
                     label={claiming ? 'Claiming…' : 'Claim 1,000 coins'}
                     size="sm"
@@ -319,7 +319,7 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
                 <>
                   <Text style={styles.welcomeTitle}>Welcome bonus locked</Text>
                   <Text style={styles.welcomeSub}>
-                    Start a chat and tap Continue with your match first. Then come back here to claim 1,000 coins.
+                    Tap Continue in a chat and verify your phone number in Profile. Then claim 1,000 coins here.
                   </Text>
                 </>
               )}
