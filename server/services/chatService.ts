@@ -141,6 +141,7 @@ export async function getMessagesForChat(
   chatId: string,
   userId: string,
   onlyClientTempId: string | null = null,
+  onlyUnread = false,
 ): Promise<MessagePayload[]> {
   if (useMemoryStore) {
     return memoryStore.getMessages(chatId, userId)
@@ -171,8 +172,9 @@ export async function getMessagesForChat(
     `SELECT * FROM messages
      WHERE chat_id = $1
        AND CASE WHEN $2::text IS NULL THEN is_deleted = false ELSE sender_id = $3 AND client_temp_id = $2 END
+       AND (NOT $4 OR (sender_id <> $3 AND read_at IS NULL))
      ORDER BY created_at ASC`,
-    [chatId, onlyClientTempId, userId],
+    [chatId, onlyClientTempId, userId, onlyUnread],
   );
 
   return result.rows
@@ -222,7 +224,7 @@ export async function markMessagesSeenByReader(
   readerId: string,
   messageIds: string[],
 ): Promise<string[]> {
-  const ids = [...new Set(messageIds.filter(isUuid))].slice(0, 200);
+  const ids = [...new Set(messageIds.filter(isUuid))].slice(-500);
   if (!ids.length) return [];
 
   if (useMemoryStore) {
@@ -348,17 +350,33 @@ export async function getTimedChats(): Promise<TimedChatRow[]> {
   return result.rows;
 }
 
-export type KeptChat = { roomId: string; chatId: string; fromUserId: string; fromName: string; fromGender: string | null; fromAge: number | null; keptAt: string };
+export interface KeptChat {
+  roomId: string;
+  chatId: string;
+  fromUserId: string;
+  fromName: string;
+  fromGender: string | null;
+  fromAge: number | null;
+  keptAt: string;
+  /** Messages this person has not opened yet, however long the phone was off. */
+  unread: number;
+  messages: MessagePayload[];
+}
+
+const MAX_MISSED_MESSAGES = 50;
 
 /** One chat for each friend, the ones with the newest messages first. */
 export async function getKeptChats(userId: string): Promise<KeptChat[]> {
   if (useMemoryStore) return [];
-  const result = await query<KeptChat>(
+  const result = await query<Omit<KeptChat, 'messages'>>(
     `SELECT * FROM (
        SELECT DISTINCT ON (u.id)
               c.room_id AS "roomId", c.id AS "chatId", u.id AS "fromUserId", u.display_name AS "fromName",
               u.gender AS "fromGender", u.age AS "fromAge",
-              COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id), c.created_at) AS "keptAt"
+              COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id), c.created_at) AS "keptAt",
+              (SELECT COUNT(*)::int FROM messages m
+               WHERE m.chat_id = c.id AND m.sender_id <> $1 AND m.read_at IS NULL
+                 AND NOT m.is_deleted AND NOT $1 = ANY(m.hidden_for)) AS unread
        FROM chats c
        JOIN users u ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
        WHERE $1 IN (c.user_a_id, c.user_b_id) AND c.is_locked = true AND c.mode = 'p2p'
@@ -366,7 +384,12 @@ export async function getKeptChats(userId: string): Promise<KeptChat[]> {
      ) kept ORDER BY "keptAt" DESC LIMIT 200`,
     [userId],
   );
-  return result.rows;
+  const chats: KeptChat[] = [];
+  for (const chat of result.rows) {
+    const missed = chat.unread > 0 ? await getMessagesForChat(chat.chatId, userId, null, true) : [];
+    chats.push({ ...chat, messages: missed.slice(-MAX_MISSED_MESSAGES) });
+  }
+  return chats;
 }
 
 /** The rooms of a person's kept chats, newest first. */

@@ -10,6 +10,8 @@ import { BUTTON_GRADIENT } from '../../theme/buttons';
 interface Props {
   visible: boolean;
   round: number;
+  /** This person pressed Continue, and the other one has not answered yet. */
+  waitingForPeer?: boolean;
   onYes: () => void;
   onNo: () => void;
 }
@@ -17,7 +19,7 @@ interface Props {
 const MAX_EXTENSIONS = 2;
 
 export default function ExtensionPromptModal({
-  visible, round, onYes, onNo,
+  visible, round, waitingForPeer, onYes, onNo,
 }: Props) {
   const [busy, setBusy] = useState(false);
   // After accepting this prompt, how many extensions remain
@@ -50,9 +52,11 @@ export default function ExtensionPromptModal({
           </View>
           <Text style={styles.title}>Need more time?</Text>
           <Text style={styles.sub}>
-            {round === 0
-              ? 'Your first 90 seconds are up. Add 5 more minutes to keep chatting?'
-              : `Extension ${round} of 2 is ending. Add another 5 minutes?`}
+            {waitingForPeer
+              ? 'They have not answered your Continue yet. Add 5 minutes so they can?'
+              : round === 0
+                ? 'Your first 90 seconds are up. Add 5 more minutes to keep chatting?'
+                : `Extension ${round} of 2 is ending. Add another 5 minutes?`}
           </Text>
           <Text style={styles.hint}>
             {remaining > 0

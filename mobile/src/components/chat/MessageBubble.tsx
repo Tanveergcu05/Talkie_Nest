@@ -29,7 +29,7 @@ function isViewOnceOpened(message: ChatMessage): boolean {
 }
 
 /** In this phone's own time zone. The server's text is in the time zone of the server. */
-function messageTime(message: ChatMessage): string {
+export function messageTime(message: ChatMessage): string {
   const at = message.createdAt ? new Date(message.createdAt) : null;
   if (!at || Number.isNaN(at.getTime())) return message.timestamp;
   return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -274,7 +274,7 @@ function MessageBubble({
   } else if (text.startsWith('[GAME]')) {
     content = (
       <View>
-        <Text style={[styles.gameLabel, specialOnLightPeer && styles.gameLabelLight]}>TRUTH OR DARE</Text>
+        <Text style={[styles.gameLabel, specialOnLightPeer && styles.gameLabelLight, isUser && { color: colors.onGradientAccent }]}>TRUTH OR DARE</Text>
         <Text style={[styles.gameBody, specialOnLightPeer && styles.gameBodyLight]}>
           &quot;{text.replace('[GAME]', '').trim()}&quot;
         </Text>

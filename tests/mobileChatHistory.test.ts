@@ -121,4 +121,60 @@ describe('saved chats on the phone', () => {
     expect(await history.getChatHistory()).toHaveLength(0);
     expect((await profile.getOfflineUser())?.fullName).toBe('Two');
   });
+
+  describe('what was deleted', () => {
+    let unread: typeof import('../mobile/src/services/unreadService');
+    beforeEach(async () => { unread = await import('../mobile/src/services/unreadService'); });
+    const ids = async () => (await history.getChatHistory()).flatMap((c) => c.messages.map((m) => m.id));
+    const inbox = (m: ReturnType<typeof message>) => ({ roomId: 'r', fromUserId: 'a', message: m });
+    const kept = (messages: ReturnType<typeof message>[]) => ({
+      roomId: 'r', fromUserId: 'a', fromName: 'A', keptAt: messages.at(-1)?.createdAt, unread: messages.length, messages,
+    });
+
+    it('a deleted message is not brought back by an open chat that still had it', async () => {
+      await history.saveChatSession(session('a', [message('1'), message('2', '2', 1)]));
+      await history.forgetMessages(['1']);
+      await history.saveChatSession(session('a', [message('1'), message('2', '2', 1)]));
+      expect(await ids()).toEqual(['2']);
+    });
+
+    it('a deleted chat returns with a new message, and only with that one', async () => {
+      await history.saveChatSession(session('a', [message('1'), message('2', '2', 1)]));
+      await history.deleteChatSession('friend-a', 'a');
+      expect(await unread.addKeptChats([kept([message('2', '2', 1)])])).toBe(false);
+      expect(await unread.syncUnread([kept([message('2', '2', 1)])])).toEqual({});
+      expect(await ids()).toEqual([]);
+
+      await unread.appendInboxToHistory(inbox(message('3', '3', 2)));
+      expect(await ids()).toEqual(['3']);
+      // The server sends the whole chat when it is opened.
+      const fromServer = [message('1'), message('2', '2', 1), message('3', '3', 2)];
+      expect(history.withoutDeleted('a', fromServer).map((m) => m.id)).toEqual(['3']);
+      await history.saveChatSession(session('a', fromServer));
+      expect(await ids()).toEqual(['3']);
+    });
+
+    it('stays deleted after the app was closed, and is forgotten at logout', async () => {
+      await history.saveChatSession(session('a', [message('1')]));
+      await history.deleteChatSession('friend-a', 'a');
+      vi.resetModules();
+      history = await import('../mobile/src/services/chatHistoryService');
+      await history.saveChatSession(session('a', [message('1'), message('2', '2', 1)]));
+      expect(await ids()).toEqual(['2']);
+      await history.clearAllChatHistory();
+      await history.saveChatSession(session('a', [message('1')]));
+      expect(await ids()).toEqual(['1']);
+    });
+
+    it('messages that came while the app was closed are in the list and counted', async () => {
+      await history.saveChatSession(session('a', [message('1')]));
+      const missed = [message('2', '2', 1), message('3', '3', 2)];
+      expect(await unread.addKeptChats([kept(missed)])).toBe(true);
+      expect(await ids()).toEqual(['1', '2', '3']);
+      expect(await unread.syncUnread([kept(missed)])).toEqual({ a: 2 });
+      expect(await unread.syncUnread([kept(missed)], 'a')).toEqual({ a: 2 });
+      expect(await unread.syncUnread([kept([])])).toEqual({});
+      expect(await unread.addKeptChats([kept(missed)])).toBe(false);
+    });
+  });
 });

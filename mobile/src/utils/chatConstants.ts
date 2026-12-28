@@ -4,17 +4,21 @@ export const TRUTH_DARES = [
   'Truth: What is the most embarrassing nickname you have ever had?',
   'Dare: Send your favorite song\'s lyrics right now!',
   'Truth: If you could disappear and start a new identity, what would your name be?',
-  'Dare: Speak in a funny accent for your next audio message!',
+  'Dare: Tell a joke that always makes your friends laugh!',
   'Truth: What is your secret green-flag in a companion?',
 ];
 
-export const ICEBREAKERS = [
-  'Suna hai ephemeral chats me dil ki baat asani se nikal jati hai. True?',
-  'If our chat vanishes in 90 seconds, what is one thing we must remember?',
-  'Chai vs Coffee? The ultimate test of peer compatibility!',
-  'Any secret hidden spots in your city that tourists don\'t know about?',
-  'What was the last movie that made you think for days?',
+const OPENERS = [
+  'Hi! How is your day going?',
+  'Chai or coffee?',
+  'What was the last movie you really liked?',
 ];
+
+/** First messages to pick from, starting with what both people like. */
+export function chatOpeners(mine: string[] = [], theirs: string[] = []): string[] {
+  const shared = mine.filter((interest) => theirs.includes(interest)).slice(0, 2);
+  return [...shared.map((interest) => `We both like ${interest}! What got you into it?`), ...OPENERS].slice(0, 3);
+}
 
 export const INTEREST_OPTIONS = [
   'Travel', 'Coffee', 'Music', 'Gaming', 'Art', 'Fitness',

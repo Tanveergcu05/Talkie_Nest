@@ -3,6 +3,7 @@ import {
   View,
   StyleSheet,
   StatusBar,
+  AppState,
   Pressable, FlatList,
   Keyboard,
   Platform,
@@ -15,6 +16,8 @@ import { ChatMessage, MatchedFriend, UserProfile, PublicUserProfile } from '../t
 import { fetchChatReply } from '../services/chatApi';
 import {
   dropSentDrafts,
+  forgetMessages,
+  withoutDeleted,
   saveChatSession,
   sessionIdForFriend,
   firstValidIso,
@@ -53,16 +56,19 @@ import {
   CONTINUE_QUESTION,
   dedupeSafeZoneNotices,
   isSafeZoneNotice,
+  chatOpeners,
   looksLikePhoneNumber,
   stripContinueQuestion,
   stripSafeZoneNotices,
   systemNotice,
 } from '../utils/chatConstants';
+import { dismissChatNotifications } from '../services/notificationService';
 import { toUserMessage, USER_ERROR } from '../utils/userFacingError';
 import { IS_STORE_BUILD } from '../constants/links';
 
 import InboxBanner from './chat/InboxBanner';
 import ChatSelectionBar from './chat/ChatSelectionBar';
+import ChatOpeners from './chat/ChatOpeners';
 import ExtensionPromptModal from './chat/ExtensionPromptModal';
 import MessageInfoModal from './chat/MessageInfoModal';
 import SkipUndoSnackbar from './chat/SkipUndoSnackbar';
@@ -480,6 +486,20 @@ export default function ChatScreen({
       setSecondsLeft(data.secondsLeft);
       addExtensionNotice();
     };
+    // Not while the phone shows another app: the sender would see blue ticks for unread messages.
+    let unseen: string[] = [];
+    const seen = (ids: string[]) => {
+      unseen.push(...ids);
+      if (unseen.length === 0 || AppState.currentState !== 'active') return;
+      markMessagesSeen(roomId, unseen.slice(-500));
+      unseen = [];
+    };
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      seen([]);
+      void dismissChatNotifications(matchedFriend.id).catch(() => {});
+    });
+
     const onNewMsg = (msg: ChatMessage & { roomId?: string }) => {
       // Ignore messages belonging to another room (handled as inbox unread in App)
       if (msg.roomId && roomId && msg.roomId !== roomId) return;
@@ -489,17 +509,21 @@ export default function ChatScreen({
       });
       // Chat is open, so the incoming message is seen immediately
       if (msg.sender === 'matched' && !isAiChat) {
-        markMessagesSeen(roomId, [msg.id]);
+        seen([msg.id]);
       }
     };
-    const onHistory = (data: { roomId?: string; messages: ChatMessage[] }) => {
-      if (isOtherRoom(data) || !data.messages?.length) return;
-      setMessages((prev) => {
+    const onHistory = (data: { roomId?: string; messages: ChatMessage[]; deletedIds?: string[] }) => {
+      if (isOtherRoom(data) || !data.messages) return;
+      // Deleted by the other person while this phone was offline.
+      if (data.deletedIds?.length) void forgetMessages(data.deletedIds).catch(() => {});
+      if (!data.messages.length && !data.deletedIds?.length) return;
+      setMessages((saved) => {
+        const prev = withoutDeleted(undefined, saved);
         const map = new Map<string, ChatMessage>();
         for (const m of prev) {
           if (m?.id) map.set(m.id, m);
         }
-        for (const m of data.messages) {
+        for (const m of withoutDeleted(matchedFriend.id, data.messages)) {
           if (!m?.id) continue;
           const old = map.get(m.id);
           if (!old) {
@@ -516,7 +540,7 @@ export default function ChatScreen({
       });
       if (!isAiChat) {
         const peerIds = data.messages.filter((m) => m.sender === 'matched').map((m) => m.id);
-        if (peerIds.length) markMessagesSeen(roomId, peerIds);
+        seen(peerIds);
       }
     };
     const onReceipt = (status: 'delivered' | 'seen') => (data: { messageIds?: string[] }) => {
@@ -531,6 +555,7 @@ export default function ChatScreen({
     const onMessagesSeen = onReceipt('seen');
     const onMessageDeleted = (data: { messageId?: string; scope?: string }) => {
       if (!data.messageId || data.scope !== 'everyone') return;
+      void forgetMessages([data.messageId]).catch(() => {});
       setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
     };
     const onTyping = (data: { roomId?: string; active: boolean }) => {
@@ -688,6 +713,7 @@ export default function ChatScreen({
 
     return () => {
       mounted = false;
+      appState.remove();
       offSocket('connect', rejoin);
       offSocket('disconnect', onDisconnectSoft);
       offSocket('timer_tick', onTimer as (...args: unknown[]) => void);
@@ -972,7 +998,16 @@ export default function ChatScreen({
       clearSelection();
       return;
     }
-    targets.forEach((id) => { if (roomId) deleteSocketMessage(id, scope); });
+    const stored = targets.filter((id) => messages.some((m) => m.id === id && m.sender !== 'system' && m.clientTempId !== id));
+    if (roomId && !isAiChat && stored.length > 0 && !isSocketConnected()) {
+      // Only gone here, it would come back, and the other person would still have it.
+      clearSelection();
+      setErrorMessage('No internet. Delete it again when you are back online.');
+      setTimeout(() => setErrorMessage(''), 4500);
+      return;
+    }
+    stored.forEach((id) => { if (roomId) deleteSocketMessage(id, scope); });
+    void forgetMessages(targets).catch(() => {});
     setMessages((prev) => prev.filter((m) => !targets.includes(m.id)));
     clearSelection();
   };
@@ -1516,6 +1551,9 @@ export default function ChatScreen({
     }
   };
 
+  const showOpeners = !isAiChat && !!roomId && !messagingBlocked && !inputText
+    && !messages.some((m) => m.sender !== 'system');
+
   return (
     <ThemeMode mode={chatTheme.mode}>
     <View style={[styles.container, { backgroundColor: chatTheme.bg }]}>
@@ -1598,6 +1636,13 @@ export default function ChatScreen({
           initialNumToRender={20}
           maxToRenderPerBatch={10}
           windowSize={11}
+          ListHeaderComponent={showOpeners ? (
+            <ChatOpeners
+              theme={chatTheme}
+              openers={chatOpeners(userProfile.interests, matchedFriend.interests)}
+              onPick={(text) => { hapticLight(); handleInputChange(text); }}
+            />
+          ) : null}
           ListFooterComponent={(isEncrypting || peerTyping) ? (
             <View style={[styles.typing, { backgroundColor: chatTheme.peerBubble, borderColor: chatTheme.border }]}>
               <TypingDots color={chatTheme.mutedText} size={7} />
@@ -1722,6 +1767,7 @@ export default function ChatScreen({
       <ExtensionPromptModal
         visible={showExtensionPrompt}
         round={extensionCount}
+        waitingForPeer={continueState === 'waiting_peer'}
         onYes={handleExtensionYes}
         onNo={handleExtensionNo}
       />

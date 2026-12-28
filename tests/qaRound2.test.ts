@@ -118,6 +118,26 @@ describe.skipIf(!servicesAvailable)('second round of testing', () => {
     expect(kept.map((k: { fromUserId: string }) => k.fromUserId)).toEqual([recent.id, old.id]);
   });
 
+  it('a phone that was off is told what it missed, until that is opened', async () => {
+    const { a, b, roomId } = await keptChat();
+    const sa = await connect(a);
+    await joinRoom(sa, roomId);
+    const [first, second] = [await say(sa, roomId, 'one'), await say(sa, roomId, 'two')];
+    const missed = async () => {
+      const phone = await connect(b);
+      const [{ unread, messages }] = await next(phone, 'kept_chats');
+      return { phone, unread, texts: messages.map((m: { text: string }) => m.text) };
+    };
+    expect(await missed()).toMatchObject({ unread: 2, texts: ['one', 'two'] });
+    const { phone } = await missed();
+    phone.emit('messages_seen', { roomId, messageIds: [first] });
+    await waitFor(() => saw(sa, 'messages_seen').length > 0, 'the ticks');
+    expect(await missed()).toMatchObject({ unread: 1, texts: ['two'] });
+    sa.emit('delete_message', { messageId: second, scope: 'everyone' });
+    await next(sa, 'message_deleted');
+    expect(await missed()).toMatchObject({ unread: 0, texts: [] });
+  });
+
   describe('photos', () => {
     it('reach a person in another chat with their time, and say whether the chat is kept', async () => {
       const [a, b] = [await newUser(500), await newUser()];

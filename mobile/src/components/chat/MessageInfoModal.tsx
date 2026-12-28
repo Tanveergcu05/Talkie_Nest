@@ -7,6 +7,7 @@ import { X } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { spacing, radius, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
+import { messageTime } from './MessageBubble';
 
 interface Props {
   visible: boolean;
@@ -43,7 +44,7 @@ export default function MessageInfoModal({ visible, message, onClose }: Props) {
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>Sent</Text>
-            <Text style={styles.value}>{message.timestamp}</Text>
+            <Text style={styles.value}>{messageTime(message)}</Text>
           </View>
           {message.readAt && (
             <View style={styles.row}>

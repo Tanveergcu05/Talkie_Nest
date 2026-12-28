@@ -126,8 +126,8 @@ export default function ExploreScreen({
 
   const [coins, setCoins] = useState(userProfile.coinsBalance ?? 0);
 
-  /** The offer shows only after the server says that it is still open. */
-  const [welcomeBonusClaimed, setWelcomeBonusClaimed] = useState(true);
+  /** The hint shows only after the server says that the bonus can be claimed now. */
+  const [canClaimBonus, setCanClaimBonus] = useState(false);
 
   const [showCoinsScreen, setShowCoinsScreen] = useState(false);
   const [showInvites, setShowInvites] = useState(false);
@@ -199,7 +199,7 @@ export default function ExploreScreen({
 
       setCoins(wallet.balance);
 
-      setWelcomeBonusClaimed(wallet.welcomeBonusClaimed);
+      setCanClaimBonus(wallet.welcomeBonusUnlocked && !wallet.welcomeBonusClaimed);
 
     } catch { /* offline */ }
 
@@ -769,7 +769,7 @@ export default function ExploreScreen({
 
         onWalletUpdate={(w) => {
           setCoins(w.balance);
-          setWelcomeBonusClaimed(w.welcomeBonusClaimed);
+          setCanClaimBonus(w.welcomeBonusUnlocked && !w.welcomeBonusClaimed);
         }}
 
       />
@@ -798,14 +798,14 @@ export default function ExploreScreen({
             style={styles.coinPill}
             accessibilityRole="button"
             accessibilityLabel={
-              welcomeBonusClaimed
-                ? `Coins balance ${coins.toLocaleString()}`
-                : `Coins balance ${coins.toLocaleString()}. Claim your welcome bonus`
+              canClaimBonus
+                ? `Coins balance ${coins.toLocaleString()}. Claim your welcome bonus`
+                : `Coins balance ${coins.toLocaleString()}`
             }
           >
             <Coins size={14} color={colors.accent} />
             <Text style={styles.coinText}>{coins.toLocaleString()}</Text>
-            {!welcomeBonusClaimed ? (
+            {canClaimBonus ? (
               <Text style={styles.upgradeHint}>Claim bonus</Text>
             ) : null}
           </TouchableOpacity>

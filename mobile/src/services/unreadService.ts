@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatMessage, SavedChatSession } from '../types';
-import { getChatHistory, saveChatSession, sessionIdForFriend, isChatHidden } from './chatHistoryService';
+import {
+  getChatHistory, isChatHidden, saveChatSession, sessionIdForFriend, withoutDeleted,
+} from './chatHistoryService';
 
 const UNREAD_KEY = '@talkienest_unread_counts';
 
@@ -59,23 +61,54 @@ export interface InboxMessagePayload {
   message: ChatMessage & { roomId?: string };
 }
 
-export type KeptChat = Omit<InboxMessagePayload, 'message'> & { keptAt?: string };
+export type KeptChat = Omit<InboxMessagePayload, 'message'> & {
+  keptAt?: string;
+  /** What arrived while this phone was off or the app was closed. */
+  unread?: number;
+  messages?: ChatMessage[];
+};
 
-/** Add chats that were kept while this phone was offline. Returns true when the list changed. */
+/** The server counts what was not opened, also while this phone was off. */
+export async function syncUnread(chats: KeptChat[], openFriendId?: string): Promise<UnreadMap> {
+  const map = await getUnreadMap();
+  for (const { fromUserId, unread, messages = [] } of chats) {
+    if (typeof unread !== 'number' || !fromUserId || fromUserId === openFriendId) continue;
+    // A deleted chat that came back counts only what is new in it.
+    const count = unread === messages.length ? withoutDeleted(fromUserId, messages).length : unread;
+    if (count > 0 && !await isChatHidden(fromUserId)) map[fromUserId] = count;
+    else delete map[fromUserId];
+  }
+  await writeUnreadMap(map);
+  return map;
+}
+
+/** Add chats and messages that came while this phone was offline. Returns true when the list changed. */
 export async function addKeptChats(chats: KeptChat[]): Promise<boolean> {
   let changed = false;
+  const saved = new Map((await getChatHistory()).filter((s) => !s.isAiChat).map((s) => [s.friendId, s]));
   for (const chat of chats) {
-    if (!chat.fromUserId || !chat.roomId || await isChatHidden(chat.fromUserId)) continue;
-    if ((await getChatHistory()).some((s) => s.friendId === chat.fromUserId && !s.isAiChat)) continue;
+    if (!chat.fromUserId || !chat.roomId) continue;
+    const known = saved.get(chat.fromUserId);
+    const have = new Set(known?.messages.map((m) => m.id));
+    const missed = withoutDeleted(chat.fromUserId, chat.messages ?? []).filter((m) => !have.has(m.id));
+    // A deleted chat comes back only with a new message.
+    if (missed.length === 0 && (known || await isChatHidden(chat.fromUserId))) continue;
+    if (known) {
+      await saveChatSession({
+        ...known, roomId: chat.roomId, messages: missed, lastMessageAt: missed.at(-1)!.createdAt || known.lastMessageAt,
+      });
+      changed = true;
+      continue;
+    }
     const at = chat.keptAt || new Date().toISOString();
     await saveChatSession({
       id: sessionIdForFriend(chat.fromUserId),
       friendId: chat.fromUserId,
       friendName: chat.fromName || 'Friend',
       friendGender: chat.fromGender || 'Non-binary',
-      friendAge: chat.fromAge || 24,
+      friendAge: chat.fromAge || 18,
       interests: [],
-      messages: [],
+      messages: missed,
       savedAt: at,
       lastMessageAt: at,
       roomId: chat.roomId,
@@ -91,9 +124,6 @@ export async function addKeptChats(chats: KeptChat[]): Promise<boolean> {
 export async function appendInboxToHistory(payload: InboxMessagePayload): Promise<void> {
   const { fromUserId, fromName, fromGender, fromAge, roomId, message } = payload;
   if (!fromUserId || !message?.id) return;
-
-  // Respect "delete chat" — do not resurrect hidden conversations from inbox
-  if (await isChatHidden(fromUserId)) return;
 
   const history = await getChatHistory();
   const existing = history.find((s) => s.friendId === fromUserId && !s.isAiChat);
@@ -126,7 +156,7 @@ export async function appendInboxToHistory(payload: InboxMessagePayload): Promis
     friendId: fromUserId,
     friendName: fromName || 'Friend',
     friendGender: fromGender || 'Non-binary',
-    friendAge: fromAge || 24,
+    friendAge: fromAge || 18,
     interests: [],
     messages: [msg],
     savedAt: now,

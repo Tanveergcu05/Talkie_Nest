@@ -222,6 +222,17 @@ export async function presentLocalNotification(opts: {
   });
 }
 
+/** The chat with this person is open now, so its notifications have done their job. */
+export async function dismissChatNotifications(friendId: string): Promise<void> {
+  const shown = await Notifications.getPresentedNotificationsAsync();
+  await Promise.all(shown
+    .filter(({ request }) => {
+      const data = parseNotificationPayload(request.content.data);
+      return data?.type === 'new_message' && data.fromUserId === friendId;
+    })
+    .map(({ request }) => Notifications.dismissNotificationAsync(request.identifier)));
+}
+
 /** Listen for notification taps while the app is running. Returns unsubscribe. */
 export function setupNotificationListeners(
   onTap: (data: PushNotificationPayload) => void,

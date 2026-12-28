@@ -19,7 +19,7 @@ import ForgotPasswordScreen from './components/ForgotPasswordScreen';
 import { getInviteInfo, sendInviteCode, type InviteInfo } from './services/invitesApi';
 import { strings } from './i18n/strings';
 import { forgetInviteCode, watchInviteCode } from './services/inviteLinkService';
-import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen } from './components/AuthScreens';
+import { WelcomeScreen, LoginScreen, SignupScreen, QuickStartScreen, clearSignupDraft } from './components/AuthScreens';
 import ExploreScreen from './components/ExploreScreen';
 import SearchingScreen from './components/SearchingScreen';
 // Static import — lazy() caused LoadBundleFromServerError on Android Dev Client
@@ -44,7 +44,7 @@ import { clearToken, getToken, setSessionEndedHandler } from './services/apiClie
 import {
   registerForPushNotifications, unregisterPushNotifications, getNotificationsEnabled,
   setupNotificationListeners, consumeInitialNotificationTap, watchPushTokenRefresh,
-  presentLocalNotification,
+  presentLocalNotification, dismissChatNotifications,
   PushNotificationPayload,
 } from './services/notificationService';
 import { MatchResult } from './services/matchApi';
@@ -55,10 +55,10 @@ import CredentialsSaveModal from './components/CredentialsSaveModal';
 import { initIapService, shutdownIapService } from './services/iapService';
 import { initAdMob } from './services/admobService';
 import {
-  UnreadMap, getUnreadMap, incrementUnread, clearUnread, totalUnread,
+  UnreadMap, getUnreadMap, incrementUnread, clearUnread, syncUnread, totalUnread,
   addKeptChats, appendInboxToHistory, InboxMessagePayload, KeptChat,
 } from './services/unreadService';
-import { getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
+import { forgetMessages, getChatHistory, getChatSessionByFriendId, sessionIdForFriend } from './services/chatHistoryService';
 import { recordRefused, recordSent, sendWaitingMessages } from './services/outbox';
 import { forgetUser, getOfflineUser, rememberUser } from './services/profileStorage';
 import { checkCachedForceUpdate, checkForceUpdate, ForceUpdateInfo } from './services/appVersionApi';
@@ -219,6 +219,11 @@ function TalkieNestAppInner() {
         break;
     }
   }, [userProfile]);
+
+  const markChatOpened = useCallback((friendId: string) => {
+    clearUnread(friendId).then(setUnreadMap).catch(() => {});
+    void dismissChatNotifications(friendId).catch(() => {});
+  }, []);
 
   // Push notification tap navigation + token refresh
   useEffect(() => {
@@ -470,7 +475,7 @@ function TalkieNestAppInner() {
       // Stay free — user can keep other chats and Nest-match again later
       setFree();
       if (result.peer?.id) {
-        clearUnread(result.peer.id).then(setUnreadMap).catch(() => {});
+        markChatOpened(result.peer.id);
       }
     };
 
@@ -483,10 +488,27 @@ function TalkieNestAppInner() {
       ]);
     };
 
+    const alertMessage = (data: InboxMessagePayload) => {
+      const preview = data.preview || 'New message';
+      void presentLocalNotification({
+        title: data.fromName || 'Someone',
+        body: preview,
+        data: {
+          type: 'new_message',
+          fromUserId: data.fromUserId,
+          roomId: data.roomId,
+          chatId: data.chatId,
+          message: preview,
+        },
+        channelId: 'messages',
+        throttleKey: `msg:${data.fromUserId}`,
+        throttleMs: 2000,
+      }).catch(() => {});
+    };
+
     const onInbox = (data: InboxMessagePayload) => {
       if (!data?.fromUserId || !data.roomId) return;
       if (data.message?.id) markMessagesDelivered(data.roomId, [data.message.id]);
-      if (data.isLocked === false) return;
       const active = matchedFriendRef.current;
       // Already viewing this chat — ChatScreen handles the message
       if (
@@ -494,8 +516,11 @@ function TalkieNestAppInner() {
         && active
         && (active.roomId === data.roomId || active.id === data.fromUserId)
       ) {
+        // The chat is open, but the phone shows another app or is locked.
+        if (AppState.currentState !== 'active') alertMessage(data);
         return;
       }
+      if (data.isLocked === false) return;
 
       void (async () => {
         try {
@@ -514,20 +539,7 @@ function TalkieNestAppInner() {
             });
           }
           // Sidebar notifications ON → show SMS alert even when app is open on another screen
-          void presentLocalNotification({
-            title: name,
-            body: preview,
-            data: {
-              type: 'new_message',
-              fromUserId: data.fromUserId,
-              roomId: data.roomId,
-              chatId: data.chatId,
-              message: preview,
-            },
-            channelId: 'messages',
-            throttleKey: `msg:${data.fromUserId}`,
-            throttleMs: 2000,
-          });
+          alertMessage(data);
         } catch {
           // best-effort inbox
         }
@@ -548,8 +560,19 @@ function TalkieNestAppInner() {
     };
 
     const onKept = (chats: KeptChat[]) => {
-      if (Array.isArray(chats)) void addKeptChats(chats).then((changed) => { if (changed) refreshChatList(); }).catch(() => {});
+      if (!Array.isArray(chats)) return;
+      const openId = screenRef.current === AppScreen.CHAT ? matchedFriendRef.current?.id : undefined;
+      void (async () => {
+        if (await addKeptChats(chats)) refreshChatList();
+        setUnreadMap(await syncUnread(chats, openId));
+      })().catch(() => {});
     };
+    const onDeleted = (data: { messageId?: string; scope?: string }) => {
+      if (data?.messageId && data.scope === 'everyone') {
+        void forgetMessages([data.messageId]).then(refreshChatList).catch(() => {});
+      }
+    };
+    onSocket('message_deleted', onDeleted as (...args: unknown[]) => void);
     onSocket('kept_chats', onKept as (...args: unknown[]) => void);
     onSocket('connect', onConnect);
     if (isSocketConnected()) onConnect();
@@ -564,6 +587,7 @@ function TalkieNestAppInner() {
     getUnreadMap().then(setUnreadMap).catch(() => {});
 
     return () => {
+      offSocket('message_deleted', onDeleted as (...args: unknown[]) => void);
       offSocket('kept_chats', onKept as (...args: unknown[]) => void);
       offSocket('connect', onConnect);
       offSocket('message_ack', onAck as (...args: unknown[]) => void);
@@ -665,6 +689,7 @@ function TalkieNestAppInner() {
       // A code that no longer exists must not stop them from joining.
       if (linkedInvite) await sendInviteCode(linkedInvite).catch(() => {});
       dropLinkedInvite();
+      clearSignupDraft();
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || name;
       const payload = { talkieId, password, displayName, profile: saved };
@@ -714,6 +739,7 @@ function TalkieNestAppInner() {
         inviteCode,
       });
       dropLinkedInvite();
+      clearSignupDraft();
       const talkieId = saved.userId || '';
       const displayName = saved.fullName || profile.fullName;
       // Auto-assigned ID: require save modal. Custom ID: brief dialog then enter.
@@ -751,6 +777,10 @@ function TalkieNestAppInner() {
     }
   }, [enterApp, dropLinkedInvite]);
 
+  const sayAccountGone = useCallback((name?: string) => {
+    showAppDialog('Account deleted', `${name || 'This person'} no longer has an account. You can still read your old messages.`);
+  }, []);
+
   const handleMatchFound = useCallback((result: MatchResult) => {
     setInviteVisible(false);
     setChatInitialMessages(undefined);
@@ -763,7 +793,7 @@ function TalkieNestAppInner() {
     setCurrentScreen(AppScreen.CHAT);
     setFree();
     if (result.peer?.id) {
-      clearUnread(result.peer.id).then(setUnreadMap).catch(() => {});
+      markChatOpened(result.peer.id);
     }
   }, []);
 
@@ -794,14 +824,14 @@ function TalkieNestAppInner() {
         // Still allow opening local history offline
         if (local?.messages?.length) {
           setInboxBanner(null);
-          clearUnread(peerId).then(setUnreadMap).catch(() => {});
+          markChatOpened(peerId);
           setMatchedFriend({
             id: peerId,
             name: local.friendName,
             age: local.friendAge,
             gender: local.friendGender,
             interests: local.interests,
-            roomId: local.roomId,
+            roomId: outcome.gone || outcome.needsRequest || outcome.blocked ? undefined : local.roomId,
             chatId: local.id,
             mode: 'p2p',
           });
@@ -809,6 +839,8 @@ function TalkieNestAppInner() {
           setSavedSessionId(local.id);
           setChatSessionLocked(!!local.isLocked);
           setCurrentScreen(AppScreen.CHAT);
+          if (outcome.gone) sayAccountGone(local.friendName);
+          else if (outcome.needsRequest) askToSendRequest(peerId);
           return;
         }
         if (outcome.needsRequest) {
@@ -816,10 +848,10 @@ function TalkieNestAppInner() {
           return;
         }
         showAppDialog(
-          outcome.blocked ? 'Blocked' : 'Could not open chat',
+          outcome.blocked ? 'Blocked' : outcome.gone ? 'Account deleted' : 'Could not open chat',
           outcome.blocked
             ? 'Messaging is blocked with this user.'
-            : 'User not available right now. Try again.',
+            : outcome.gone ? 'This person no longer has an account.' : 'User not available right now. Try again.',
           undefined,
           'error',
         );
@@ -827,7 +859,7 @@ function TalkieNestAppInner() {
       }
       const r = outcome.result;
       setInboxBanner(null);
-      clearUnread(peerId).then(setUnreadMap).catch(() => {});
+      markChatOpened(peerId);
       setMatchedFriend({
         id: r.peer.id,
         name: r.peer.name || local?.friendName || 'Friend',
@@ -865,6 +897,8 @@ function TalkieNestAppInner() {
     let peerGender = session.friendGender;
     let peerInterests = session.interests;
     let wasBlocked = false;
+    let isGone = false;
+    let needsRequest = false;
 
     if (!session.isAiChat && session.friendId) {
       // Without internet the saved chat opens at once; its room is joined after reconnecting.
@@ -887,12 +921,16 @@ function TalkieNestAppInner() {
       } else if (outcome.blocked) {
         wasBlocked = true;
         roomId = undefined;
+      } else if (outcome.gone || outcome.needsRequest) {
+        isGone = !!outcome.gone;
+        needsRequest = !isGone;
+        roomId = undefined;
       }
     }
 
     setInboxBanner(null);
     if (session.friendId) {
-      clearUnread(session.friendId).then(setUnreadMap).catch(() => {});
+      markChatOpened(session.friendId);
     }
 
     setMatchedFriend({
@@ -933,6 +971,10 @@ function TalkieNestAppInner() {
           },
         ],
       );
+    } else if (isGone) {
+      sayAccountGone(peerName);
+    } else if (needsRequest) {
+      askToSendRequest(session.friendId);
     } else if (!session.isAiChat && !roomId) {
       showAppDialog(
         'History loaded',
@@ -1104,7 +1146,7 @@ function TalkieNestAppInner() {
             onNavigate={handleNavigate}
             onResumeChat={handleResumeChat}
             onChatDeleted={(friendId) => {
-              clearUnread(friendId).then(setUnreadMap).catch(() => {});
+              markChatOpened(friendId);
             }}
             onOpenPeerChat={(peerId) => { void handleOpenPeerChat(peerId); }}
             onProfileUpdate={setUserProfile}

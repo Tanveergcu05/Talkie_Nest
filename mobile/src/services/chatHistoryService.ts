@@ -8,6 +8,13 @@ const OLD_KEY = '@talkienest_chat_history';
 const CHAT_PREFIX = '@talkienest_chat:';
 const MAX_SAVED_MESSAGES = 500;
 const HIDDEN_KEY = '@talkienest_hidden_chats';
+/** friendId → time of the newest message when the person deleted the chat. The server still has older ones. */
+const CLEARED_KEY = '@talkienest_cleared_chats';
+
+/** Deleted while the app is open: an open chat may still hold a copy that it saves later. */
+const forgotten = new Set<string>();
+let clearedUpTo: Record<string, string> = {};
+let clearedLoaded = false;
 
 function parse<T>(raw: string | null): T | null {
   try {
@@ -17,8 +24,24 @@ function parse<T>(raw: string | null): T | null {
   }
 }
 
+async function loadCleared(): Promise<void> {
+  if (clearedLoaded) return;
+  clearedUpTo = parse<Record<string, string>>(await AsyncStorage.getItem(CLEARED_KEY)) ?? {};
+  clearedLoaded = true;
+}
+
+/** Leaves out what the person deleted: single messages, and all that a deleted chat had. */
+export function withoutDeleted(friendId: string | undefined, messages: ChatMessage[]): ChatMessage[] {
+  const upTo = friendId ? clearedUpTo[friendId] : undefined;
+  return messages.filter((m) => {
+    if (forgotten.has(m.id)) return false;
+    const waiting = m.status === 'pending' || m.status === 'failed';
+    return !upTo || waiting || !m.createdAt || Date.parse(m.createdAt) > Date.parse(upTo);
+  });
+}
+
 async function writeSession(session: SavedChatSession): Promise<void> {
-  const messages = (session.messages ?? [])
+  const messages = withoutDeleted(session.isAiChat ? undefined : session.friendId, session.messages ?? [])
     // Photos inside the text are from older versions. They are too large to keep here.
     .filter((m) => !m.text?.startsWith('data:'))
     .slice(-MAX_SAVED_MESSAGES);
@@ -46,6 +69,7 @@ async function readAll(): Promise<SavedChatSession[]> {
     migration = null;
   }
   try {
+    await loadCleared();
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CHAT_PREFIX));
     const values = await AsyncStorage.multiGet(keys);
     return values
@@ -100,11 +124,14 @@ export function firstValidIso(...candidates: Array<string | undefined | null>): 
   return '';
 }
 
-/** Chat list label like "Jul 28"; empty string if nothing valid. */
+/** Chat list label: the time for today, otherwise like "Jul 28"; empty string if nothing valid. */
 export function formatChatListDate(...candidates: Array<string | undefined | null>): string {
   for (const c of candidates) {
     const d = parseValidDate(c);
     if (d) {
+      if (d.toDateString() === new Date().toDateString()) {
+        return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      }
       return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     }
   }
@@ -212,6 +239,18 @@ export function updateSavedMessages(
   });
 }
 
+/** Removes deleted messages from every saved chat, and keeps them away. */
+export function forgetMessages(ids: string[]): Promise<void> {
+  const gone = ids.filter((id) => !forgotten.has(id));
+  if (gone.length === 0) return Promise.resolve();
+  gone.forEach((id) => forgotten.add(id));
+  return inOrder(async () => {
+    for (const chat of await readAll()) {
+      if (chat.messages?.some((m) => forgotten.has(m.id))) await writeSession(chat);
+    }
+  });
+}
+
 async function mergeIntoHistory(session: SavedChatSession): Promise<void> {
   // Actively chatting again → allow this conversation back in the list
   if (session.friendId && !session.isAiChat) {
@@ -262,6 +301,14 @@ export async function deleteChatSession(
       // Also drop by friend so reconnect chatIds can't leave a ghost row
       || (friendId && !s.isAiChat && s.friendId === friendId)
     ));
+    // Times of the server only: a message not sent yet has the time of this phone, which may be wrong.
+    const newest = gone.filter((s) => !s.isAiChat)
+      .map((s) => sortKey({ ...s, messages: s.messages.filter((m) => m.status !== 'pending' && m.status !== 'failed') }))
+      .sort().at(-1);
+    if (friendId && newest) {
+      clearedUpTo = { ...clearedUpTo, [friendId]: newest };
+      await AsyncStorage.setItem(CLEARED_KEY, JSON.stringify(clearedUpTo));
+    }
     await AsyncStorage.multiRemove(gone.map((s) => CHAT_PREFIX + s.id));
   });
   if (friendId) await hideChatFriend(friendId);
@@ -283,6 +330,7 @@ export async function getChatSessionByFriendId(
 export async function clearAllChatHistory(): Promise<void> {
   await inOrder(async () => {
     const chats = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CHAT_PREFIX));
-    await AsyncStorage.multiRemove([...chats, OLD_KEY, HIDDEN_KEY]);
+    await AsyncStorage.multiRemove([...chats, OLD_KEY, HIDDEN_KEY, CLEARED_KEY]);
+    clearedUpTo = {};
   });
 }

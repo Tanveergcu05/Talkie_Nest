@@ -310,7 +310,7 @@ export function createStyles(colors: AppColorPalette) {
   modalCard: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.xl, width: '100%', maxWidth: 360, alignItems: 'center', gap: spacing.md },
   settingsModalCard: { maxHeight: '85%', paddingBottom: spacing.md },
   settingsScroll: { width: '100%', maxHeight: 420 },
-  settingsScrollContent: { alignItems: 'stretch', gap: 2, paddingBottom: spacing.sm },
+  settingsScrollContent: { alignItems: 'stretch', gap: 2, paddingBottom: spacing.lg },
   settingsSectionLabel: {
     alignSelf: 'flex-start',
     fontSize: fontSizes.xs,
@@ -372,7 +372,7 @@ export function createStyles(colors: AppColorPalette) {
   settingLinkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingVertical: spacing.sm },
   settingLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   settingLabel: { fontSize: fontSizes.sm, fontWeight: '600', color: colors.textDark },
-  settingVersion: { fontSize: fontSizes.xs, color: colors.textLight, textAlign: 'center', marginTop: spacing.sm },
+  settingVersion: { fontSize: fontSizes.xs, color: colors.textLight, textAlign: 'center', marginTop: spacing.sm, lineHeight: 18 },
   deleteAccountBtn: {
     flexDirection: 'row',
     alignItems: 'center',

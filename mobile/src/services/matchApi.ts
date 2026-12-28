@@ -84,7 +84,7 @@ export interface ReconnectResult {
 
 export type ReconnectOutcome =
   | { ok: true; result: ReconnectResult }
-  | { ok: false; blocked?: boolean; needsRequest?: boolean };
+  | { ok: false; blocked?: boolean; needsRequest?: boolean; gone?: boolean };
 
 export async function reconnectToPeer(peerId: string): Promise<ReconnectResult | null> {
   const outcome = await reconnectToPeerDetailed(peerId);
@@ -100,7 +100,13 @@ export async function reconnectToPeerDetailed(peerId: string): Promise<Reconnect
     return { ok: true, result };
   } catch (e: unknown) {
     const data = e instanceof ApiError ? e.data : {};
-    return { ok: false, blocked: !!data.blocked, needsRequest: !!data.needsRequest };
+    return {
+      ok: false,
+      blocked: !!data.blocked,
+      needsRequest: !!data.needsRequest,
+      // The account was deleted.
+      gone: e instanceof ApiError && e.status === 404,
+    };
   }
 }
 

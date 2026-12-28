@@ -383,10 +383,9 @@ export default function CoinsScreen({ userId, onClose, onWalletUpdate }: Props) 
 
         {iapChecked && !iapStatus.productsReady && !__DEV__ && (
           <View style={[styles.billingBanner, cardShadowStyle]}>
-            <Text style={styles.billingTitle}>{STORE_NAME} products not connected yet</Text>
+            <Text style={styles.billingTitle}>Coin packs are coming soon</Text>
             <Text style={styles.billingSub}>
-              Create consumables coins_500, coins_1200, coins_3000 in the store console
-              and link the service account on the server. Packs unlock automatically after that.
+              You cannot buy coins yet. Until then, earn free coins above or invite friends.
             </Text>
           </View>
         )}

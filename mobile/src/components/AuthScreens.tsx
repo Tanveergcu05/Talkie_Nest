@@ -16,7 +16,7 @@ import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 import { AppScreen, UserProfile } from '../types';
 import { spacing, radius, typography, type AppColorPalette, fontSizes } from '../theme';
 import { useAppTheme } from '../context/ThemeContext';
-import { INTEREST_OPTIONS, MAX_INTEREST_SELECTIONS } from '../utils/chatConstants';
+import { INTEREST_OPTIONS, looksLikePhoneNumber, MAX_INTEREST_SELECTIONS } from '../utils/chatConstants';
 import { sanitizePasswordInput, validatePassword, PASSWORD_POLICY_HINT } from '../utils/passwordPolicy';
 import { sanitizeTalkieIdInput, validateTalkieId, suggestTalkieIds } from '../utils/talkieIdPolicy';
 import { toUserMessage } from '../utils/userFacingError';
@@ -425,6 +425,14 @@ export function LoginScreen({
   );
 }
 
+/** Kept while the app is open, so that Back does not lose the form. Never the password. */
+const EMPTY_SIGNUP = { fullName: '', talkieId: '', age: '', gender: 'Male', interests: [] as string[], inviteCode: '' };
+let signupDraft = EMPTY_SIGNUP;
+
+export function clearSignupDraft(): void {
+  signupDraft = EMPTY_SIGNUP;
+}
+
 export function SignupScreen({
   onSignup,
   onNavigate,
@@ -435,19 +443,19 @@ export function SignupScreen({
   onSignup: (profile: UserProfile, password: string, customUserId?: string, inviteCode?: string) => void | Promise<void>;
 } & NavProps) {
   const { colors: theme } = useAppTheme();
-  const [fullName, setFullName] = useState('');
-  const [talkieId, setTalkieId] = useState('');
+  const [fullName, setFullName] = useState(signupDraft.fullName);
+  const [talkieId, setTalkieId] = useState(signupDraft.talkieId);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [age, setAge] = useState('');
-  const [gender, setGender] = useState('Male');
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [age, setAge] = useState(signupDraft.age);
+  const [gender, setGender] = useState(signupDraft.gender);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(signupDraft.interests);
   const [fullNameError, setFullNameError] = useState('');
   const [talkieIdError, setTalkieIdError] = useState('');
   const [passwordFieldError, setPasswordFieldError] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const [ageError, setAgeError] = useState('');
-  const [inviteCode, setInviteCode] = useState(linkedInvite ?? '');
+  const [inviteCode, setInviteCode] = useState(linkedInvite ?? signupDraft.inviteCode);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsError, setTermsError] = useState('');
   const [interestsError, setInterestsError] = useState('');
@@ -460,6 +468,10 @@ export function SignupScreen({
   const fieldOffsets = useRef<Record<string, number>>({});
 
   useEffect(() => { if (linkedInvite) setInviteCode(linkedInvite); }, [linkedInvite]);
+
+  useEffect(() => {
+    signupDraft = { fullName, talkieId, age, gender, interests: selectedInterests, inviteCode };
+  }, [fullName, talkieId, age, gender, selectedInterests, inviteCode]);
 
   const idSuggestions = useMemo(() => suggestTalkieIds(fullName), [fullName]);
 
@@ -502,46 +514,27 @@ export function SignupScreen({
   const handleSignup = async () => {
     if (busy) return;
     const parsedAge = parseInt(age, 10);
-    let ok = true;
-
-    if (!fullName.trim()) {
-      setFullNameError('Please enter a display name.');
-      ok = false;
-    } else setFullNameError('');
-
-    const idErr = talkieId.trim() ? validateTalkieId(talkieId) : null;
-    if (idErr) {
-      setTalkieIdError(idErr);
-      ok = false;
-    } else setTalkieIdError('');
-
-    const pwdErr = validatePassword(password);
-    if (pwdErr) {
-      setPasswordFieldError(pwdErr);
-      ok = false;
-    } else setPasswordFieldError('');
-
-    if (password !== confirmPassword) {
-      setConfirmError('Your passwords do not match.');
-      ok = false;
-    } else setConfirmError('');
-
-    if (!age.trim() || parsedAge < 18 || parsedAge > 99) {
-      setAgeError('You must be 18 or older to sign up.');
-      ok = false;
-    } else setAgeError('');
-
-    if (!termsAccepted) {
-      setTermsError('Please confirm that you are 18+ and accept the Terms and Privacy Policy.');
-      ok = false;
-    } else setTermsError('');
-
-    if (selectedInterests.length === 0) {
-      setInterestsError(`Please select at least 1 interest (up to ${MAX_INTEREST_SELECTIONS}).`);
-      ok = false;
-    } else setInterestsError('');
-
-    if (!ok) return;
+    // In the order of the form.
+    const checks: [field: string, message: string, show: (message: string) => void][] = [
+      ['fullName', !fullName.trim() ? 'Please enter a display name.'
+        : looksLikePhoneNumber(fullName) ? 'Your name must not contain a phone number, for your safety.' : '', setFullNameError],
+      ['talkieId', !talkieId.trim() ? '' : validateTalkieId(talkieId)
+        ?? (looksLikePhoneNumber(talkieId) ? 'Your Talkie ID must not contain a phone number, for your safety.' : ''), setTalkieIdError],
+      ['password', validatePassword(password) ?? '', setPasswordFieldError],
+      ['confirm', password !== confirmPassword ? 'Your passwords do not match.' : '', setConfirmError],
+      ['age', !age.trim() || parsedAge < 18 || parsedAge > 99 ? 'You must be 18 or older to sign up.' : '', setAgeError],
+      ['terms', !termsAccepted
+        ? 'Please confirm that you are 18+ and accept the Terms and Privacy Policy.' : '', setTermsError],
+      ['interests', selectedInterests.length === 0
+        ? `Please select at least 1 interest (up to ${MAX_INTEREST_SELECTIONS}).` : '', setInterestsError],
+    ];
+    checks.forEach(([, message, show]) => show(message));
+    const firstWrong = checks.find(([, message]) => message);
+    if (firstWrong) {
+      Keyboard.dismiss();
+      scrollToField(firstWrong[0]);
+      return;
+    }
 
     setBusy(true);
     try {
@@ -580,7 +573,7 @@ export function SignupScreen({
           <Text style={[styles.authTitle, { color: theme.textDark }]}>Create account</Text>
           <Text style={[styles.authSub, { color: theme.textGray, marginBottom: spacing.lg }]}>Add your details</Text>
 
-          <View style={styles.fieldGroup}>
+          <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.fullName = e.nativeEvent.layout.y; }}>
             <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Display name</Text>
             <TextInput
               value={fullName}
@@ -627,7 +620,7 @@ export function SignupScreen({
             ))}
           </View>
 
-          <View style={styles.fieldGroup}>
+          <View style={styles.fieldGroup} onLayout={(e) => { fieldOffsets.current.talkieId = e.nativeEvent.layout.y; }}>
             <Text style={[styles.fieldLabel, { color: theme.textGray }]}>Your Talkie ID</Text>
             <View style={styles.passwordWrap}>
               <TextInput
@@ -799,6 +792,9 @@ export function SignupScreen({
                 setTermsError('');
               }}
               disabled={busy}
+              onLayout={(e) => {
+                fieldOffsets.current.terms = (fieldOffsets.current.age ?? 0) + e.nativeEvent.layout.y;
+              }}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: termsAccepted, disabled: busy }}
               accessibilityLabel="I am 18 or older and agree to the Terms of Service and Privacy Policy"
@@ -820,7 +816,10 @@ export function SignupScreen({
             <FieldError message={termsError} />
           </View>
 
-          <Text style={[styles.fieldLabel, { color: theme.textGray, marginTop: spacing.md }]}>
+          <Text
+            style={[styles.fieldLabel, { color: theme.textGray, marginTop: spacing.md }]}
+            onLayout={(e) => { fieldOffsets.current.interests = e.nativeEvent.layout.y; }}
+          >
             Interests ({selectedInterests.length}/{MAX_INTEREST_SELECTIONS} selected)
           </Text>
           <Text style={[styles.idHint, { color: theme.textLight }]}>
@@ -837,7 +836,7 @@ export function SignupScreen({
           <GradientButton
             label={busy ? 'Creating account…' : 'Create Account'}
             onPress={handleSignup}
-            disabled={busy || !termsAccepted}
+            disabled={busy}
             style={{ marginTop: spacing.xl }}
           />
           <TouchableOpacity

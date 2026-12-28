@@ -27,7 +27,7 @@ export default function HowItWorksModal({
             {[
               'Tap Start Searching to meet someone in the Nest.',
               'Chat for 90 seconds — keep it simple and private.',
-              'Like the chat? Choose Safe Zone to keep talking.',
+              'Like the chat? Tap Continue. If they do too, you keep the chat.',
               'You can talk to many people — old chats stay in Chats. Skip only ends that chat.',
             ].map((step, i) => (
               <View key={step} style={styles.stepRow}>
