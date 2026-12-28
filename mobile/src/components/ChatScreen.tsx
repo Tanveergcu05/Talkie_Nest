@@ -144,6 +144,8 @@ export default function ChatScreen({
   const pendingSkipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isSafeZone, setIsSafeZone] = useState(() => resolveInitialSafeZone(sessionIsLocked, initialMessages));
   const [continueState, setContinueState] = useState<ContinueState>('idle');
+  const continueStateRef = useRef(continueState);
+  continueStateRef.current = continueState;
   const [isEncrypting, setIsEncrypting] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -756,7 +758,7 @@ export default function ChatScreen({
           clearInterval(interval);
           if (!timerEndedRef.current && !isSafeZoneRef.current && !sessionEndHandledRef.current) {
             timerEndedRef.current = true;
-            if (extensionCount >= MAX_EXTENSIONS) {
+            if (extensionCount >= MAX_EXTENSIONS && continueStateRef.current !== 'peer_asked') {
               endChatSession('Time is up — you used both 5-minute extensions. Leaving chat...', true);
             } else {
               setShowExtensionPrompt(true);
@@ -1768,6 +1770,8 @@ export default function ChatScreen({
         visible={showExtensionPrompt}
         round={extensionCount}
         waitingForPeer={continueState === 'waiting_peer'}
+        peerAsked={continueState === 'peer_asked'}
+        onKeep={() => { setShowExtensionPrompt(false); handleAgreeContinue(); }}
         onYes={handleExtensionYes}
         onNo={handleExtensionNo}
       />

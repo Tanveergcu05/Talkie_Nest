@@ -12,6 +12,9 @@ interface Props {
   round: number;
   /** This person pressed Continue, and the other one has not answered yet. */
   waitingForPeer?: boolean;
+  /** The other one pressed Continue: keeping the chat needs no more time. */
+  peerAsked?: boolean;
+  onKeep: () => void;
   onYes: () => void;
   onNo: () => void;
 }
@@ -19,7 +22,7 @@ interface Props {
 const MAX_EXTENSIONS = 2;
 
 export default function ExtensionPromptModal({
-  visible, round, waitingForPeer, onYes, onNo,
+  visible, round, waitingForPeer, peerAsked, onKeep, onYes, onNo,
 }: Props) {
   const [busy, setBusy] = useState(false);
   // After accepting this prompt, how many extensions remain
@@ -34,7 +37,8 @@ export default function ExtensionPromptModal({
   const pressYes = () => {
     if (busy) return;
     setBusy(true);
-    onYes();
+    if (peerAsked) onKeep();
+    else onYes();
   };
 
   const pressNo = () => {
@@ -50,19 +54,23 @@ export default function ExtensionPromptModal({
           <View style={styles.iconWrap}>
             <Clock3 size={26} color={colors.accent} />
           </View>
-          <Text style={styles.title}>Need more time?</Text>
+          <Text style={styles.title}>{peerAsked ? 'Keep this chat?' : 'Need more time?'}</Text>
           <Text style={styles.sub}>
-            {waitingForPeer
-              ? 'They have not answered your Continue yet. Add 5 minutes so they can?'
-              : round === 0
-                ? 'Your first 90 seconds are up. Add 5 more minutes to keep chatting?'
-                : `Extension ${round} of 2 is ending. Add another 5 minutes?`}
+            {peerAsked
+              ? 'They want to keep chatting. Continue, and you both keep this chat without a timer.'
+              : waitingForPeer
+                ? 'They have not answered your Continue yet. Add 5 minutes so they can?'
+                : round === 0
+                  ? 'Your first 90 seconds are up. Add 5 more minutes to keep chatting?'
+                  : `Extension ${round} of 2 is ending. Add another 5 minutes?`}
           </Text>
-          <Text style={styles.hint}>
-            {remaining > 0
-              ? `${remaining} extension${remaining === 1 ? '' : 's'} left after this`
-              : 'This is your last extension'}
-          </Text>
+          {!peerAsked && (
+            <Text style={styles.hint}>
+              {remaining > 0
+                ? `${remaining} extension${remaining === 1 ? '' : 's'} left after this`
+                : 'This is your last extension'}
+            </Text>
+          )}
           <View style={styles.row}>
             <TouchableOpacity
               style={[
@@ -87,7 +95,7 @@ export default function ExtensionPromptModal({
                 end={{ x: 1, y: 0 }}
                 style={styles.yesBtn}
               >
-                <Text style={styles.yesText}>+5 minutes</Text>
+                <Text style={styles.yesText}>{peerAsked ? 'Continue' : '+5 minutes'}</Text>
               </LinearGradient>
             </TouchableOpacity>
           </View>

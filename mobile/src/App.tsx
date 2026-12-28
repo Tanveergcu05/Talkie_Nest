@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Text } from './components/ui/AppText';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { MessageCircle } from 'lucide-react-native';
 import { AppScreen, UserProfile, MatchedFriend, SavedChatSession, ExploreIntent } from './types';
@@ -77,6 +78,17 @@ import {
 const AUTH_SCREENS = [
   AppScreen.WELCOME, AppScreen.LOGIN, AppScreen.FORGOT_PASSWORD, AppScreen.SIGNUP, AppScreen.QUICKSTART,
 ];
+
+/** The icons at the top and the buttons at the bottom, readable on what the app draws behind them. */
+function SystemBars({ light }: { light: boolean }) {
+  const style = light ? 'light' : 'dark';
+  return (
+    <>
+      <StatusBar style={style} />
+      <NavigationBar style={style} />
+    </>
+  );
+}
 
 export default function TalkieNestApp() {
   return (
@@ -1025,6 +1037,8 @@ function TalkieNestAppInner() {
 
   const openInboxFriend = useCallback(async (friendId: string) => {
     setInboxBanner(null);
+    // A notification of the chat that is open already. A timed chat cannot be opened a second time.
+    if (screenRef.current === AppScreen.CHAT && matchedFriendRef.current?.id === friendId) return;
     try {
       const history = await getChatHistory();
       const session = history.find((s) => s.friendId === friendId && !s.isAiChat);
@@ -1090,7 +1104,7 @@ function TalkieNestAppInner() {
   if (!bootReady) {
     return (
       <>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <SystemBars light={isDark} />
         <AppLoadingScreen message="Starting TalkieNest…" />
       </>
     );
@@ -1099,7 +1113,7 @@ function TalkieNestAppInner() {
   if (forceUpdate?.required) {
     return (
       <>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <SystemBars light={isDark} />
         <ForceUpdateScreen
           message={forceUpdate.message}
           storeUrl={forceUpdate.storeUrl}
@@ -1112,7 +1126,7 @@ function TalkieNestAppInner() {
 
   return (
     <>
-      <StatusBar style={statusLight ? 'light' : 'dark'} />
+      <SystemBars light={statusLight} />
       <SafeAreaView
         style={{ flex: 1, backgroundColor: isChatScreen ? chatTop?.header ?? colors.chatBg : (isDark ? colors.exploreBg : colors.welcomeBgTop) }}
         edges={isChatScreen ? ['top', 'left', 'right'] : undefined}
