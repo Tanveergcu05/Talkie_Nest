@@ -8,6 +8,11 @@ export const TRUTH_DARES = [
   'Truth: What is your secret green-flag in a companion?',
 ];
 
+/** Gifts and games are texts with a mark in front. Lists and quotes show an icon in its place. */
+export function readableText(text: string): string {
+  return text.replace(/^\[GIFT\]\s*/, '🎁 ').replace(/^\[GAME\]\s*/, '🎲 ');
+}
+
 const OPENERS = [
   'Hi! How is your day going?',
   'Chai or coffee?',

@@ -5,6 +5,7 @@ import { Text } from '../ui/AppText';
 import { GradientAvatar } from '../ui/GradientAvatar';
 import SwipeToDeleteRow from '../ui/SwipeToDeleteRow';
 import { useAppTheme } from '../../context/ThemeContext';
+import { readableText } from '../../utils/chatConstants';
 import { formatChatListDate, lastMessageAtFromMessages } from '../../services/chatHistoryService';
 import { cardShadow, MAX_FONT_SCALE_TIGHT, radius } from '../../theme';
 import type { SavedChatSession } from '../../types';
@@ -32,7 +33,7 @@ function chatLastPreview(lastMsg?: { text?: string; type?: string; mediaType?: s
   if (kind === 'video') return 'Video';
   if (kind === 'audio') return 'Audio';
   const text = lastMsg.text?.trim();
-  return text ? text.slice(0, 60) : 'No messages';
+  return text ? readableText(text).slice(0, 60) : 'No messages';
 }
 
 export default function ChatRow({

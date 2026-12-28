@@ -177,7 +177,7 @@ export default function ExploreScreen({
   const [profileLoading, setProfileLoading] = useState(true);
   const [peerOnlineMap, setPeerOnlineMap] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
-  /** After ~2s long-press, show trash on this chat row */
+  /** The chat row that is swiped open and shows Delete. A tap on it, or leaving the tab, closes it. */
   const [deleteReadyId, setDeleteReadyId] = useState<string | null>(null);
   const [claimingDaily, setClaimingDaily] = useState(false);
   const claimingDailyRef = useRef(false);
@@ -451,12 +451,6 @@ export default function ExploreScreen({
   useEffect(() => {
     if (activeTab !== 'chats') setDeleteReadyId(null);
   }, [activeTab]);
-
-  useEffect(() => {
-    if (!deleteReadyId) return;
-    const t = setTimeout(() => setDeleteReadyId(null), 4000);
-    return () => clearTimeout(t);
-  }, [deleteReadyId]);
 
   useEffect(() => {
     return () => {

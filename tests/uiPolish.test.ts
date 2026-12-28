@@ -144,3 +144,19 @@ describe('strings file (report P2-17)', () => {
     expect(strings.a11y.deleteMessages(4)).toBe('Delete 4 messages');
   });
 });
+
+describe('chat texts', () => {
+  it('offers what both people like as the first message', async () => {
+    const { chatOpeners } = await import('../mobile/src/utils/chatConstants');
+    expect(chatOpeners(['Tea', 'Coffee'], ['Coffee'])[0]).toContain('Coffee');
+    expect(chatOpeners([], ['Coffee'])).toHaveLength(3);
+    expect(chatOpeners(undefined, undefined).join()).not.toContain('both like');
+  });
+
+  it('never shows the marks of gifts and games in the chat list', async () => {
+    const { readableText } = await import('../mobile/src/utils/chatConstants');
+    expect(readableText('[GIFT] 100 coins')).toBe('🎁 100 coins');
+    expect(readableText('[GAME] Truth: why?')).toBe('🎲 Truth: why?');
+    expect(readableText('hello [GIFT]')).toBe('hello [GIFT]');
+  });
+});

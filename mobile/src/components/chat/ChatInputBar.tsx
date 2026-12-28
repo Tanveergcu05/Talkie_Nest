@@ -12,7 +12,7 @@ import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatMessage } from '../../types';
 import { ChatTheme } from '../../theme/chatThemes';
-import { TRUTH_DARES } from '../../utils/chatConstants';
+import { readableText, TRUTH_DARES } from '../../utils/chatConstants';
 import AppNotice from '../ui/AppNotice';
 
 interface Props {
@@ -95,7 +95,7 @@ export default function ChatInputBar({
             <Text style={[styles.replyText, { color: theme.mutedText }]} numberOfLines={1}>
               {replyTo.type === 'image' || replyTo.type === 'video' || replyTo.type === 'audio' || replyTo.type === 'view-once'
                 ? (replyTo.type === 'audio' ? 'Audio' : replyTo.type === 'video' ? 'Video' : 'Photo')
-                : replyTo.text}
+                : readableText(replyTo.text)}
             </Text>
           </View>
           <TouchableOpacity

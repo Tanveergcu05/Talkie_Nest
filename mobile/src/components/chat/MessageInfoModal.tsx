@@ -7,6 +7,7 @@ import { X } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { spacing, radius, themedStyles, type AppColorPalette, fontSizes } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
+import { readableText } from '../../utils/chatConstants';
 import { messageTime } from './MessageBubble';
 
 interface Props {
@@ -23,7 +24,7 @@ export default function MessageInfoModal({ visible, message, onClose }: Props) {
 
   const previewText = message.type === 'image' || message.type === 'view-once'
     ? 'Photo'
-    : message.text;
+    : readableText(message.text);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>

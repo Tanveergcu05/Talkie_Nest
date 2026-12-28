@@ -309,7 +309,7 @@ export function createStyles(colors: AppColorPalette) {
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   modalCard: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.xl, width: '100%', maxWidth: 360, alignItems: 'center', gap: spacing.md },
   settingsModalCard: { maxHeight: '85%', paddingBottom: spacing.md },
-  settingsScroll: { width: '100%', maxHeight: 420 },
+  settingsScroll: { width: '100%', maxHeight: 470 },
   settingsScrollContent: { alignItems: 'stretch', gap: 2, paddingBottom: spacing.lg },
   settingsSectionLabel: {
     alignSelf: 'flex-start',

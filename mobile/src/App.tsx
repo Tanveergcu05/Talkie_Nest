@@ -904,6 +904,7 @@ function TalkieNestAppInner() {
     let peerOnline: boolean | undefined;
     let peerVerified: boolean | undefined;
     let peerAvatar: string | undefined;
+    let peerTalkieId: string | undefined;
     let peerName = session.friendName;
     let peerAge = session.friendAge;
     let peerGender = session.friendGender;
@@ -925,6 +926,7 @@ function TalkieNestAppInner() {
         if (reconnected.peer) {
           peerVerified = !!reconnected.peer.isVerified;
           peerAvatar = reconnected.peer.avatarUri;
+          peerTalkieId = reconnected.peer.displayId;
           peerName = reconnected.peer.name || peerName;
           peerAge = reconnected.peer.age || peerAge;
           peerGender = reconnected.peer.gender || peerGender;
@@ -956,6 +958,7 @@ function TalkieNestAppInner() {
       mode: session.isAiChat ? 'ai_test' : 'p2p',
       isVerified: peerVerified,
       avatarUri: peerAvatar,
+      displayId: peerTalkieId,
     });
     setChatInitialMessages(session.messages);
     setSavedSessionId(session.id);

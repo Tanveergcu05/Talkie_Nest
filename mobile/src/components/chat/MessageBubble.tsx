@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Heart, Volume2, MapPin, Gift, Eye, Play, Clock, RotateCcw } from 'lucide-react-native';
 import { ChatMessage } from '../../types';
 import { themedStyles, type AppColorPalette, fontSizes } from '../../theme';
+import { readableText } from '../../utils/chatConstants';
 import { useAppTheme } from '../../context/ThemeContext';
 import { ChatTheme, DEFAULT_CHAT_THEME } from '../../theme/chatThemes';
 import MessageTicks from './MessageTicks';
@@ -92,7 +93,7 @@ function ReplyQuote({ replyTo, isUser }: { replyTo: NonNullable<ChatMessage['rep
       <Text style={[styles.replyQuoteName, isUser ? styles.replyQuoteNameUser : styles.replyQuoteNamePeer]}>
         {replyTo.sender === 'user' ? 'You' : 'Them'}
       </Text>
-      <Text style={[styles.replyQuoteText, isUser ? styles.replyQuoteTextUser : styles.replyQuoteTextPeer]} numberOfLines={2}>{isMediaRef(replyTo.text) ? 'Photo' : replyTo.text}</Text>
+      <Text style={[styles.replyQuoteText, isUser ? styles.replyQuoteTextUser : styles.replyQuoteTextPeer]} numberOfLines={2}>{isMediaRef(replyTo.text) ? 'Photo' : readableText(replyTo.text)}</Text>
     </View>
   );
 }

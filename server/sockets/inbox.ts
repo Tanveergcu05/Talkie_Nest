@@ -11,6 +11,7 @@ function inboxPreview(text: string, type?: string, mediaType?: string): string {
   if (type === 'video' || mediaType === 'video') return '🎬 Video';
   if (type === 'audio' || mediaType === 'audio') return '🎤 Voice message';
   if (text?.startsWith('[GIFT]')) return text.replace('[GIFT]', '🎁').trim();
+  if (text?.startsWith('[GAME]')) return text.replace('[GAME]', '🎲').trim().slice(0, 80);
   return (text || 'New message').slice(0, 80);
 }
 
