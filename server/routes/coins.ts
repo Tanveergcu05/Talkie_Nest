@@ -12,6 +12,7 @@ import { claimUpload, readAsDataUri, releaseMedia, saveDataUri } from '../servic
 import * as coinService from '../services/coinService.js';
 import * as chatService from '../services/chatService.js';
 import * as matchService from '../services/matchService.js';
+import { notifyPeerInbox } from '../sockets/inbox.js';
 import { getIo } from '../sockets/io.js';
 import { asyncRouter } from '../utils/asyncRouter.js';
 
@@ -106,31 +107,16 @@ async function handleSendMedia(req: Request, res: Response) {
     type: msg.type,
     mediaType: msg.mediaType,
     timestamp: msg.timestamp,
+    createdAt: msg.createdAt,
+    status: msg.status,
     roomId: chat.room_id,
   };
 
   const io = getIo();
-  if (io) {
-    if (peerId) {
-      const peerRoom = matchService.userRoom(peerId);
-      if (await matchService.isUserConnected(peerId)) {
-        const forPeer = { ...payload, sender: 'matched' as const };
-        io.to(peerRoom).emit('new_message', forPeer);
-        const preview = kind === 'video' ? '🎬 Video' : kind === 'audio' ? '🎤 Voice message' : '📷 Photo';
-        const { getUserRowById } = await import('../services/authService.js');
-        const sender = await getUserRowById(req.user!.id);
-        io.to(peerRoom).emit('inbox_message', {
-          roomId: chat.room_id,
-          chatId: chat.id,
-          fromUserId: req.user!.id,
-          fromName: sender?.display_name || 'Someone',
-          fromGender: sender?.gender || undefined,
-          fromAge: sender?.age || undefined,
-          preview: isViewOnce ? '👁️ View once' : preview,
-          message: forPeer,
-        });
-      }
-    }
+  if (io && peerId) {
+    const forPeer = { ...payload, sender: 'matched' as const, status: undefined };
+    io.to(matchService.userRoom(peerId)).emit('new_message', forPeer);
+    await notifyPeerInbox(io, chat, req.user!.id, chat.room_id, forPeer);
   }
 
   res.json({ message: payload, balance });

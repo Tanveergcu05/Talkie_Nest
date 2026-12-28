@@ -6,6 +6,7 @@ import { normalizePhone } from '../utils/phone.js';
 import { validatePassword } from '../utils/passwordPolicy.js';
 import { memoryStore, useMemoryStore } from '../store/memory.js';
 import { getRestrictionMessage, isUserFlagged } from './accountService.js';
+import { looksLikePhoneNumber } from '../utils/contactFilter.js';
 import { hasAbuse } from '../utils/contentModeration.js';
 import { claimUpload, saveDataUri } from './mediaStorage.js';
 import { isPhotoAllowed, PHOTO_REFUSED_MESSAGE } from './photoModeration.js';
@@ -29,7 +30,7 @@ export interface UserRow {
   created_at?: string | Date | null;
 }
 
-/** Minimum days between display name changes. */
+/** Minimum days between display name changes. The first one, to correct the name from sign-up, is free. */
 export const DISPLAY_NAME_CHANGE_COOLDOWN_DAYS = 60;
 
 function daysLeftUntilNameChange(changedAt: string | Date | null | undefined): number {
@@ -51,7 +52,7 @@ function toPublicUser(row: UserRow) {
     verification_status?: string | null;
     avatar_uri?: string | null;
   };
-  const changedAt = row.display_name_changed_at ?? row.created_at ?? null;
+  const changedAt = row.display_name_changed_at ?? null;
   const changedIso = changedAt
     ? (changedAt instanceof Date ? changedAt.toISOString() : String(changedAt))
     : null;
@@ -74,9 +75,17 @@ function toPublicUser(row: UserRow) {
   };
 }
 
-function normalizeGender(gender: string): string {
+function normalizeGender(gender: unknown): string {
   if (!gender || gender === 'Other') return 'Non-binary';
+  if (gender !== 'Male' && gender !== 'Female' && gender !== 'Non-binary') {
+    throw new Error('Gender must be Male, Female or Other');
+  }
   return gender;
+}
+
+/** Strangers see the name and the Talkie ID, so a phone number there would go around the chat filter. */
+function refusePhoneNumber(text: string, what: 'Display name' | 'Talkie ID'): void {
+  if (looksLikePhoneNumber(text)) throw new Error(`${what} must not contain a phone number, for your safety.`);
 }
 
 async function isUserIdTaken(userId: string): Promise<boolean> {
@@ -137,6 +146,9 @@ export async function registerUser(data: {
 
   const age = validateAge(data.age);
   data = { ...data, fullName: validateDisplayName(data.fullName), interests: validateInterests(data.interests) };
+  refusePhoneNumber(data.fullName, 'Display name');
+  const customUserId = data.customUserId == null ? undefined : String(data.customUserId).trim() || undefined;
+  if (customUserId) refusePhoneNumber(customUserId, 'Talkie ID');
   const gender = normalizeGender(data.gender);
   const passwordHash = hashPassword(data.password);
 
@@ -146,7 +158,7 @@ export async function registerUser(data: {
       age,
       gender,
       passwordHash,
-      customUserId: data.customUserId?.trim() || undefined,
+      customUserId,
     });
     const publicUser = toPublicUser(user as UserRow);
     const token = tokenFor(user);
@@ -156,7 +168,7 @@ export async function registerUser(data: {
   const hasInvite = !!data.inviteCode?.trim();
   if (hasInvite && !await findInviter(data.inviteCode)) throw new Error(UNKNOWN_CODE_MESSAGE);
 
-  const userId = await resolveRegistrationUserId(gender, data.customUserId);
+  const userId = await resolveRegistrationUserId(gender, customUserId);
 
   const result = await query<UserRow>(
     `INSERT INTO users (user_id, display_name, gender, age, interests, coins_balance, password_hash)
@@ -250,6 +262,7 @@ function validateProfileUpdate(data: {
     data.displayName = validateDisplayName(data.displayName);
   }
   if (data.userId !== undefined) {
+    data.userId = String(data.userId);
     const idError = validateTalkieId(data.userId);
     if (idError) throw new Error(idError);
     data.userId = normalizeUserId(data.userId);
@@ -261,7 +274,7 @@ function validateProfileUpdate(data: {
     data.age = validateAge(data.age);
   }
   if (data.gender !== undefined) {
-    data.gender = normalizeGender(String(data.gender));
+    data.gender = normalizeGender(data.gender);
   }
   if (data.avatarUri !== undefined && data.avatarUri !== null) {
     const avatar = String(data.avatarUri).trim();
@@ -311,6 +324,7 @@ export async function updateUserProfile(
   if (data.userId !== undefined) {
     const currentId = (currentRow as { user_id: string }).user_id;
     if (userIdKey(currentId) !== userIdKey(data.userId)) {
+      refusePhoneNumber(data.userId, 'Talkie ID');
       if (await isUserIdTaken(data.userId)) {
         throw new Error('This Talkie ID is already taken. Please choose another.');
       }
@@ -324,13 +338,10 @@ export async function updateUserProfile(
   if (data.displayName !== undefined) {
     const currentName = String((currentRow as { display_name: string }).display_name || '').trim();
     if (data.displayName !== currentName) {
-      const anchor = (currentRow as {
-        display_name_changed_at?: string | Date | null;
-        created_at?: string | Date | null;
-      }).display_name_changed_at
-        ?? (currentRow as { created_at?: string | Date | null }).created_at
-        ?? null;
-      const daysLeft = daysLeftUntilNameChange(anchor);
+      refusePhoneNumber(data.displayName, 'Display name');
+      const daysLeft = daysLeftUntilNameChange(
+        (currentRow as { display_name_changed_at?: string | Date | null }).display_name_changed_at,
+      );
       if (daysLeft > 0) {
         throw new Error(
           `Display name can only be changed every ${DISPLAY_NAME_CHANGE_COOLDOWN_DAYS} days. Try again in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`,

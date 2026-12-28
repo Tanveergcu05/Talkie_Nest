@@ -151,6 +151,25 @@ async function pairWithWaitingUser(userId: string): Promise<MatchResult | null> 
 
   const queue = (await redis.lrange(KEYS.matchQueue, 0, -1)).reverse(); // oldest first
   let queued = false;
+  const friends: string[] = [];
+
+  const match = async (candidateId: string, entry: string): Promise<MatchResult | null> => {
+    const peer = await getUserRowById(candidateId);
+    // Removing the entry claims this person; 0 means they just left the queue.
+    if (!(await redis.lrem(KEYS.matchQueue, 0, entry)) || !peer) return null;
+    await leaveQueue(candidateId);
+    await leaveQueue(userId);
+
+    const saved = await findLockedRoomWithPeer(userId, candidateId);
+    const { roomId, chatId, expiresAt } = saved
+      ? { ...saved, expiresAt: new Date() }
+      : await createChat(candidateId, userId, 'p2p');
+    const base = { roomId, chatId, mode: 'p2p' as const, expiresAt: expiresAt.toISOString() };
+    const forPeer: MatchResult = { ...base, peer: toPeerProfile(me) };
+    await redis.set(`match:result:${candidateId}`, JSON.stringify(forPeer), 'EX', 120);
+    return { ...base, peer: toPeerProfile(peer) };
+  };
+
   for (const entry of queue) {
     const candidateId = queuedUserId(entry);
     if (candidateId === userId) {
@@ -166,17 +185,18 @@ async function pairWithWaitingUser(userId: string): Promise<MatchResult | null> 
     if (await redis.exists(KEYS.away(candidateId))) continue;
     if (await isOnCooldown(userId, candidateId) || await isBlockedEitherWay(userId, candidateId)) continue;
 
-    const peer = await getUserRowById(candidateId);
-    // Removing the entry claims this person; 0 means they just left the queue.
-    if (!(await redis.lrem(KEYS.matchQueue, 0, entry)) || !peer) continue;
-    await leaveQueue(candidateId);
-    await leaveQueue(userId);
+    if (await findLockedRoomWithPeer(userId, candidateId)) {
+      friends.push(entry);
+      continue;
+    }
+    const result = await match(candidateId, entry);
+    if (result) return result;
+  }
 
-    const { roomId, chatId, expiresAt } = await createChat(candidateId, userId, 'p2p');
-    const base = { roomId, chatId, mode: 'p2p' as const, expiresAt: expiresAt.toISOString() };
-    const forPeer: MatchResult = { ...base, peer: toPeerProfile(me) };
-    await redis.set(`match:result:${candidateId}`, JSON.stringify(forPeer), 'EX', 120);
-    return { ...base, peer: toPeerProfile(peer) };
+  // Nobody new is waiting: two friends who both search meet in the chat they already have.
+  for (const entry of friends) {
+    const result = await match(queuedUserId(entry)!, entry);
+    if (result) return result;
   }
 
   const waitingSince = await redis.get(KEYS.queueWait(userId));

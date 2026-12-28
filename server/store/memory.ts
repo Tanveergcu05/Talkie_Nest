@@ -106,6 +106,8 @@ export interface MemMessage {
   is_view_once: boolean;
   is_deleted: boolean;
   deleted_for: string | null;
+  /** People who chose "Delete for me". */
+  hidden_for?: string[];
   read_at: string | null;
   delivered_at?: string | null;
   created_at: string;
@@ -186,7 +188,7 @@ export const memoryStore = {
       is_verified: false, verification_phone: null, verification_id_card: null,
       verification_selfie: null, avatar_uri: null,
       last_daily_claim: null, daily_streak: 0, created_at: new Date().toISOString(),
-      display_name_changed_at: new Date().toISOString(),
+      display_name_changed_at: null,
     };
     users.set(id, user);
     return user;
@@ -522,7 +524,10 @@ export const memoryStore = {
       && !cooldowns.has([a, b].sort().join(':'))
       && !memoryStore.isBlockedEitherWay(a, b);
 
-    for (const candidate of [...matchQueue]) {
+    const isFriend = (id: string) => !!memoryStore.findLockedChatWithPeer(userId, id);
+    // New people first. Two friends meet only when nobody else is waiting, in the chat they have.
+    const waiting = [...matchQueue].sort((a, b) => Number(isFriend(a)) - Number(isFriend(b)));
+    for (const candidate of waiting) {
       if (candidate === userId || !canPair(userId, candidate)) continue;
 
       const candidateIdx = matchQueue.indexOf(candidate);
@@ -551,14 +556,15 @@ export const memoryStore = {
 
 
   createChat(userAId: string, userBId: string | null, mode: 'p2p' | 'ai_test', peerForA: MemUser, peerForB?: MemUser) {
-    const room_id = generateRoomId();
-    const id = randomUUID();
+    const saved = userBId ? memoryStore.findLockedChatWithPeer(userAId, userBId) : null;
+    const room_id = saved?.roomId ?? generateRoomId();
+    const id = saved?.chatId ?? randomUUID();
     const expires_at = new Date(Date.now() + env.matchWindowSeconds * 1000).toISOString();
     const chat: MemChat = {
       id, room_id, user_a_id: userAId, user_b_id: userBId,
       is_locked: false, mode, expires_at, user_a_agreed: false, user_b_agreed: false,
     };
-    chats.set(room_id, chat);
+    if (!saved) chats.set(room_id, chat);
 
     const toPeer = (u: MemUser) => ({
       id: u.id, name: u.display_name, age: u.age || 24, gender: u.gender || 'Non-binary',
@@ -729,7 +735,7 @@ export const memoryStore = {
   getMessages(chatId: string, userId: string) {
     return messages
       .filter((m) => m.chat_id === chatId && !m.is_deleted)
-      .filter((m) => m.deleted_for !== 'me' || m.sender_id === userId)
+      .filter((m) => !m.hidden_for?.includes(userId))
       .map((m) => ({
         id: m.id,
         sender: m.sender_id === userId ? 'user' as const : 'matched' as const,
@@ -868,10 +874,16 @@ export const memoryStore = {
       m.is_deleted = true;
       m.body = 'This message was deleted';
       m.deleted_for = 'everyone';
-    } else if (m.sender_id !== userId && !m.deleted_for) {
-      m.deleted_for = 'me';
+    } else {
+      m.hidden_for = [...new Set([...(m.hidden_for ?? []), userId])];
     }
     return roomId;
+  },
+
+  getDeletedMessageIds(chatId: string, userId: string): string[] {
+    return messages
+      .filter((m) => m.chat_id === chatId && (m.is_deleted || m.hidden_for?.includes(userId)))
+      .map((m) => m.id);
   },
 
   addCooldown(userA: string, userB: string) {

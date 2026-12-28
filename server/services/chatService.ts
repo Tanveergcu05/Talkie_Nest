@@ -161,6 +161,7 @@ export async function getMessagesForChat(
     is_view_once: boolean;
     is_deleted: boolean;
     deleted_for: string | null;
+    hidden_for: string[];
     read_at: string | null;
     delivered_at: string | null;
     created_at: string;
@@ -175,6 +176,7 @@ export async function getMessagesForChat(
   );
 
   return result.rows
+    .filter((m) => !!onlyClientTempId || !m.hidden_for.includes(userId))
     .filter((m) => m.deleted_for !== 'me' || m.sender_id === userId)
     .map((m) => {
       const isSelf = m.sender_id === userId;
@@ -199,6 +201,19 @@ export async function getMessagesForChat(
           : undefined,
       };
     });
+}
+
+/** Messages this person must not see any more, so their phone can remove its own copy. */
+export async function getDeletedMessageIds(chatId: string, userId: string): Promise<string[]> {
+  if (useMemoryStore) return memoryStore.getDeletedMessageIds(chatId, userId);
+  const result = await query<{ id: string }>(
+    `SELECT id FROM messages
+     WHERE chat_id = $1
+       AND (is_deleted OR $2 = ANY(hidden_for) OR (deleted_for = 'me' AND sender_id IS DISTINCT FROM $2))
+     ORDER BY created_at DESC LIMIT 500`,
+    [chatId, userId],
+  );
+  return result.rows.map((r) => r.id);
 }
 
 /** Mark peer-authored messages in this chat as read by this reader; returns ids that were updated. */
@@ -335,17 +350,20 @@ export async function getTimedChats(): Promise<TimedChatRow[]> {
 
 export type KeptChat = { roomId: string; chatId: string; fromUserId: string; fromName: string; fromGender: string | null; fromAge: number | null; keptAt: string };
 
-/** Chats of the last day that both people kept. The phone may have been offline at that moment. */
-export async function getRecentKeptChats(userId: string): Promise<KeptChat[]> {
+/** One chat for each friend, the ones with the newest messages first. */
+export async function getKeptChats(userId: string): Promise<KeptChat[]> {
   if (useMemoryStore) return [];
   const result = await query<KeptChat>(
-    `SELECT c.room_id AS "roomId", c.id AS "chatId", u.id AS "fromUserId", u.display_name AS "fromName",
-            u.gender AS "fromGender", u.age AS "fromAge", c.created_at AS "keptAt"
-     FROM chats c
-     JOIN users u ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
-     WHERE $1 IN (c.user_a_id, c.user_b_id) AND c.is_locked = true AND c.mode = 'p2p'
-       AND c.created_at > NOW() - INTERVAL '1 day'
-     ORDER BY c.created_at DESC LIMIT 50`,
+    `SELECT * FROM (
+       SELECT DISTINCT ON (u.id)
+              c.room_id AS "roomId", c.id AS "chatId", u.id AS "fromUserId", u.display_name AS "fromName",
+              u.gender AS "fromGender", u.age AS "fromAge",
+              COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id), c.created_at) AS "keptAt"
+       FROM chats c
+       JOIN users u ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
+       WHERE $1 IN (c.user_a_id, c.user_b_id) AND c.is_locked = true AND c.mode = 'p2p'
+       ORDER BY u.id, c.created_at DESC
+     ) kept ORDER BY "keptAt" DESC LIMIT 200`,
     [userId],
   );
   return result.rows;
@@ -409,9 +427,7 @@ export async function deleteMessage(
     )
     : await query<{ room_id: string }>(
       `UPDATE messages m
-       SET deleted_for = CASE
-         WHEN m.sender_id IS DISTINCT FROM $2 AND m.deleted_for IS NULL THEN 'me'
-         ELSE m.deleted_for END
+       SET hidden_for = CASE WHEN $2 = ANY(m.hidden_for) THEN m.hidden_for ELSE array_append(m.hidden_for, $2::uuid) END
        FROM chats c
        WHERE m.id = $1 AND c.id = m.chat_id AND $2 IN (c.user_a_id, c.user_b_id)
        RETURNING c.room_id`,
@@ -608,8 +624,15 @@ export async function submitReport(
   }
   const sharedChatId = await findSharedChat(reporterId, reportedUserId, chatId);
   const evidence = sharedChatId ? await collectEvidence(sharedChatId, reportedUserId) : null;
+  // Pressing Report again and again must not fill the moderators' list with the same report.
   await query(
-    `INSERT INTO reports (reporter_id, reported_user_id, chat_id, reason, evidence) VALUES ($1, $2, $3, $4, $5)`,
+    `INSERT INTO reports (reporter_id, reported_user_id, chat_id, reason, evidence)
+     SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5
+     WHERE NOT EXISTS (
+       SELECT 1 FROM reports
+       WHERE reporter_id = $1::uuid AND reported_user_id = $2::uuid AND reason = $4::text
+         AND chat_id IS NOT DISTINCT FROM $3::uuid AND resolved_at IS NULL
+         AND created_at > NOW() - INTERVAL '1 hour')`,
     [reporterId, reportedUserId, sharedChatId, reason, evidence && seal(JSON.stringify(evidence), reportedUserId)],
   );
 

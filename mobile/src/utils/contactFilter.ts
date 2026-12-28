@@ -12,6 +12,8 @@ const REPEATS: Record<string, number> = { double: 2, dabal: 2, triple: 3, trippl
 /** Start of each Unicode decimal block people type in: ASCII, Arabic, Urdu, Devanagari, Bengali. */
 const DIGIT_BLOCKS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6];
 const MIN_PHONE_DIGITS = 7;
+/** A round amount such as 12000000 rupees. Phone numbers are longer, or start with a zero. */
+const ROUND_AMOUNT = /^(?=\d{7,9}$)[1-9]\d{0,3}0+$/;
 const DATE = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g;
 
 function toAsciiDigits(text: string): string {
@@ -50,7 +52,9 @@ function digitRuns(text: string): string[] {
 }
 
 export function looksLikePhoneNumber(text: string): boolean {
-  return digitRuns(text).some((run) => run.length >= MIN_PHONE_DIGITS && new Set(run).size > 1);
+  return digitRuns(text).some((run) => (
+    run.length >= MIN_PHONE_DIGITS && new Set(run).size > 1 && !ROUND_AMOUNT.test(run)
+  ));
 }
 
 /** Digits of a message that is only a number piece ("0301"), else ''. Used to join split numbers. */

@@ -10,11 +10,11 @@ import * as chatService from '../services/chatService.js';
 import * as coinService from '../services/coinService.js';
 import * as pushService from '../services/pushService.js';
 import { looksLikePhoneNumber, numberPiece } from '../utils/contactFilter.js';
+import { notifyPeerInbox } from './inbox.js';
 import { deliverMatch } from './matchDelivery.js';
 import {
   clearAllRoomTimers, clearRoomTimer, ensureRoomTimer, resumeRoomTimers, setWipedHandler,
 } from './roomTimers.js';
-import { getUserRowById } from '../services/authService.js';
 import {
   AuthedSocket,
   logSocketAuthFailure,
@@ -26,15 +26,6 @@ import {
 /** An invite covers the screen, so nobody gets one more often than this. */
 const INVITE_INTERVAL_MS = 3 * 60_000;
 const lastInviteAt = new Map<string, number>();
-
-function inboxPreview(text: string, type?: string, mediaType?: string): string {
-  if (type === 'image' || mediaType === 'image') return '📷 Photo';
-  if (type === 'video' || mediaType === 'video') return '🎬 Video';
-  if (type === 'audio' || mediaType === 'audio') return '🎤 Voice message';
-  if (type === 'view-once') return '👁️ View once';
-  if (text?.startsWith('[GIFT]')) return text.replace('[GIFT]', '🎁').trim();
-  return (text || 'New message').slice(0, 80);
-}
 
 const MAX_MESSAGE_LENGTH = 4000;
 
@@ -101,58 +92,6 @@ async function rejectIfMessagingBlocked(
     return true;
   }
   return false;
-}
-
-/** Deliver to peer's personal socket so unread badges work even if they aren't in the room.
- *  Also sends a push when the peer is offline or not currently inside this chat room.
- */
-async function notifyPeerInbox(
-  io: Server,
-  chat: { id: string; user_a_id: string; user_b_id: string | null; is_locked: boolean },
-  senderId: string,
-  roomId: string,
-  message: Record<string, unknown>,
-): Promise<void> {
-  const peerId = chatService.peerIdFromChat(chat, senderId);
-  if (!peerId) return;
-  if (await chatService.isBlockedEitherWay(senderId, peerId)) return;
-
-  const sender = await getUserRowById(senderId);
-  const text = typeof message.text === 'string' ? message.text : '';
-  const type = typeof message.type === 'string' ? message.type : undefined;
-  const mediaType = typeof message.mediaType === 'string' ? message.mediaType : undefined;
-  const preview = inboxPreview(text, type, mediaType);
-  const fromName = sender?.display_name || 'Someone';
-
-  // Always sent: a phone that has just reconnected is in this room before it counts as connected.
-  io.to(matchService.userRoom(peerId)).emit('inbox_message', {
-    roomId,
-    chatId: chat.id,
-    isLocked: chat.is_locked,
-    fromUserId: senderId,
-    fromName,
-    fromGender: sender?.gender || undefined,
-    fromAge: sender?.age || undefined,
-    preview,
-    message: { ...message, sender: 'matched', roomId },
-  });
-
-  // Offline peer → Expo push (online peers get local alert via inbox_message on device)
-  if (!await matchService.isUserConnected(peerId)) {
-    void pushService.sendPushToUser(peerId, {
-      title: fromName,
-      body: preview || 'New message',
-      data: {
-        type: 'new_message',
-        fromUserId: senderId,
-        roomId,
-        chatId: chat.id,
-        message: preview,
-      },
-    }).catch((err) => {
-      logger.warn({ err, peerId }, 'Message push failed');
-    });
-  }
 }
 
 /** Someone pressed Continue and left the screen: put the chat in their list now that it is kept. */
@@ -307,7 +246,8 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
         await matchService.setUserOnline(userId, socket.id);
         await matchService.setUserFree(userId);
         await broadcastPresence(io);
-        const kept = await chatService.getRecentKeptChats(userId);
+        // A new phone, or one that was offline when a chat was kept, fills its list from this.
+        const kept = await chatService.getKeptChats(userId);
         if (kept.length > 0) socket.emit('kept_chats', kept);
         // Friends with this chat open right now see "Online" at once.
         const keptRooms = await chatService.getKeptRoomIds(userId);
@@ -376,7 +316,9 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       // Opening a chat must not block Nest matching or other chats
       await matchService.setUserFree(userId);
       const messages = await chatService.getMessagesForChat(chat.id, userId);
-      socket.emit('chat_history', { roomId, messages });
+      // Without the deleted ids, a phone that was offline would keep showing those messages.
+      const deletedIds = await chatService.getDeletedMessageIds(chat.id, userId);
+      socket.emit('chat_history', { roomId, messages, deletedIds });
       socket.emit('chat_block_status', {
         roomId,
         blockedEitherWay: messagingBlocked,
@@ -623,7 +565,11 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
       const receiverId = chatService.peerIdFromChat(chat, userId);
       if (!receiverId) return;
 
-      const giftAmount = Math.floor(Number(amount));
+      const giftAmount = Number(amount);
+      if (!Number.isInteger(giftAmount)) {
+        socket.emit('error_message', { error: 'Gift must be a whole number of coins' });
+        return;
+      }
       const result = await coinService.transferGift(userId, receiverId, giftAmount);
       if (!result.ok) {
         socket.emit('error_message', { error: result.error || 'Could not send gift' });
@@ -645,10 +591,13 @@ export function setupSockets(io: Server, httpServer: HttpServer): void {
     socket.on('delete_message', safeSocketHandler(socket, 'delete_message', async ({ messageId, scope }: { messageId: string; scope: 'me' | 'everyone' }) => {
       const roomId = await chatService.deleteMessage(messageId, userId, scope === 'everyone' ? 'everyone' : 'me');
       if (!roomId) return;
-      socket.emit('message_deleted', { messageId, scope });
-      if (scope === 'everyone') {
-        socket.to(roomId).emit('message_deleted', { messageId, scope });
-      }
+      socket.emit('message_deleted', { roomId, messageId, scope });
+      if (scope !== 'everyone') return;
+      // Also when the other person has the app open on another screen.
+      const chat = await chatService.getChatByRoom(roomId);
+      const peerId = chat && chatService.peerIdFromChat(chat, userId);
+      io.to(peerId ? [roomId, matchService.userRoom(peerId)] : [roomId]).except(socket.id)
+        .emit('message_deleted', { roomId, messageId, scope });
     }));
 
     socket.on('view_once_opened', safeSocketHandler(socket, 'view_once_opened', async ({ messageId }: { messageId: string }) => {

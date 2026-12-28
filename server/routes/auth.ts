@@ -30,7 +30,7 @@ router.post('/register', authRateLimiter, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Registration failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id }, 'Register error');
-    const isClientError = /password|talkie id|invite code|already taken|must be|required|use only|not allowed|interest|characters/i.test(msg);
+    const isClientError = /password|talkie id|invite code|already taken|must be|must not|required|use only|not allowed|interest|characters/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
@@ -77,7 +77,7 @@ router.patch('/me', authMiddleware, async (req, res) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Profile update failed';
     req.log?.error({ err: sanitizeError(err), requestId: req.id, userId: req.user?.id }, 'Profile update error');
-    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only|not allowed/i.test(msg);
+    const isClientError = /required|maximum|must be|too large|array|interests|display name|age|talkie id|already taken|use only|not allowed|no profile fields|gender/i.test(msg);
     res.status(isClientError ? 400 : 500).json({ error: msg });
   }
 });
